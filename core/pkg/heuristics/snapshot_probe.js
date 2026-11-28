@@ -33,9 +33,13 @@
              'listbox', 'option', 'treeitem', 'gridcell', 'columnheader',
              'rowheader', 'row', 'cell'].includes(role)) return true;
         if (el.getAttribute('contenteditable') === 'true') return true;
-        // Table data cells — needed for EXTRACT and disambiguation.
+        // Table data cells — needed for EXTRACT and disambiguation. A
+        // description list's term and value are a table's row header and
+        // cell by another name: without them VERIFY 'Total' element has
+        // text '42 items' on <dt>Total</dt><dd>42 items</dd> found nothing.
         if (tag === 'td' || tag === 'th' || tag === 'li' || tag === 'span' ||
-            tag === 'p' || tag === 'div' || tag === 'section') return true;
+            tag === 'p' || tag === 'div' || tag === 'section' ||
+            tag === 'dt' || tag === 'dd') return true;
         // Headings: the usual NEAR anchor ("Add to cart" NEAR 'Manul Plush').
         // Without them a product title was no element at all, and the anchor
         // fell to whatever container held its text — often the whole list.

@@ -557,3 +557,44 @@ func TestTopCandidates_OneLabelOnce(t *testing.T) {
 		t.Errorf("near = %v", labels)
 	}
 }
+
+// USE <block> as one step runs the block. It needs the hunt's imports
+// resolved and its blocks expanded, which run_hunt did and a single step did
+// not: USE Login.SignIn through the MCP step tool found no block, though the
+// same line passed in a hunt.
+func TestStep_UseRunsAPagesBlock(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll(filepath.Join(dir, "pages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := "@page: Login\n@var: {greeting} = hello\n@export: SignIn, Broken\n\n" +
+		"STEP SignIn:\n    SET {seen} = {greeting} {user}\n    CLICK the 'Login' button\n\n" +
+		"STEP Broken:\n    CLICK the 'Logout' button\n"
+	if err := os.WriteFile(filepath.Join(dir, "pages", "login.hunt"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mock := &runtime.MockPage{URL: "https://example.com", Elements: []dom.ElementSnapshot{{Tag: "button", VisibleText: "Login", IsVisible: true}}}
+	sess := newTestSession(mock)
+	ctx := context.Background()
+	if _, err := sess.Step(ctx, "SET {user} = ada"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := sess.Step(ctx, "USE Login.SignIn")
+	if err != nil || !out.OK || out.Action != "use" {
+		t.Fatalf("USE Login.SignIn: %+v %v", out, err)
+	}
+	if len(mock.Clicks) != 1 {
+		t.Errorf("the block clicked %d times, want 1", len(mock.Clicks))
+	}
+	if got, _ := sess.rt.ResolveVariable("seen"); got != "hello ada" {
+		t.Errorf("{seen} = %q: the page's default and the session's variable reach the block", got)
+	}
+	out, err = sess.Step(ctx, "USE Login.Broken")
+	if err == nil || out.OK || !strings.Contains(out.Step, "USE Login.Broken: CLICK the 'Logout' button") {
+		t.Errorf("a failing line of the block is named: %+v %v", out, err)
+	}
+	if _, err := sess.Step(ctx, "USE Login.Nowhere"); err == nil {
+		t.Error("a block the page does not have passed")
+	}
+}

@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .base import BasePage
+import manul
 
 
-class FormsPage(BasePage):
+class FormsPage(manul.Page):
+    name = "Forms Page"
     path = "/forms.html"
-    title = "Forms Page"
 
     def fill_profile(self, *, name: str, email: str, phone: str, bio: str) -> "FormsPage":
         return self.do(  # type: ignore[return-value]

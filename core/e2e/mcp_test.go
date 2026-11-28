@@ -220,6 +220,17 @@ func TestMCP(t *testing.T) {
 			step("CLICK the 'One' link")
 			step("VERIFY that 'Page one' is present")
 
+			// A catalogue's cards are one group, not one each, and a label
+			// every card has is acted on NEAR the card's title.
+			step("NAVIGATE to " + o.site + "/cards.html")
+			m, _ = c.call("map", map[string]any{})
+			if strings.Count(m, "[Article") != 0 || !strings.Contains(m, "[Section — 4 cards] (5 items) — a label every card has is listed once") ||
+				strings.Count(m, "'Add to basket'") != 1 || strings.Contains(m, "Section: A Light in the Attic") {
+				t.Errorf("map of the cards:\n%s", m)
+			}
+			step("CLICK the 'Add to basket' button NEAR 'Sharp Objects'")
+			step("VERIFY that 'Added Sharp Objects' is present")
+
 			// Values and prose, on a page pages/ has a name for: the step and
 			// the map say it, and NAVIGATE goes there by it.
 			if err := os.MkdirAll(filepath.Join(c.cmd.Dir, "pages"), 0o755); err != nil {

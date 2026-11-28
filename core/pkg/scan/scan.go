@@ -375,8 +375,13 @@ const FULL_SCAN_JS = `() => {
             const legend = container.querySelector('legend');
             if (legend) return legend.innerText.trim();
         }
-        const h = container.querySelector('h1,h2,h3,h4,h5,h6');
-        if (h && h.innerText.trim()) return h.innerText.trim().slice(0, 60);
+        // A heading of the container's own, not one inside a card or a
+        // section within it: on books.toscrape the section holding the
+        // catalogue and its pager was named after the first book.
+        for (const h of container.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+            if (nearestLandmark(h) !== container) continue;
+            if (h.innerText.trim()) return h.innerText.trim().slice(0, 60);
+        }
         const id = container.getAttribute('id') || '';
         if (id) {
             const lbl = document.querySelector('label[for="' + CSS.escape(id) + '"]');
@@ -385,20 +390,58 @@ const FULL_SCAN_JS = `() => {
         return '';
     }
 
-    function resolveGroup(el) {
-        let node = el.parentElement;
-        while (node && node !== document.body) {
-            const tag  = (node.tagName || '').toUpperCase();
-            const role = (node.getAttribute('role') || '').toLowerCase();
-            if (LANDMARK_TAGS.has(tag) || LANDMARK_ROLES.has(role)) {
-                const label = groupLabel(node);
-                const tagName = tag.charAt(0) + tag.slice(1).toLowerCase();
-                if (label) return tagName + ': ' + label;
-                return tagName;
-            }
-            node = node.parentElement;
+    function isLandmark(node) {
+        const tag  = (node.tagName || '').toUpperCase();
+        const role = (node.getAttribute('role') || '').toLowerCase();
+        return LANDMARK_TAGS.has(tag) || LANDMARK_ROLES.has(role);
+    }
+
+    function nearestLandmark(el) {
+        for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+            if (isLandmark(node)) return node;
         }
-        return 'Page';
+        return null;
+    }
+
+    // cardCount is how many cards node is one of: landmarks of its tag and
+    // class side by side, or each alone in a wrapper side by side (an <li>
+    // per <article>). A catalogue's twenty product cards were twenty groups
+    // of a title and an "Add to basket" each.
+    function cardCount(node) {
+        const key = n => n.tagName + '|' + (typeof n.className === 'string' ? n.className.trim() : '');
+        const want = key(node);
+        for (const up of [node.parentElement, node.parentElement && node.parentElement.parentElement]) {
+            if (!up) continue;
+            let same = 0;
+            for (const child of up.children) {
+                if (key(child) === want || (child.children.length === 1 && key(child.firstElementChild) === want)) same++;
+            }
+            if (same >= 3) return same;
+        }
+        return 0;
+    }
+
+    // A group is the nearest landmark holding the element. Cards are folded
+    // into the landmark around them, one group named with their count, in
+    // which a label every card has ('Add to basket') is listed once.
+    function resolveGroup(el) {
+        let cards = 0;
+        for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+            if (!isLandmark(node)) continue;
+            if (!cards) {
+                const n = cardCount(node);
+                if (n) {
+                    cards = n;
+                    continue;
+                }
+            }
+            const tag = (node.tagName || '').toUpperCase();
+            const label = groupLabel(node);
+            const tagName = tag.charAt(0) + tag.slice(1).toLowerCase();
+            const name = label ? tagName + ': ' + label : tagName;
+            return cards ? name + ' — ' + cards + ' cards' : name;
+        }
+        return cards ? 'Page — ' + cards + ' cards' : 'Page';
     }
 
     const seen   = new WeakSet();

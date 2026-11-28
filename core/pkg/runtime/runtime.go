@@ -621,6 +621,13 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		if limit <= 0 {
 			limit = rt.cfg.DefaultTimeout
 		}
+		// The action before this step waited for the requests it started,
+		// so an answer the wait is for may have come already; listening
+		// then waited out nav_timeout for it. The page keeps the addresses
+		// its last action's requests were answered from.
+		if raw, seen := rt.page.EvalJS(ctx, pagejs.ResponseSeen(pattern)); seen == nil && strings.TrimSpace(string(raw)) == "1" {
+			break
+		}
 		err = rt.page.WaitForResponse(ctx, pattern, limit)
 
 	case dsl.CmdCallGo:
@@ -1002,7 +1009,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			} else {
 				_ = rt.pageFor(winner).ScrollIntoView(ctx, winner.ID, winner.XPath)
 				rt.acted = true
-				err = rt.page.Hover(ctx, x, y)
+				err = rt.hoverOver(ctx, winner, targetPath, x, y)
 				if err == nil {
 					rt.invalidateSnapshot()
 				}
@@ -1172,7 +1179,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		// behind is not what DRAG 'X' means to move.
 		_, _ = rt.pageFor(srcEl).EvalJS(ctx, pagejs.ClearSelection)
 		rt.acted = true
-		err = rt.page.DragAndDrop(ctx, x1, y1, x2, y2)
+		err = rt.dragFrom(ctx, srcEl, destEl, sourcePath, x1, y1, x2, y2)
 		if err == nil {
 			rt.invalidateSnapshot()
 		}
@@ -2975,7 +2982,8 @@ func captionName(s string) string {
 }
 
 // valueBesideCaption reads the value el captions — the cell after a row's
-// <th>, the text after "Shipping:" — or reports false when el is not a caption.
+// <th>, the <dd> after a <dt>, the text after "Shipping:" — or reports false
+// when el is not a caption.
 func (rt *Runtime) valueBesideCaption(ctx context.Context, el dom.ElementSnapshot) (string, bool) {
 	raw, err := rt.pageFor(el).EvalJS(ctx, pagejs.ValueBesideCaption(el.ID, el.XPath))
 	if err != nil {

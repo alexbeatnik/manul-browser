@@ -14,6 +14,14 @@ func (rt *Runtime) SetVar(name, value string) {
 	rt.vars.Set(name, value, LevelMission)
 }
 
+// SetImportVars seeds variables at import scope, where an imported library's
+// or a page file's @var: defaults live: below anything the hunt or a step sets.
+func (rt *Runtime) SetImportVars(kv map[string]string) {
+	for k, v := range kv {
+		rt.vars.Set(k, v, LevelImport)
+	}
+}
+
 // SetGlobalVar seeds a variable at global scope — the level suite-level hooks
 // publish into. Everything a hunt sets for itself, and every per-row value from
 // a data file, still shadows it, so a global default never overrides the

@@ -1,8 +1,8 @@
-import { BasePage } from './base.mjs';
+import { Page } from 'manul-browser';
 
-export class LoginPage extends BasePage {
+export class LoginPage extends Page {
+  static pageName = 'Login Page';
   static path = '/index.html';
-  static title = 'Login Page';
 
   async loginAs(username, password, { remember = false } = {}) {
     await this.do(`FILL 'Username' field with '${username}'`, `FILL 'Password' field with '${password}'`);
@@ -21,9 +21,9 @@ export class LoginPage extends BasePage {
   }
 }
 
-export class DashboardPage extends BasePage {
+export class DashboardPage extends Page {
+  static pageName = 'Dashboard';
   static path = '/dashboard.html';
-  static title = 'Dashboard';
 
   async orderTotal() {
     return Number(await this.valueOf('Order total'));
@@ -58,9 +58,9 @@ export class DashboardPage extends BasePage {
   }
 }
 
-export class FormsPage extends BasePage {
+export class FormsPage extends Page {
+  static pageName = 'Forms Page';
   static path = '/forms.html';
-  static title = 'Forms Page';
 
   fillProfile({ name, email, phone, bio }) {
     return this.do(
@@ -99,9 +99,9 @@ export class FormsPage extends BasePage {
   }
 }
 
-export class WidgetsPage extends BasePage {
+export class WidgetsPage extends Page {
+  static pageName = 'Widgets Page';
   static path = '/widgets.html';
-  static title = 'Widgets Page';
 
   waitReady() {
     return this.do("WAIT FOR 'Loading widgets...' to disappear");
@@ -130,9 +130,9 @@ export class WidgetsPage extends BasePage {
   }
 }
 
-export class CatalogPage extends BasePage {
+export class CatalogPage extends Page {
+  static pageName = 'Catalog';
   static path = '/catalog.html';
-  static title = 'Catalog';
 
   waitLoaded(count) {
     return this.shouldSee(`Loaded ${count} products`);

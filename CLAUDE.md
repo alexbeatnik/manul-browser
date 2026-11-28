@@ -364,6 +364,13 @@ context is kept with the page and the context is made with `disposeOnDetach`,
 so an engine that dies takes its contexts with it. Not in an attached browser,
 nor on a profile the run was given: those are the person's.
 
+**An action that waits for its requests hides them from the step after.**
+Since a CLICK waits for the fetch it starts, `WAIT FOR RESPONSE` straight
+after a click that fetches at once listened for an answer that had already
+come, and waited out `nav_timeout`: the node demo's catalogue hunt failed
+from then on. The request watch keeps the addresses its action's requests
+were answered from (`pagejs.ResponseSeen`), and the wait asks the page first.
+
 **Snapshot caching hides change.** The cache makes resolution cheap within a
 step. Any polling loop must call `invalidateSnapshot()` each iteration or it
 will never see what it is waiting for.

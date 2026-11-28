@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -23,6 +24,10 @@ import (
 // that Map kept). A trailing "… +N more" line combines elements hidden by this
 // display cap with those Map already dropped (MapGroup.Truncated), so the count
 // reflects the real page, not just what survived rendering.
+// cardGroup is a group the scan folded a list of cards into: "Section: All
+// products — 20 cards".
+var cardGroup = regexp.MustCompile(` — \d+ cards$`)
+
 func (pm PageMap) RenderForLLM(maxPerGroup int) string {
 	if len(pm.Groups) == 0 {
 		return ""
@@ -44,7 +49,13 @@ func (pm PageMap) RenderForLLM(maxPerGroup int) string {
 			shown = shown[:maxPerGroup]
 		}
 
-		fmt.Fprintf(&b, "[%s] (%d items)\n", g.Name, len(g.Elements)+g.Truncated)
+		fmt.Fprintf(&b, "[%s] (%d items)", g.Name, len(g.Elements)+g.Truncated)
+		if cardGroup.MatchString(g.Name) {
+			// A label every card has is listed once; which card's, the step
+			// says with NEAR.
+			b.WriteString(" — a label every card has is listed once: act on one NEAR its card's title")
+		}
+		b.WriteString("\n")
 		for _, e := range shown {
 			label := strings.TrimSpace(e.Label)
 			role := e.Role

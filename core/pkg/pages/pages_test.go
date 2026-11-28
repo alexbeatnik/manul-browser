@@ -471,3 +471,28 @@ func TestRegistry_AJSONKeyWithAStarIsStillARegularExpression(t *testing.T) {
 		t.Errorf("a regular expression = %q, want Edit", got)
 	}
 }
+
+// A site with a fragment of its own was looked up in it alone: a page file's
+// /path, on the any-site fragment, named nothing there, and the site's
+// Domain answered for every page of it. Its own keys come first, then the
+// any-site ones, then its Domain.
+func TestRegistry_APageFileNamesItsPageOnASiteWithItsOwnFragment(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "shop.test.json"), []byte(`{"site": "https://shop.test/", "Domain": "Shop site", "/cart": "Cart", "/login.html": "Sign-in"}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "login.hunt"), []byte("@page: Login\n@url: /login.html\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "product.hunt"), []byte("@page: Product\n@url: /p/*\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "account.hunt"), []byte("@page: Account\n@url: /account.html\n"), 0o644)
+	r := NewRegistry(dir)
+	for url, want := range map[string]string{
+		"https://shop.test/cart":         "Cart",
+		"https://shop.test/login.html":   "Sign-in", // the site's own key wins
+		"https://shop.test/p/42":         "Product",
+		"https://shop.test/account.html": "Account",
+		"https://shop.test/about":        "Shop site",
+		"https://other.test/login.html":  "Login",
+	} {
+		if got := r.PageName(url); got != want {
+			t.Errorf("%s = %q, want %q", url, got, want)
+		}
+	}
+}

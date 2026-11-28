@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from .base import BasePage
+import manul
 
 
-class CatalogPage(BasePage):
+class CatalogPage(manul.Page):
+    name = "Catalog"
     path = "/catalog.html"
-    title = "Catalog"
 
     def wait_loaded(self, count: int) -> "CatalogPage":
         return self.should_see(f"Loaded {count} products")  # type: ignore[return-value]

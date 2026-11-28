@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Respond</title></head>
+<body style="font-family:sans-serif">
+<!-- A button that asks the server at once. The click waits for its request,
+     so a WAIT FOR RESPONSE after it listened for an answer already come. -->
+<button id="f">Refresh</button> <button id="x">Refresh by XHR</button>
+<p id="out">Nothing yet</p>
+<script>
+document.getElementById('f').onclick = function () {
+  fetch('/echo-lang').then(function (r) { return r.text(); }).then(function () { document.getElementById('out').textContent = 'Loaded by fetch'; });
+};
+document.getElementById('x').onclick = function () {
+  var q = new XMLHttpRequest();
+  q.open('GET', '/echo-lang?by=xhr');
+  q.onload = function () { document.getElementById('out').textContent = 'Loaded by XHR'; };
+  q.send();
+};
+</script>
+</body></html>

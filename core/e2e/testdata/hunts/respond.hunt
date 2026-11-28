@@ -1,0 +1,11 @@
+@title: WAIT FOR RESPONSE after an action that already waited for it
+STEP 1: fetch
+    NAVIGATE to @SITE@/respond.html
+    CLICK the 'Refresh' button
+    WAIT FOR RESPONSE "/echo-lang"
+    VERIFY that 'Loaded by fetch' is present
+STEP 2: XMLHttpRequest
+    CLICK the 'Refresh by XHR' button
+    WAIT FOR RESPONSE "/echo-lang?by=xhr"
+    VERIFY that 'Loaded by XHR' is present
+DONE.

@@ -14,7 +14,7 @@ src/
   calls.mjs         call()           — CALL HOST / CALL GO handlers
   hooks.mjs         beforeAll / afterAll / beforeGroup / afterGroup
   handlers.mjs      import this to register all of the above
-  pom/              page objects over a Session
+  pom/              page objects: the binding's Page, named as pages/ names each page
 hunts/              .hunt files, one per feature area
   lib/auth.hunt     reusable STEP blocks (@export) — page objects on the DSL side
 manual/debug.hunt   PAUSE / DEBUG VARS, for --debug by hand
@@ -67,7 +67,7 @@ Each script also runs on its own: `node scripts/03-controls-and-calls.mjs`.
 | `Session.launch()`, `Session.open({ browser, headless, cwd, stderr, binary })` | `scripts/_common.mjs`, `07-firefox.mjs`, `06-errors.mjs` |
 | `Session.attach(cdp)`, `open({ mode: 'attach', cdp })`, `MANUL_BROWSER_MODE` / `MANUL_CDP_ENDPOINT` | `08-attach.mjs` |
 | `close()`, `closed`, `opened`, `await using` | `06-errors.mjs` |
-| `step()` → `StepOutcome` (`ok`, `action`, `score`, `reason`, `near`, `error`) | `01-session-basics.mjs`, `src/pom/base.mjs` |
+| `step()` → `StepOutcome` (`ok`, `action`, `score`, `reason`, `near`, `error`) | `01-session-basics.mjs`, `src/pom/pages.mjs` (`Page.do`) |
 | `run({ source })`, `run({ path })` → `RunOutcome` | `01`, `04-run-hunts.mjs`, `src/pom/pages.mjs` |
 | `runSuite([...])` → `SuiteResult` / `SuiteHunt` (`skipped`, `vars`) | `05-suite.mjs` |
 | `map({ maxPerGroup, includeUnlabeled })` → `PageMap.labels()` | `01` |
@@ -104,4 +104,5 @@ Not automated, because they wait for a person: `manul record <url>` and
 * **MOCK lasts for the whole session**, so `11_mocking.hunt` runs last and
   `node:test` leaves it out.
 * **Port 8766**, so this demo and the Python one (8765) can run side by side.
-* **Needs engine 0.1.6**, like the Python demo.
+* **Needs engine 0.1.7**, like the Python demo: the page objects are the
+  binding's `Page`, which asks the engine whether a page is open.

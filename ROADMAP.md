@@ -343,19 +343,14 @@ several addresses and `*` patterns in `@url` (`/catalogue/*/index.html`); custom
 controls found by a page's name before its title; and `manul.Page` / `Page`
 in the Python and Node bindings, which ask the engine whether their page is
 open. The suite guide's example project is built from page files and runs in
-e2e. What is left:
+e2e. The demos' page objects are the bindings' `Page`; a single `step` of
+`USE Login.SignIn`, and so the MCP `step` tool, runs the block; and a page
+file's paths name their pages on a site with a JSON fragment of its own too.
+What is left:
 
-- **The demos still carry their own `BasePage`.** `examples/python-demo` and
-  `examples/node-demo` compare the exact `document.title`; moving them to the
-  bindings' `Page` and to page files is a change of its own.
-- **The Python `Page` tests ran without pytest** here (there was none to run
-  them under); they are plain functions pytest collects, and CI runs them.
-- **`step` does not expand `USE`.** `Session.run("USE Login.SignIn")` does;
-  a single `step` of it, and so the MCP `step` tool, finds no block.
-- **A site's own JSON fragment hides the any-site one.** A page file's
-  `/path` is on the `*` site, and a site with a fragment of its own is looked
-  up in that fragment alone, so there the page file's paths name nothing.
-  Whole addresses in `@url` join the site's fragment and work.
+- **The Python `Page` tests, and the Python demo's, ran without pytest** here
+  (there was none to run them under); they are plain functions pytest
+  collects, and CI runs them. The demo's page-object script passes.
 
 ---
 

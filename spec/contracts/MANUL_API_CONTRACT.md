@@ -67,7 +67,7 @@
     {
       "name": "Step",
       "signature": "(*Session) Step(ctx context.Context, instruction string) (StepOutcome, error)",
-      "description": "Runs a single plain-English instruction (one DSL line). Failures carry a machine-readable Reason and, for target-resolution problems or low-confidence (<0.35) matches, the top candidates in Near — so an agent can correct course without scanning."
+      "description": "Runs a single plain-English instruction (one DSL line). Failures carry a machine-readable Reason and, for target-resolution problems or low-confidence (<0.35) matches, the top candidates in Near — so an agent can correct course without scanning. A line that is USE <block> runs the block — a page file's, found in pages/ as a hunt finds it, with its @var: defaults below the session's variables — one line after another, stopping at the first that fails, whose outcome is returned with the step named '<instruction>: <line>'."
     },
     {
       "name": "Run",

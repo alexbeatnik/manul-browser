@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from .base import BasePage
+import manul
 
 
-class DashboardPage(BasePage):
+class DashboardPage(manul.Page):
+    name = "Dashboard"
     path = "/dashboard.html"
-    title = "Dashboard"
 
     @property
     def order_total(self) -> float:

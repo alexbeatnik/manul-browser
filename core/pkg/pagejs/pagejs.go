@@ -589,8 +589,8 @@ func ElementRect(id int, xpath string) string {
 }
 
 // ValueBesideCaption reads the value that the element at ID or XPath
-// captions: the cell after a row's <th>, the element after a <label> or after
-// text ending in ':'. Its completion value is a
+// captions: the cell after a row's <th>, the <dd> after a <dt>, the element
+// after a <label> or after text ending in ':'. Its completion value is a
 // JSON string: {"found":true,"text":"…"}, or {"found":false} when the element
 // is not such a caption.
 //
@@ -602,9 +602,9 @@ func ValueBesideCaption(id int, xpath string) string {
 	return fmt.Sprintf(`(() => {
 		var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		var next = el && el.nextElementSibling;
-		if (!next || next.tagName === 'TH') return JSON.stringify({found: false});
+		if (!next || next.tagName === 'TH' || next.tagName === 'DT') return JSON.stringify({found: false});
 		var own = (el.innerText || '').trim();
-		if (el.tagName !== 'TH' && el.tagName !== 'LABEL' && !/:\s*$/.test(own)) {
+		if (['TH', 'DT', 'LABEL'].indexOf(el.tagName) < 0 && !/:\s*$/.test(own)) {
 			return JSON.stringify({found: false});
 		}
 		var text = ['INPUT', 'TEXTAREA', 'SELECT'].includes(next.tagName) ?
@@ -722,6 +722,16 @@ const PointerReceived = `(function () {
 	return w.block ? 3 : (w.n > 0 ? 1 : 0);
 })()`
 
+// Hovered reports whether the pointer is over the element at ID or XPath —
+// it or something inside it — as 1, or 0 when it is not. An element no
+// longer in the document answers 1: it replaced itself under the pointer.
+func Hovered(id int, xpath string) string {
+	return fmt.Sprintf(`(() => {
+		var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+		return (!el || !el.isConnected || el.matches(':hover')) ? 1 : 0;
+	})()`, id, xpath)
+}
+
 // PointerMissedBy names what the last stopped press went to.
 const PointerMissedBy = `(window.__manulPointerMiss || 'something else')`
 
@@ -743,7 +753,14 @@ const PointerMissedBy = `(window.__manulPointerMiss || 'something else')`
 // for a document that was already there.
 const RequestWatchFunction = `function () {
 	if (window.__manulNet) return;
-	const net = window.__manulNet = {cur: {n: 0, open: false, href: ""}, last: 0};
+	const net = window.__manulNet = {cur: {n: 0, open: false, href: "", done: []}, last: 0};
+	// The address of every counted request that was answered, for
+	// ResponseSeen: an action waits for its requests, so a WAIT FOR RESPONSE
+	// after it listened for an answer that had already come.
+	const answered = (a, url) => { if (url) (a.done || (a.done = [])).push(String(url)); };
+	const urlOf = (input) => {
+		try { return new URL(String(input && input.url !== undefined ? input.url : input), location.href).href; } catch (e) { return ""; }
+	};
 	const touch = () => { net.last = performance.now(); };
 	const counted = () => {
 		const a = net.cur;
@@ -760,8 +777,9 @@ const RequestWatchFunction = `function () {
 				const a = counted();
 				if (a) {
 					a.n++;
+					const url = urlOf(arguments[0]);
 					const done = () => { a.n--; touch(); };
-					p.then(done, done);
+					p.then((r) => { answered(a, (r && r.url) || url); done(); }, done);
 				}
 				return p;
 			};
@@ -775,7 +793,15 @@ const RequestWatchFunction = `function () {
 				const a = counted();
 				let open = !!a;
 				if (a) a.n++;
-				const done = () => { if (open) { open = false; a.n--; } touch(); };
+				const xhr = this;
+				const done = () => {
+					if (open) {
+						open = false;
+						a.n--;
+						if (xhr.status) answered(a, xhr.responseURL);
+					}
+					touch();
+				};
 				this.addEventListener("loadend", done);
 				try { return send0.apply(this, arguments); } catch (e) { done(); throw e; }
 			};
@@ -803,10 +829,24 @@ const ArmNavigationWatch = `(() => {
 	}
 	window.__manulHref = location.href;
 	(` + RequestWatchFunction + `)();
-	window.__manulNet.cur = {n: 0, open: true, href: location.href};
+	window.__manulNet.cur = {n: 0, open: true, href: location.href, done: []};
 	window.__manulNet.last = performance.now();
 	return 1;
 })()`
+
+// ResponseSeen is 1 when a request the last action started has been
+// answered from an address ending in pattern — the suffix both backends'
+// WaitForResponse match on — and 0 otherwise.
+func ResponseSeen(pattern string) string {
+	return fmt.Sprintf(`(() => {
+		var net = window.__manulNet, want = %q;
+		var done = (net && net.cur && net.cur.done) || [];
+		for (var i = 0; i < done.length; i++) {
+			if (done[i].length >= want.length && done[i].slice(done[i].length - want.length) === want) return 1;
+		}
+		return 0;
+	})()`, pattern)
+}
 
 // CloseActionWindow ends the time in which a request the page starts counts
 // as the action's, unless the address moves. It is called once the action

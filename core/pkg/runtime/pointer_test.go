@@ -1,11 +1,14 @@
 package runtime
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/dom"
+	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/pagejs"
+	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
 // pointerPage answers PointerReceived from a script, one answer per check.
@@ -97,5 +100,55 @@ func TestPointer_AnElementThatKeepsMovingFailsTheStep(t *testing.T) {
 	}
 	if len(page.Clicks) != pointerMoves {
 		t.Errorf("clicked %d times, want %d", len(page.Clicks), pointerMoves)
+	}
+}
+
+// hoverPage counts hovers and answers pagejs.Hovered from a script.
+type hoverPage struct {
+	*MockPage
+	hovers int
+}
+
+func (p *hoverPage) Hover(context.Context, float64, float64) error {
+	p.hovers++
+	return nil
+}
+
+func newHoverPage(answers ...string) *hoverPage {
+	page := &hoverPage{MockPage: &MockPage{Elements: []dom.ElementSnapshot{regEl(1, "span", "Avatar")}}}
+	page.Elements[0].Normalize()
+	asked := 0
+	page.EvalResult = func(expr string) ([]byte, bool) {
+		if !strings.Contains(expr, ":hover") {
+			return nil, false
+		}
+		a := "1"
+		if asked < len(answers) {
+			a = answers[asked]
+		}
+		asked++
+		return []byte(a), true
+	}
+	return page
+}
+
+// A hover is not a press, so nothing can be stopped: whether the pointer is
+// over the element is asked after the move, and when the page moved it away,
+// the pointer is moved again to where it is now.
+func TestHover_APointerTheElementMovedFromIsMovedAgain(t *testing.T) {
+	page := newHoverPage("0", "1")
+	rt := New(regConfig(), page, utils.NewLoggerTo(nopWriter{}, nil))
+	if _, err := rt.RunCommand(context.Background(), dsl.Command{Type: dsl.CmdHover, Target: "Avatar"}); err != nil {
+		t.Fatal(err)
+	}
+	if page.hovers != 2 {
+		t.Errorf("hovered %d times, want 2", page.hovers)
+	}
+
+	page = newHoverPage("0", "0", "0")
+	rt = New(regConfig(), page, utils.NewLoggerTo(nopWriter{}, nil))
+	_, err := rt.RunCommand(context.Background(), dsl.Command{Type: dsl.CmdHover, Target: "Avatar"})
+	if err == nil || !strings.Contains(err.Error(), "could not be put over 'Avatar'") || page.hovers != pointerMoves {
+		t.Errorf("an element that keeps moving: %v, %d hovers", err, page.hovers)
 	}
 }

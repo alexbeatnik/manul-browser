@@ -184,8 +184,28 @@ func (r *Registry) lookup(rawURL string) (string, bool) {
 		return "", false
 	}
 
-	// 3. Match within site block.
-	pages := r.data[bestSite]
+	// 3. A key of the site's own, then one of the any-site fragment, then the
+	// site's Domain. A site with a fragment of its own was looked up in it
+	// alone, so a page file's /path — on the any-site fragment — named nothing
+	// there, and the site's Domain name answered for every page of it.
+	if name, ok := r.matchIn(bestSite, rawURL); ok {
+		return name, true
+	}
+	if bestSite != AnySite && belongsToSite(rawURL, AnySite) {
+		if name, ok := r.matchIn(AnySite, rawURL); ok {
+			return name, true
+		}
+	}
+	if domainName := r.data[bestSite]["Domain"]; domainName != "" {
+		return domainName, true
+	}
+	return "", false
+}
+
+// matchIn is the most specific key or pattern of one site block that names
+// rawURL, Domain aside.
+func (r *Registry) matchIn(site, rawURL string) (string, bool) {
+	pages := r.data[site]
 	bare := withoutQuery(rawURL)
 	if name, ok := pages[rawURL]; ok {
 		return name, true
@@ -209,18 +229,12 @@ func (r *Registry) lookup(rawURL string) (string, bool) {
 		consider(pattern, name, len(pattern), false)
 	}
 	path := parseURL(bare).path
-	for _, g := range r.globs[bestSite] {
+	for _, g := range r.globs[site] {
 		if g.matches(path) {
 			consider(g.path, g.name, len(g.path)-strings.Count(g.path, "*"), true)
 		}
 	}
-	if best != "" {
-		return bestName, true
-	}
-	if domainName := pages["Domain"]; domainName != "" {
-		return domainName, true
-	}
-	return "", false
+	return bestName, best != ""
 }
 
 // PageDef is a page a page file describes (dsl.PageHeader).

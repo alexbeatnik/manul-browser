@@ -113,3 +113,60 @@ func pointerMissedBy(ctx context.Context, page browser.Page) string {
 	}
 	return string(raw)
 }
+
+// hoverOver moves the pointer over el at (x, y) and checks that it is there.
+// A hover is not a press, so nothing is stopped: whether the pointer is over
+// the element is asked after the move, and when the page moved it out from
+// under the point, the element is measured again and the pointer moved
+// there, at most pointerMoves times. The tooltip HOVER was for never opened,
+// and the step passed.
+func (rt *Runtime) hoverOver(ctx context.Context, el dom.ElementSnapshot, target string, x, y float64) error {
+	page := rt.pageFor(el)
+	for moved := 0; ; {
+		if err := rt.page.Hover(ctx, x, y); err != nil {
+			return err
+		}
+		raw, err := page.EvalJS(ctx, pagejs.Hovered(el.ID, el.XPath))
+		if err != nil || strings.TrimSpace(string(raw)) != "0" {
+			return nil
+		}
+		if moved++; moved >= pointerMoves {
+			return fmt.Errorf("the pointer could not be put over '%s': the element moves as the pointer reaches it, %d times", target, moved)
+		}
+		rt.logger.Warn("'%s' moved as the pointer reached it; moving the pointer to where it is now", target)
+		nx, ny, err := rt.clickPoint(ctx, el, target)
+		if err != nil {
+			return err
+		}
+		x, y = nx, ny
+	}
+}
+
+// dragFrom drags from src at (x1, y1) to dst at (x2, y2), with the press
+// checked as a click's is: one that lands on another element, because the
+// page moved, is stopped in the page — so no drag starts — and both ends are
+// measured again, at most pointerMoves times. A drag the backend dispatches
+// as HTML5 events (Firefox, a draggable source) makes no pointer events, and
+// is not checked.
+func (rt *Runtime) dragFrom(ctx context.Context, src, dst dom.ElementSnapshot, target string, x1, y1, x2, y2 float64) error {
+	page := rt.pageFor(src)
+	for moved := 0; ; {
+		watch := !src.IsDisabled && armPointerWatch(ctx, page, src)
+		if err := rt.page.DragAndDrop(ctx, x1, y1, x2, y2); err != nil || !watch {
+			return err
+		}
+		if pointerOutcome(ctx, page) != pointerMissed {
+			return nil
+		}
+		by := pointerMissedBy(ctx, page)
+		if moved++; moved >= pointerMoves {
+			return fmt.Errorf("the drag of '%s' started on %s instead, %d times: the element moves as it is pressed, and nothing was dragged", target, by, moved)
+		}
+		rt.logger.Warn("'%s' moved as it was pressed, and the press went to %s; it was stopped, and the drag is made from where '%s' is now", target, by, target)
+		nx1, ny1, nx2, ny2, err := page.GetDragCenters(ctx, src.ID, src.XPath, dst.ID, dst.XPath)
+		if err != nil {
+			return fmt.Errorf("drag centre calc failed: %w", err)
+		}
+		x1, y1, x2, y2 = nx1, ny1, nx2, ny2
+	}
+}
