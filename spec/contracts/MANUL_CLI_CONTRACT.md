@@ -74,7 +74,7 @@
           "description": "Directory to scan for scheduled .hunt files."
         }
       ],
-      "specificFlags": ["--headless", "--browser", "--screenshot"]
+      "specificFlags": ["--headless", "--isolate", "--browser", "--screenshot"]
     },
     {
       "id": "test",
@@ -161,6 +161,16 @@
       "envVar": "MANUL_HEADLESS",
       "description": "Run browser in headless mode. Applies to every browser a run launches, the one of each --workers worker included.",
       "appliesTo": ["run", "scan", "record", "daemon"]
+    },
+    {
+      "id": "isolate",
+      "flag": "--isolate",
+      "type": "boolean",
+      "default": true,
+      "configKey": "isolate",
+      "envVar": "MANUL_ISOLATE",
+      "description": "Give every run of a hunt — each @data: row, each retry — a browser context of its own, in a browser the run launched on a profile of its own (MANUL_CONFIG_CONTRACT.md isolate). --isolate=false shares one tab, its cookies and storage across the run. Overrides the config and MANUL_ISOLATE only when passed.",
+      "appliesTo": ["run", "daemon"]
     },
     {
       "id": "browser",
@@ -371,6 +381,7 @@
     "resolution": "CWD only (./manul.config.json). Unknown keys are ignored silently.",
     "keys": [
       { "key": "headless",               "envVar": "MANUL_HEADLESS",               "type": "boolean",       "default": "false" },
+      { "key": "isolate",                "envVar": "MANUL_ISOLATE",                "type": "boolean",       "default": "true" },
       { "key": "browser",                "envVar": "MANUL_BROWSER",                "type": "string",        "default": "chromium" },
       { "key": "browser_args",           "envVar": "MANUL_BROWSER_ARGS",           "type": "string[]",      "default": "[]" },
       { "key": "timeout",                "envVar": "MANUL_TIMEOUT",                "type": "integer",       "default": "5000" },

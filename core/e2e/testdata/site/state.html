@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><title>State</title></head><body>
+<!-- What a hunt leaves behind: a cookie and localStorage. The next hunt of
+     the run must not find them, unless the run shares one context. -->
+<p id="seen"></p><button id="keep">Remember me here</button>
+<script>
+var c = document.cookie.indexOf('kept=1') >= 0, l = localStorage.getItem('kept') === '1';
+document.getElementById('seen').textContent = 'cookie: ' + (c ? 'kept' : 'none') + ', storage: ' + (l ? 'kept' : 'none');
+document.getElementById('keep').onclick = function () { document.cookie = 'kept=1; path=/; max-age=3600'; localStorage.setItem('kept', '1'); document.getElementById('seen').textContent = 'remembered'; };
+</script></body></html>

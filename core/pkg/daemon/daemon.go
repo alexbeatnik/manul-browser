@@ -266,10 +266,22 @@ func executeHunt(ctx context.Context, hunt *dsl.Hunt, cfg config.Config, logger 
 
 	var firstErr error
 	for _, row := range rows {
-		rt := runtime.New(cfg, page, logger)
+		// Each row starts clean, as in `manul run` (config.Isolate).
+		on := page
+		if cfg.Isolate {
+			fresh, ierr := b.IsolatedPage(ctx)
+			if ierr != nil {
+				return fmt.Errorf("open a browser context for the hunt: %w", ierr)
+			}
+			on = fresh
+		}
+		rt := runtime.New(cfg, on, logger)
 		// A failed run is the one the history most needs, and RunHunt returns
 		// the partial result alongside its error.
 		result, err := rt.RunHunt(ctx, hunt, row)
+		if on != page {
+			_ = on.Close()
+		}
 		if result != nil {
 			_ = report.AppendRunHistory("reports", result)
 			if cfg.HTMLReport {

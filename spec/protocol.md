@@ -113,6 +113,14 @@ is one whose steps all passed, `VERIFY SOFTLY` warnings aside. The session
 stays usable. Only `run-suite`
 reports a failing hunt as data, in its `hunts[]` entry.
 
+**Each hunt of a suite starts clean.** In a session that launched its own
+browser on a profile of its own, `run-suite` runs each hunt — each `@data:`
+row — in a browser context of its own on a fresh runtime, with the variables
+the suite's hooks published: no cookies or storage from the hunt before it,
+as under `manul run` (config `isolate`, default true). The session's own
+`step`, `run` and `map` stay on its tab. In an attached session, or with
+`isolate: false`, the suite runs on the session's tab as before.
+
 **A hunt run by `path` keeps its location.** `run` and `run-suite` resolve a
 hunt's `@import:` and `MOCK` files relative to the `.hunt` file, as `manul run
 <file>` does. `run` with `source` has no file to be relative to, so those

@@ -174,8 +174,8 @@ input on every later turn.
 | `manul mcp`: server instructions | | 188 |
 
 The model receives these with every request, whatever the page, unless the
-client caches them. The guide `suite_guide` returns is 3,043 tokens, and the
-`build_test_suite` prompt, which carries it, 3,146; both are sent only when
+client caches them. The guide `suite_guide` returns is 3,087 tokens, and the
+`build_test_suite` prompt, which carries it, 3,190; both are sent only when
 the model or the person asks for them. Manul's CLI is not counted here: how
 much describing it costs depends on how it is exposed, such as a shell tool
 or a binding.

@@ -353,6 +353,17 @@ Firefox for the system's language, so the same hunt met YouTube in English on
 one and Ukrainian on the other. `LaunchOptions.Locale` (default en-US, config
 `locale`) sets both: `--lang`/`--accept-lang` and `intl.accept_languages`.
 
+**The hunts of a run shared a tab.** Every hunt of a run got a page of its
+own, on the browser's one tab and one profile: a cookie or localStorage one
+left was there for the next, with one worker on both browsers and with two on
+Firefox, where one worker can be given both hunts. A test passed or failed by
+the order it ran in. Now each run of a hunt — each row, each retry — opens an
+`IsolatedPage`: `Target.createBrowserContext` on CDP, `browser.createUserContext`
+on BiDi, disposed with the page. The browser-level connection that made a CDP
+context is kept with the page and the context is made with `disposeOnDetach`,
+so an engine that dies takes its contexts with it. Not in an attached browser,
+nor on a profile the run was given: those are the person's.
+
 **Snapshot caching hides change.** The cache makes resolution cheap within a
 step. Any polling loop must call `invalidateSnapshot()` each iteration or it
 will never see what it is waiting for.

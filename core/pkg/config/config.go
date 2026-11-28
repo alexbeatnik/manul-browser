@@ -44,6 +44,13 @@ type Config struct {
 	// Headless runs the browser in headless mode.
 	Headless bool `json:"headless"`
 
+	// Isolate gives every run of a hunt — each @data: row, each retry — a
+	// browser context of its own: no cookies, storage or cache from the run
+	// before it. It applies to a browser the engine launched with a profile
+	// of its own; a browser it attached to, or one launched on a profile the
+	// run names, is the person's, with their sign-ins, and is shared.
+	Isolate bool `json:"isolate"`
+
 	// Verbose enables verbose logging.
 	Verbose bool `json:"verbose"`
 
@@ -105,6 +112,7 @@ type jsonConfig struct {
 	Channel          *string  `json:"channel"`
 	Locale           string   `json:"locale"`
 	Headless         *bool    `json:"headless"`
+	Isolate          *bool    `json:"isolate"`
 	Verbose          *bool    `json:"verbose"`
 	DebugMode        *bool    `json:"debug_mode"`
 	BreakLines       []int    `json:"break_lines"`
@@ -127,6 +135,7 @@ func Default() Config {
 	return Config{
 		Browser:          "chromium",
 		Headless:         false,
+		Isolate:          true,
 		DefaultTimeout:   5000 * time.Millisecond,
 		NavTimeout:       30000 * time.Millisecond,
 		Screenshot:       "on-fail",
@@ -197,6 +206,9 @@ func applyJSONFile(cfg *Config) error {
 	}
 	if raw.Headless != nil {
 		cfg.Headless = *raw.Headless
+	}
+	if raw.Isolate != nil {
+		cfg.Isolate = *raw.Isolate
 	}
 	if raw.Verbose != nil {
 		cfg.Verbose = *raw.Verbose
@@ -273,6 +285,11 @@ func overrideFromEnv(cfg *Config) {
 	if v := os.Getenv("MANUL_HEADLESS"); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.Headless = b
+		}
+	}
+	if v := os.Getenv("MANUL_ISOLATE"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Isolate = b
 		}
 	}
 	if v := os.Getenv("MANUL_VERBOSE"); v != "" {

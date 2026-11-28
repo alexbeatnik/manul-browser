@@ -163,7 +163,10 @@ A flow that is not one page's goes in `lib/`: a library names its blocks
 ## 7. Tests
 
 One journey per file, and each one stands alone: it starts with `NAVIGATE` or
-a `USE` that does, and never relies on another test having run first.
+a `USE` that does, and never relies on another test having run first. Each
+test — each row of its data — runs in a browser context of its own, with no
+cookies or storage from the one before it; a test that needs to be signed in
+signs in.
 
 ```hunt tests/login.hunt
 @title: login

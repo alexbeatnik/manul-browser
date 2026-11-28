@@ -145,6 +145,11 @@ type Backend interface {
 
 	// CloseTarget closes a tab by the id OpenTarget returned.
 	CloseTarget(ctx context.Context, targetID string) error
+
+	// IsolatedPage opens a tab in a browser context of its own: cookies,
+	// storage and cache that no other page shares. Its Close disposes of the
+	// context with the tab. It is what makes each run of a hunt start clean.
+	IsolatedPage(ctx context.Context) (Page, error)
 }
 
 // Connect returns the backend that speaks the protocol behind endpoint.

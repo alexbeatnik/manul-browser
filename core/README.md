@@ -31,14 +31,14 @@ A snapshot and a map do not hold the same thing — the snapshot also carries th
 
 ### And it runs a suite faster than Playwright
 
-The same 26 tests, 185 steps, written as `.hunt` files and as Playwright Test, against a local site in the same Chrome (2026-11-28, Playwright 1.66):
+The same 26 tests, 185 steps, written as `.hunt` files and as Playwright Test, against a local site in the same Chrome, each test in a browser context of its own on both (2026-11-28, Playwright 1.66):
 
 | | Playwright Test | `manul run` | |
 | --- | ---: | ---: | --- |
-| One worker, median of 5 | 40.9 s | 32.2 s | **0.8×** |
-| Four workers, median of 3 | 16.8 s | 12.0 s | **0.7×** |
+| One worker, median of 5 | 41.1 s | 38.8 s | **0.9×** |
+| Four workers, median of 3 | 16.6 s | 15.4 s | **0.9×** |
 
-On a page that answers at once the two are about even; on one whose content arrives late Manul notices sooner. Until the actions stopped sleeping a fixed 150–500 ms after acting, the same suite took Manul 128 s. The method and the caveats are in [Speed](docs/speed.md).
+On a page that answers at once the two are about even; on one whose content arrives late Manul notices sooner. Until the actions stopped sleeping a fixed 150–500 ms after acting, the same suite took Manul 128 s; with its hunts sharing one context it takes 32 s. The method and the caveats are in [Speed](docs/speed.md).
 
 Authoring is also leaner and far more durable: the same flow written as a `.hunt` file carries **zero CSS/XPath selectors** to break when the markup shifts.
 

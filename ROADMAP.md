@@ -44,11 +44,16 @@ several goroutines at once. The code is written for that and the pool wiring
 compiles, but no test runs hooks under real parallelism. Race detector on a
 multi-hunt tagged run would settle it.
 
-### 4. `run-suite` session semantics
+### 4. ~~`run-suite` session semantics~~ — done
 
-All hunts in a suite share one browser session, so state can leak between them.
-Nobody has decided whether that is correct or whether each hunt should get a
-fresh page. Decide, then write it into the contract either way.
+Decided: every run of a hunt starts in a browser context of its own — each
+`@data:` row, each retry — under `manul run` with any number of workers, the
+daemon, and a session's `run-suite`, on Chromium and Firefox (config
+`isolate`, default true; `--isolate=false` shares one tab as before). Measured
+first: with one worker a cookie and localStorage passed to the next hunt on
+both browsers, and on Firefox with two workers as well. A browser the run
+attached to, or launched on a profile it was given, is the person's and is
+shared. The config, CLI and protocol contracts say so.
 
 ### 5. Reverse-call nesting depth
 
@@ -360,7 +365,8 @@ e2e. What is left:
    what that left behind.
 2. ~~Decide the CLI extension story.~~ **Done** — `--hooks`, see §missing 1.
 3. Verify `attach` end-to-end, and on one non-Windows platform. (§verify 1)
-4. Settle `run-suite` session semantics and write it into the contract. (§verify 4)
+4. ~~Settle `run-suite` session semantics and write it into the contract.~~
+   **Done** — each hunt starts in a browser context of its own. (§verify 4)
 5. Conformance suite. (§missing 2)
 6. ~~Set the two registries up, push a version bump, and watch `publish.yml`
    run.~~ **Done** for 0.1.2 — see §missing 4 for the one job that has yet to

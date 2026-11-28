@@ -46,6 +46,14 @@
       "cliFlag": "--headless"
     },
     {
+      "key": "isolate",
+      "envVar": "MANUL_ISOLATE",
+      "type": "boolean",
+      "default": true,
+      "description": "Every run of a hunt \u2014 each @data: row, each retry \u2014 starts in a browser context of its own: no cookies, localStorage or cache from the run before it, with one worker or many, on Chromium (Target.createBrowserContext) and Firefox (browser.createUserContext). The hunts of a run shared one tab and one profile, so a cookie or a sign-in one left was there for the next, and a test passed or failed by the order it ran in. It applies to a browser the engine launched on a profile of its own: with --cdp or browser_mode attach, a --user-data-dir or a --target tab, the browser is the person's, with their sign-ins, and is used as it is. A session's run-suite gives each hunt its own context in the same way; a session's own steps, and run, stay on the session's tab. false shares one tab and its state across the run, as before. A new context costs Chromium about 160 ms and a slower first navigation; Firefox next to nothing.",
+      "cliFlag": "--isolate"
+    },
+    {
       "key": "browser_mode",
       "envVar": "MANUL_BROWSER_MODE",
       "type": "string",

@@ -242,7 +242,9 @@ func (p *WorkerPool) runHunt(ctx context.Context, w *Worker, hunt *dsl.Hunt) (*e
 	)
 	for _, row := range rows {
 		res, runErr := runtime.RunWithRetries(ctx, p.opts.Config.Retries, func(int) (*explain.HuntResult, error) {
-			w.resetRuntime()
+			if err := w.resetRuntime(ctx); err != nil {
+				return nil, err
+			}
 			if p.opts.Lifecycle != nil {
 				w.Runtime().SetGlobalVars(p.opts.Lifecycle.Vars())
 			}

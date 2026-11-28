@@ -224,6 +224,43 @@ func CreateContext(ctx context.Context, c *Conn) (string, error) {
 	return res.Context, nil
 }
 
+// CreateUserContext makes a user context: a set of tabs with cookies, storage
+// and cache of their own, shared with no other.
+func CreateUserContext(ctx context.Context, c *Conn) (string, error) {
+	raw, err := c.Call(ctx, "browser.createUserContext", map[string]interface{}{})
+	if err != nil {
+		return "", fmt.Errorf("bidi: browser.createUserContext: %w", err)
+	}
+	var res struct {
+		UserContext string `json:"userContext"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil || res.UserContext == "" {
+		return "", fmt.Errorf("bidi: browser.createUserContext: bad response %s", string(raw))
+	}
+	return res.UserContext, nil
+}
+
+// RemoveUserContext closes every tab of a user context and forgets it.
+func RemoveUserContext(ctx context.Context, c *Conn, userContext string) error {
+	_, err := c.Call(ctx, "browser.removeUserContext", map[string]interface{}{"userContext": userContext})
+	return err
+}
+
+// CreateContextIn opens a new tab in userContext.
+func CreateContextIn(ctx context.Context, c *Conn, userContext string) (string, error) {
+	raw, err := c.Call(ctx, "browsingContext.create", map[string]interface{}{"type": "tab", "userContext": userContext})
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Context string `json:"context"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil || res.Context == "" {
+		return "", fmt.Errorf("bidi: browsingContext.create returned no context: %s", string(raw))
+	}
+	return res.Context, nil
+}
+
 // CloseContext closes the tab identified by contextID.
 func CloseContext(ctx context.Context, c *Conn, contextID string) error {
 	_, err := c.Call(ctx, "browsingContext.close", map[string]interface{}{"context": contextID})

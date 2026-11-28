@@ -302,13 +302,17 @@ test suite on Manul and on Playwright side by side
   blocks are the page's actions, used as `USE Login.SignIn` with no `@import`.
   `manul.Page` in Python and `Page` in Node.
 - **`browser_args`** from the config and `MANUL_BROWSER_ARGS` reach the browser.
+- **Each test starts clean.** Every run of a hunt — each `@data:` row, each
+  retry — gets a browser context of its own under `manul run`, its workers, the
+  daemon and a session's `run-suite` (`isolate`, default true;
+  `--isolate=false` shares one tab as before).
 
 **Faster**
 
 - **No action sleeps a fixed time after it acts.** CLICK slept 500 ms and most
   other actions 300 ms, whatever the page did. What an action sets off is
-  waited for instead. The 26-test speed suite went from 128 s to 32 s, against
-  41 s on Playwright Test.
+  waited for instead. The 26-test speed suite went from 128 s to 39 s, each
+  test in a browser context of its own, against 41 s on Playwright Test.
 
 **Fixes**
 
@@ -333,6 +337,11 @@ test suite on Manul and on Playwright side by side
   PRINT printed.
 
 **Changed behaviour**
+
+- The hunts of a run no longer share cookies, localStorage or cache: a suite
+  that signed in once and relied on it in later hunts has to sign in in each,
+  or run with `--isolate=false`. A browser the run attaches to, or launches on
+  a profile it is given, is shared as before.
 
 - `VERIFY '<caption>' field has text '…'` on a row's `<th>`, a `<label>` or text
   ending in ':' compares the value beside it, not the caption's own text.

@@ -84,6 +84,13 @@ type Session struct {
 	proc     browser.Process // non-nil only when this Session launched the browser
 	endpoint string          // protocol endpoint, for opening background tabs
 	closed   bool
+	// cfg and logger are what the session's runtime was made with, for the
+	// runtimes RunSuiteFile makes. isolate is whether a suite's hunts each
+	// get a browser context of their own: config.Isolate, in a browser this
+	// session launched on a profile of its own.
+	cfg     config.Config
+	logger  *utils.Logger
+	isolate bool
 }
 
 // Launch spawns a browser process owned by Manul Browser, attaches to its
@@ -129,7 +136,9 @@ func Launch(ctx context.Context, opts Options) (*Session, error) {
 		return nil, fmt.Errorf("agent: attach to launched browser: %w", err)
 	}
 
-	return newSession(opts, page, proc, proc.Endpoint()), nil
+	sess := newSession(opts, page, proc, proc.Endpoint())
+	sess.isolate = sess.cfg.Isolate && opts.UserDataDir == ""
+	return sess, nil
 }
 
 // browserName resolves the engine to launch: the explicit option first, then
@@ -213,6 +222,8 @@ func newSession(opts Options, page browser.Page, proc browser.Process, endpoint 
 		page:     page,
 		proc:     proc,
 		endpoint: endpoint,
+		cfg:      cfg,
+		logger:   logger,
 	}
 }
 
@@ -528,6 +539,47 @@ func (s *Session) run(ctx context.Context, huntScript, sourcePath string) (RunOu
 	if s.closed {
 		return RunOutcome{}, fmt.Errorf("agent: session closed")
 	}
+	return s.runWith(ctx, huntScript, sourcePath, func() (*runtime.Runtime, func(), error) {
+		return s.rt, func() {}, nil
+	})
+}
+
+// RunSuiteFile runs one hunt of a suite, with the variables the suite's hooks
+// published at global scope. In a browser this session launched on a profile
+// of its own (config.Isolate), each @data: row runs in a browser context of
+// its own on a fresh Runtime, as a hunt of `manul run` does: a suite's hunts
+// shared the session's tab, and the cookies and storage one left were there
+// for the next. Otherwise it runs on the session's own page, as RunFile does.
+func (s *Session) RunSuiteFile(ctx context.Context, path string, globals map[string]string) (RunOutcome, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return RunOutcome{}, fmt.Errorf("agent: read hunt: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return RunOutcome{}, fmt.Errorf("agent: session closed")
+	}
+	if !s.isolate {
+		s.rt.SetGlobalVars(globals)
+		return s.runWith(ctx, string(src), path, func() (*runtime.Runtime, func(), error) {
+			return s.rt, func() {}, nil
+		})
+	}
+	return s.runWith(ctx, string(src), path, func() (*runtime.Runtime, func(), error) {
+		page, err := browser.Connect(s.endpoint).IsolatedPage(ctx)
+		if err != nil {
+			return nil, nil, fmt.Errorf("agent: open a browser context for the hunt: %w", err)
+		}
+		rt := runtime.New(s.cfg, page, s.logger)
+		rt.SetGlobalVars(globals)
+		return rt, func() { _ = page.Close() }, nil
+	})
+}
+
+// runWith runs a hunt once per @data: row, each row on the Runtime rowRuntime
+// gives it, released when the row is done. The caller holds s.mu.
+func (s *Session) runWith(ctx context.Context, huntScript, sourcePath string, rowRuntime func() (*runtime.Runtime, func(), error)) (RunOutcome, error) {
 
 	hunt, perr := dsl.Parse(strings.NewReader(huntScript))
 	if perr != nil {
@@ -555,7 +607,16 @@ func (s *Session) run(ctx context.Context, huntScript, sourcePath string) (RunOu
 	// page doesn't repeat the same URL on every StepOutcome.
 	prevURL := ""
 	for _, row := range rows {
-		hr, err := s.rt.RunHunt(ctx, hunt, row)
+		rt, release, rerr := rowRuntime()
+		if rerr != nil {
+			return out, rerr
+		}
+		hr, err := rt.RunHunt(ctx, hunt, row)
+		if url := lastURL(hrResults(hr)); url != "" {
+			out.URL = url
+			out.Page = rt.PageName(url)
+		}
+		release()
 		if err != nil && runErr == nil {
 			runErr = err
 		}
@@ -577,12 +638,15 @@ func (s *Session) run(ctx context.Context, huntScript, sourcePath string) (RunOu
 			}
 			out.Results = append(out.Results, so)
 		}
-		if url := lastURL(hr.Results); url != "" {
-			out.URL = url
-			out.Page = s.rt.PageName(url)
-		}
 	}
 	return out, runErr
+}
+
+func hrResults(hr *explain.HuntResult) []explain.ExecutionResult {
+	if hr == nil {
+		return nil
+	}
+	return hr.Results
 }
 
 // errFromResult reconstructs a non-nil error for a recorded failed step so

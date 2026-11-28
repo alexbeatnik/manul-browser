@@ -198,6 +198,7 @@ func cmdRun(args []string) error {
 	timeout := fs.Duration("timeout", 0, "per-command timeout, e.g. 10s (default: the configured value, 5s)")
 	userDataDir := fs.String("user-data-dir", "", "browser profile directory (empty = unique temp dir per run)")
 	headless := fs.Bool("headless", false, "run the browser in headless mode")
+	isolate := fs.Bool("isolate", true, "give every run of a hunt a browser context of its own; --isolate=false shares one tab and its cookies across the run")
 	debug := fs.Bool("debug", false, "enable debug mode (pause on each step)")
 	explainMode := fs.Bool("explain", false, "enable explain mode (show targeting candidates)")
 	screenshot := fs.String("screenshot", "on-fail", "screenshot mode: none, on-fail, always")
@@ -362,6 +363,9 @@ func cmdRun(args []string) error {
 	// `--workers 4 --headless` opened four windows.
 	if *headless {
 		cfg.Headless = true
+	}
+	if passed["isolate"] {
+		cfg.Isolate = *isolate
 	}
 	if *executablePath != "" {
 		cfg.ExecutablePath = executablePath
@@ -622,6 +626,13 @@ func newRuntimeWithStreaming(cfg config.Config, page browser.Page, logger *utils
 // "first available page", which matches Chrome's most-recently-active
 // tab in practice.
 func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts outputOpts, cdpEndpoint, userDataDir, tabURLSubstr string, logger *utils.Logger, gctx *lifecycle.GlobalContext) int {
+	// Every run of a hunt — each @data: row, each retry — gets a browser
+	// context of its own. The hunts of a run shared one tab and one profile,
+	// so a cookie or a sign-in one left behind was there for the next, and
+	// a test passed or failed by the order it ran in. A browser the run
+	// attached to, a profile it was given and a tab it was pointed at are the
+	// person's, and are used as they are.
+	isolated := cfg.Isolate && cdpEndpoint == "" && userDataDir == "" && tabURLSubstr == ""
 	if cdpEndpoint == "" {
 		opts := browser.DefaultLaunchOptions()
 		opts.Browser = cfg.Browser
@@ -692,9 +703,12 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 		b := browser.Connect(cfg.CDPEndpoint)
 		var page browser.Page
 		var err error
-		if tabURLSubstr != "" {
+		switch {
+		case isolated:
+			// Each attempt opens a page of its own, below.
+		case tabURLSubstr != "":
 			page, err = b.PageMatching(ctx, tabURLSubstr)
-		} else {
+		default:
 			page, err = b.FirstPage(ctx)
 		}
 		if err != nil {
@@ -703,7 +717,9 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			continue
 		}
 		func() {
-			defer page.Close()
+			if page != nil {
+				defer page.Close()
+			}
 
 			// One pass per @data: row; a hunt without a data file is a single
 			// row with nothing in it.
@@ -733,7 +749,16 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 					if attempt > 1 {
 						fmt.Fprintf(os.Stderr, "\n🔄 RETRY %d/%d for %s\n", attempt-1, cfg.Retries, filename)
 					}
-					rt := newRuntimeWithStreaming(cfg, page, logger, opts, gctx)
+					on := page
+					if isolated {
+						fresh, err := b.IsolatedPage(ctx)
+						if err != nil {
+							return nil, fmt.Errorf("open a browser context for the hunt: %w", err)
+						}
+						defer fresh.Close()
+						on = fresh
+					}
+					rt := newRuntimeWithStreaming(cfg, on, logger, opts, gctx)
 					return rt.RunHunt(ctx, hunt, row)
 				})
 				if runErr != nil {
@@ -1092,6 +1117,7 @@ func printResult(result any, opts outputOpts, logger *utils.Logger) {
 func cmdDaemon(args []string) error {
 	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
 	headless := fs.Bool("headless", false, "run browser in headless mode")
+	isolate := fs.Bool("isolate", true, "give every run of a hunt a browser context of its own")
 	verbose := fs.Bool("verbose", false, "enable verbose logging")
 	browserType := fs.String("browser", "chromium", "browser engine: chromium (CDP) or firefox (WebDriver BiDi)")
 	screenshot := fs.String("screenshot", "on-fail", "screenshot mode: none, on-fail, always")
@@ -1125,6 +1151,9 @@ func cmdDaemon(args []string) error {
 	fs.Visit(func(f *flag.Flag) { passed[f.Name] = true })
 	if passed["headless"] {
 		cfg.Headless = *headless
+	}
+	if passed["isolate"] {
+		cfg.Isolate = *isolate
 	}
 	if passed["verbose"] {
 		cfg.Verbose = *verbose
@@ -1331,6 +1360,8 @@ Core Flags:
                       for CDP, ws://host:port/session for WebDriver BiDi
   --user-data-dir DIR Browser profile directory (default: unique temp dir per run)
   --headless          Run the browser in headless mode
+  --isolate=false     Share one tab, its cookies and storage across the run's hunts
+                      (default: each run of a hunt gets a browser context of its own)
   --verbose           Enable verbose debug logging
   --json              Output structured JSON result to stdout
   --timeout DURATION  Per-command timeout (default: 5s)

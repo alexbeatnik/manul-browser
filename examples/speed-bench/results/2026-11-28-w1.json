@@ -1,200 +1,15 @@
 {
- "date": "2026-11-28T10:00:28.612Z",
+ "date": "2026-11-28T13:58:52.766Z",
  "rounds": 5,
  "workers": 1,
  "machine": "Darwin 24.6.0 arm64, Apple M1, 8 cores",
  "node": "v26.13.1",
- "manul": "manul 0.1.6",
+ "manul": "manul 0.1.7",
  "playwright": "1.66.0-alpha-2026-11-18",
  "runs": {
   "manul": [
    {
-    "wall": 32194.8195,
-    "code": 0,
-    "tests": {
-     "login_admin": {
-      "ms": 349,
-      "ok": true
-     },
-     "login_member": {
-      "ms": 506,
-      "ok": true
-     },
-     "login_wrong_password": {
-      "ms": 484,
-      "ok": true
-     },
-     "login_unknown_user": {
-      "ms": 513,
-      "ok": true
-     },
-     "login_switch_users": {
-      "ms": 556,
-      "ok": true
-     },
-     "form_free_plan": {
-      "ms": 251,
-      "ok": true
-     },
-     "form_pro_plan": {
-      "ms": 291,
-      "ok": true
-     },
-     "form_terms_gate": {
-      "ms": 168,
-      "ok": true
-     },
-     "form_resubmit": {
-      "ms": 519,
-      "ok": true
-     },
-     "form_countries": {
-      "ms": 821,
-      "ok": true
-     },
-     "shop_add_each": {
-      "ms": 549,
-      "ok": true
-     },
-     "shop_boots": {
-      "ms": 543,
-      "ok": true
-     },
-     "shop_team_edit": {
-      "ms": 530,
-      "ok": true
-     },
-     "shop_team_remove": {
-      "ms": 630,
-      "ok": true
-     },
-     "shop_help_links": {
-      "ms": 553,
-      "ok": true
-     },
-     "shop_from_home": {
-      "ms": 392,
-      "ok": true
-     },
-     "mouse_hover_copy": {
-      "ms": 304,
-      "ok": true
-     },
-     "mouse_menu_and_board": {
-      "ms": 761,
-      "ok": true
-     },
-     "keyboard_search": {
-      "ms": 555,
-      "ok": true
-     },
-     "mouse_everything": {
-      "ms": 622,
-      "ok": true
-     },
-     "slow_report": {
-      "ms": 7207,
-      "ok": true
-     },
-     "slow_feed": {
-      "ms": 4513,
-      "ok": true
-     },
-     "quotes_cycle": {
-      "ms": 4610,
-      "ok": true
-     },
-     "quotes_mocked": {
-      "ms": 3885,
-      "ok": true
-     },
-     "home_navigation": {
-      "ms": 446,
-      "ok": true
-     },
-     "cross_page_journey": {
-      "ms": 694,
-      "ok": true
-     }
-    },
-    "byCommand": {
-     "NAVIGATE": {
-      "n": 26,
-      "ms": 744
-     },
-     "VERIFY_PAGE": {
-      "n": 42,
-      "ms": 143
-     },
-     "FILL": {
-      "n": 44,
-      "ms": 322
-     },
-     "VERIFY_FIELD": {
-      "n": 46,
-      "ms": 253
-     },
-     "CHECK": {
-      "n": 9,
-      "ms": 46
-     },
-     "CLICK": {
-      "n": 130,
-      "ms": 9167
-     },
-     "VERIFY": {
-      "n": 150,
-      "ms": 14365
-     },
-     "SET": {
-      "n": 22,
-      "ms": 9
-     },
-     "TYPE": {
-      "n": 1,
-      "ms": 4
-     },
-     "SELECT": {
-      "n": 6,
-      "ms": 389
-     },
-     "UNCHECK": {
-      "n": 5,
-      "ms": 37
-     },
-     "HOVER": {
-      "n": 4,
-      "ms": 60
-     },
-     "DOUBLE_CLICK": {
-      "n": 3,
-      "ms": 65
-     },
-     "PRESS": {
-      "n": 9,
-      "ms": 545
-     },
-     "RIGHT_CLICK": {
-      "n": 2,
-      "ms": 39
-     },
-     "DRAG": {
-      "n": 3,
-      "ms": 606
-     },
-     "WAIT_FOR": {
-      "n": 3,
-      "ms": 4197
-     },
-     "MOCK": {
-      "n": 1,
-      "ms": 2
-     }
-    },
-    "stderr": ""
-   },
-   {
-    "wall": 32159.922875,
+    "wall": 39217.8725,
     "code": 0,
     "tests": {
      "login_admin": {
@@ -202,138 +17,138 @@
       "ok": true
      },
      "login_member": {
-      "ms": 478,
+      "ms": 670,
       "ok": true
      },
      "login_wrong_password": {
-      "ms": 475,
+      "ms": 678,
       "ok": true
      },
      "login_unknown_user": {
-      "ms": 518,
+      "ms": 563,
       "ok": true
      },
      "login_switch_users": {
-      "ms": 544,
+      "ms": 723,
       "ok": true
      },
      "form_free_plan": {
-      "ms": 212,
+      "ms": 234,
       "ok": true
      },
      "form_pro_plan": {
-      "ms": 291,
+      "ms": 489,
       "ok": true
      },
      "form_terms_gate": {
-      "ms": 159,
+      "ms": 334,
       "ok": true
      },
      "form_resubmit": {
-      "ms": 547,
+      "ms": 737,
       "ok": true
      },
      "form_countries": {
-      "ms": 836,
+      "ms": 1020,
       "ok": true
      },
      "shop_add_each": {
-      "ms": 549,
+      "ms": 629,
       "ok": true
      },
      "shop_boots": {
-      "ms": 541,
+      "ms": 562,
       "ok": true
      },
      "shop_team_edit": {
-      "ms": 518,
+      "ms": 553,
       "ok": true
      },
      "shop_team_remove": {
-      "ms": 627,
+      "ms": 658,
       "ok": true
      },
      "shop_help_links": {
-      "ms": 535,
+      "ms": 570,
       "ok": true
      },
      "shop_from_home": {
-      "ms": 393,
+      "ms": 454,
       "ok": true
      },
      "mouse_hover_copy": {
-      "ms": 306,
+      "ms": 455,
       "ok": true
      },
      "mouse_menu_and_board": {
-      "ms": 779,
+      "ms": 941,
       "ok": true
      },
      "keyboard_search": {
-      "ms": 517,
+      "ms": 537,
       "ok": true
      },
      "mouse_everything": {
-      "ms": 625,
+      "ms": 802,
       "ok": true
      },
      "slow_report": {
-      "ms": 7184,
+      "ms": 7317,
       "ok": true
      },
      "slow_feed": {
-      "ms": 4488,
+      "ms": 5156,
       "ok": true
      },
      "quotes_cycle": {
-      "ms": 4576,
+      "ms": 4780,
       "ok": true
      },
      "quotes_mocked": {
-      "ms": 3912,
+      "ms": 3947,
       "ok": true
      },
      "home_navigation": {
-      "ms": 436,
+      "ms": 413,
       "ok": true
      },
      "cross_page_journey": {
-      "ms": 678,
+      "ms": 713,
       "ok": true
      }
     },
     "byCommand": {
      "NAVIGATE": {
       "n": 26,
-      "ms": 759
+      "ms": 2993
      },
      "VERIFY_PAGE": {
       "n": 42,
-      "ms": 140
+      "ms": 198
      },
      "FILL": {
       "n": 44,
-      "ms": 327
+      "ms": 386
      },
      "VERIFY_FIELD": {
       "n": 46,
-      "ms": 251
+      "ms": 278
      },
      "CHECK": {
       "n": 9,
-      "ms": 45
+      "ms": 50
      },
      "CLICK": {
       "n": 130,
-      "ms": 9008
+      "ms": 9379
      },
      "VERIFY": {
       "n": 150,
-      "ms": 14373
+      "ms": 14841
      },
      "SET": {
       "n": 22,
-      "ms": 8
+      "ms": 13
      },
      "TYPE": {
       "n": 1,
@@ -341,184 +156,184 @@
      },
      "SELECT": {
       "n": 6,
-      "ms": 382
+      "ms": 371
      },
      "UNCHECK": {
       "n": 5,
-      "ms": 39
+      "ms": 42
      },
      "HOVER": {
       "n": 4,
-      "ms": 75
+      "ms": 54
      },
      "DOUBLE_CLICK": {
       "n": 3,
-      "ms": 59
+      "ms": 65
      },
      "PRESS": {
       "n": 9,
-      "ms": 541
+      "ms": 525
      },
      "RIGHT_CLICK": {
       "n": 2,
-      "ms": 37
+      "ms": 45
      },
      "DRAG": {
       "n": 3,
-      "ms": 611
+      "ms": 618
      },
      "WAIT_FOR": {
       "n": 3,
-      "ms": 4192
+      "ms": 4183
      },
      "MOCK": {
       "n": 1,
-      "ms": 2
+      "ms": 8
      }
     },
     "stderr": ""
    },
    {
-    "wall": 31993.273208,
+    "wall": 37386.290709,
     "code": 0,
     "tests": {
      "login_admin": {
-      "ms": 394,
+      "ms": 406,
       "ok": true
      },
      "login_member": {
-      "ms": 478,
+      "ms": 528,
       "ok": true
      },
      "login_wrong_password": {
-      "ms": 503,
+      "ms": 499,
       "ok": true
      },
      "login_unknown_user": {
-      "ms": 507,
+      "ms": 556,
       "ok": true
      },
      "login_switch_users": {
-      "ms": 567,
+      "ms": 745,
       "ok": true
      },
      "form_free_plan": {
-      "ms": 222,
+      "ms": 257,
       "ok": true
      },
      "form_pro_plan": {
-      "ms": 283,
+      "ms": 340,
       "ok": true
      },
      "form_terms_gate": {
-      "ms": 147,
+      "ms": 339,
       "ok": true
      },
      "form_resubmit": {
-      "ms": 544,
+      "ms": 578,
       "ok": true
      },
      "form_countries": {
-      "ms": 812,
+      "ms": 1066,
       "ok": true
      },
      "shop_add_each": {
-      "ms": 542,
+      "ms": 614,
       "ok": true
      },
      "shop_boots": {
-      "ms": 527,
+      "ms": 582,
       "ok": true
      },
      "shop_team_edit": {
-      "ms": 537,
+      "ms": 572,
       "ok": true
      },
      "shop_team_remove": {
-      "ms": 625,
+      "ms": 663,
       "ok": true
      },
      "shop_help_links": {
-      "ms": 554,
+      "ms": 593,
       "ok": true
      },
      "shop_from_home": {
-      "ms": 416,
+      "ms": 431,
       "ok": true
      },
      "mouse_hover_copy": {
-      "ms": 277,
+      "ms": 324,
       "ok": true
      },
      "mouse_menu_and_board": {
-      "ms": 765,
+      "ms": 819,
       "ok": true
      },
      "keyboard_search": {
-      "ms": 519,
+      "ms": 593,
       "ok": true
      },
      "mouse_everything": {
-      "ms": 642,
+      "ms": 826,
       "ok": true
      },
      "slow_report": {
-      "ms": 7202,
+      "ms": 7164,
       "ok": true
      },
      "slow_feed": {
-      "ms": 4481,
+      "ms": 4468,
       "ok": true
      },
      "quotes_cycle": {
-      "ms": 4577,
+      "ms": 4659,
       "ok": true
      },
      "quotes_mocked": {
-      "ms": 3887,
+      "ms": 3931,
       "ok": true
      },
      "home_navigation": {
-      "ms": 429,
+      "ms": 422,
       "ok": true
      },
      "cross_page_journey": {
-      "ms": 673,
+      "ms": 696,
       "ok": true
      }
     },
     "byCommand": {
      "NAVIGATE": {
       "n": 26,
-      "ms": 698
+      "ms": 2091
      },
      "VERIFY_PAGE": {
       "n": 42,
-      "ms": 177
+      "ms": 202
      },
      "FILL": {
       "n": 44,
-      "ms": 329
+      "ms": 397
      },
      "VERIFY_FIELD": {
       "n": 46,
-      "ms": 254
+      "ms": 272
      },
      "CHECK": {
       "n": 9,
-      "ms": 46
+      "ms": 58
      },
      "CLICK": {
       "n": 130,
-      "ms": 9063
+      "ms": 9474
      },
      "VERIFY": {
       "n": 150,
-      "ms": 14366
+      "ms": 13917
      },
      "SET": {
       "n": 22,
-      "ms": 11
+      "ms": 14
      },
      "TYPE": {
       "n": 1,
@@ -526,220 +341,35 @@
      },
      "SELECT": {
       "n": 6,
-      "ms": 382
+      "ms": 406
      },
      "UNCHECK": {
       "n": 5,
-      "ms": 31
+      "ms": 38
      },
      "HOVER": {
       "n": 4,
-      "ms": 58
-     },
-     "DOUBLE_CLICK": {
-      "n": 3,
-      "ms": 61
-     },
-     "PRESS": {
-      "n": 9,
-      "ms": 543
-     },
-     "RIGHT_CLICK": {
-      "n": 2,
-      "ms": 27
-     },
-     "DRAG": {
-      "n": 3,
-      "ms": 609
-     },
-     "WAIT_FOR": {
-      "n": 3,
-      "ms": 4194
-     },
-     "MOCK": {
-      "n": 1,
-      "ms": 2
-     }
-    },
-    "stderr": ""
-   },
-   {
-    "wall": 32214.207334,
-    "code": 0,
-    "tests": {
-     "login_admin": {
-      "ms": 422,
-      "ok": true
-     },
-     "login_member": {
-      "ms": 476,
-      "ok": true
-     },
-     "login_wrong_password": {
-      "ms": 475,
-      "ok": true
-     },
-     "login_unknown_user": {
-      "ms": 522,
-      "ok": true
-     },
-     "login_switch_users": {
-      "ms": 548,
-      "ok": true
-     },
-     "form_free_plan": {
-      "ms": 207,
-      "ok": true
-     },
-     "form_pro_plan": {
-      "ms": 299,
-      "ok": true
-     },
-     "form_terms_gate": {
-      "ms": 149,
-      "ok": true
-     },
-     "form_resubmit": {
-      "ms": 531,
-      "ok": true
-     },
-     "form_countries": {
-      "ms": 818,
-      "ok": true
-     },
-     "shop_add_each": {
-      "ms": 566,
-      "ok": true
-     },
-     "shop_boots": {
-      "ms": 556,
-      "ok": true
-     },
-     "shop_team_edit": {
-      "ms": 529,
-      "ok": true
-     },
-     "shop_team_remove": {
-      "ms": 617,
-      "ok": true
-     },
-     "shop_help_links": {
-      "ms": 536,
-      "ok": true
-     },
-     "shop_from_home": {
-      "ms": 406,
-      "ok": true
-     },
-     "mouse_hover_copy": {
-      "ms": 285,
-      "ok": true
-     },
-     "mouse_menu_and_board": {
-      "ms": 736,
-      "ok": true
-     },
-     "keyboard_search": {
-      "ms": 516,
-      "ok": true
-     },
-     "mouse_everything": {
-      "ms": 658,
-      "ok": true
-     },
-     "slow_report": {
-      "ms": 7218,
-      "ok": true
-     },
-     "slow_feed": {
-      "ms": 4482,
-      "ok": true
-     },
-     "quotes_cycle": {
-      "ms": 4579,
-      "ok": true
-     },
-     "quotes_mocked": {
-      "ms": 3901,
-      "ok": true
-     },
-     "home_navigation": {
-      "ms": 467,
-      "ok": true
-     },
-     "cross_page_journey": {
-      "ms": 660,
-      "ok": true
-     }
-    },
-    "byCommand": {
-     "NAVIGATE": {
-      "n": 26,
-      "ms": 774
-     },
-     "VERIFY_PAGE": {
-      "n": 42,
-      "ms": 139
-     },
-     "FILL": {
-      "n": 44,
-      "ms": 327
-     },
-     "VERIFY_FIELD": {
-      "n": 46,
-      "ms": 259
-     },
-     "CHECK": {
-      "n": 9,
-      "ms": 46
-     },
-     "CLICK": {
-      "n": 130,
-      "ms": 9057
-     },
-     "VERIFY": {
-      "n": 150,
-      "ms": 14369
-     },
-     "SET": {
-      "n": 22,
-      "ms": 10
-     },
-     "TYPE": {
-      "n": 1,
-      "ms": 4
-     },
-     "SELECT": {
-      "n": 6,
-      "ms": 377
-     },
-     "UNCHECK": {
-      "n": 5,
-      "ms": 36
-     },
-     "HOVER": {
-      "n": 4,
-      "ms": 63
-     },
-     "DOUBLE_CLICK": {
-      "n": 3,
       "ms": 62
      },
+     "DOUBLE_CLICK": {
+      "n": 3,
+      "ms": 64
+     },
      "PRESS": {
       "n": 9,
-      "ms": 524
+      "ms": 584
      },
      "RIGHT_CLICK": {
       "n": 2,
-      "ms": 28
+      "ms": 37
      },
      "DRAG": {
       "n": 3,
-      "ms": 628
+      "ms": 621
      },
      "WAIT_FOR": {
       "n": 3,
-      "ms": 4199
+      "ms": 4185
      },
      "MOCK": {
       "n": 1,
@@ -749,158 +379,158 @@
     "stderr": ""
    },
    {
-    "wall": 32064.737417,
+    "wall": 38765.347417,
     "code": 0,
     "tests": {
      "login_admin": {
-      "ms": 359,
+      "ms": 449,
       "ok": true
      },
      "login_member": {
-      "ms": 492,
+      "ms": 675,
       "ok": true
      },
      "login_wrong_password": {
-      "ms": 497,
+      "ms": 800,
       "ok": true
      },
      "login_unknown_user": {
-      "ms": 467,
+      "ms": 742,
       "ok": true
      },
      "login_switch_users": {
-      "ms": 568,
+      "ms": 633,
       "ok": true
      },
      "form_free_plan": {
-      "ms": 203,
+      "ms": 395,
       "ok": true
      },
      "form_pro_plan": {
-      "ms": 287,
+      "ms": 492,
       "ok": true
      },
      "form_terms_gate": {
-      "ms": 148,
+      "ms": 196,
       "ok": true
      },
      "form_resubmit": {
-      "ms": 567,
+      "ms": 751,
       "ok": true
      },
      "form_countries": {
-      "ms": 850,
+      "ms": 946,
       "ok": true
      },
      "shop_add_each": {
-      "ms": 559,
+      "ms": 744,
       "ok": true
      },
      "shop_boots": {
-      "ms": 526,
+      "ms": 714,
       "ok": true
      },
      "shop_team_edit": {
-      "ms": 522,
+      "ms": 703,
       "ok": true
      },
      "shop_team_remove": {
-      "ms": 626,
+      "ms": 910,
       "ok": true
      },
      "shop_help_links": {
-      "ms": 573,
+      "ms": 572,
       "ok": true
      },
      "shop_from_home": {
-      "ms": 370,
+      "ms": 443,
       "ok": true
      },
      "mouse_hover_copy": {
-      "ms": 303,
+      "ms": 318,
       "ok": true
      },
      "mouse_menu_and_board": {
-      "ms": 752,
+      "ms": 818,
       "ok": true
      },
      "keyboard_search": {
-      "ms": 553,
+      "ms": 768,
       "ok": true
      },
      "mouse_everything": {
-      "ms": 634,
+      "ms": 670,
       "ok": true
      },
      "slow_report": {
-      "ms": 7223,
+      "ms": 7023,
       "ok": true
      },
      "slow_feed": {
-      "ms": 4475,
+      "ms": 4409,
       "ok": true
      },
      "quotes_cycle": {
-      "ms": 4594,
+      "ms": 4670,
       "ok": true
      },
      "quotes_mocked": {
-      "ms": 3871,
+      "ms": 3943,
       "ok": true
      },
      "home_navigation": {
-      "ms": 460,
+      "ms": 429,
       "ok": true
      },
      "cross_page_journey": {
-      "ms": 678,
+      "ms": 714,
       "ok": true
      }
     },
     "byCommand": {
      "NAVIGATE": {
       "n": 26,
-      "ms": 697
+      "ms": 3081
      },
      "VERIFY_PAGE": {
       "n": 42,
-      "ms": 139
+      "ms": 240
      },
      "FILL": {
       "n": 44,
-      "ms": 331
+      "ms": 489
      },
      "VERIFY_FIELD": {
       "n": 46,
-      "ms": 260
+      "ms": 258
      },
      "CHECK": {
       "n": 9,
-      "ms": 49
+      "ms": 51
      },
      "CLICK": {
       "n": 130,
-      "ms": 9133
+      "ms": 9627
      },
      "VERIFY": {
       "n": 150,
-      "ms": 14356
+      "ms": 13931
      },
      "SET": {
       "n": 22,
-      "ms": 8
+      "ms": 15
      },
      "TYPE": {
       "n": 1,
-      "ms": 5
+      "ms": 4
      },
      "SELECT": {
       "n": 6,
-      "ms": 370
+      "ms": 406
      },
      "UNCHECK": {
       "n": 5,
-      "ms": 40
+      "ms": 43
      },
      "HOVER": {
       "n": 4,
@@ -908,27 +538,397 @@
      },
      "DOUBLE_CLICK": {
       "n": 3,
+      "ms": 58
+     },
+     "PRESS": {
+      "n": 9,
+      "ms": 586
+     },
+     "RIGHT_CLICK": {
+      "n": 2,
+      "ms": 37
+     },
+     "DRAG": {
+      "n": 3,
+      "ms": 622
+     },
+     "WAIT_FOR": {
+      "n": 3,
+      "ms": 4174
+     },
+     "MOCK": {
+      "n": 1,
+      "ms": 4
+     }
+    },
+    "stderr": ""
+   },
+   {
+    "wall": 39124.614417,
+    "code": 0,
+    "tests": {
+     "login_admin": {
+      "ms": 440,
+      "ok": true
+     },
+     "login_member": {
+      "ms": 712,
+      "ok": true
+     },
+     "login_wrong_password": {
+      "ms": 510,
+      "ok": true
+     },
+     "login_unknown_user": {
+      "ms": 546,
+      "ok": true
+     },
+     "login_switch_users": {
+      "ms": 610,
+      "ok": true
+     },
+     "form_free_plan": {
+      "ms": 397,
+      "ok": true
+     },
+     "form_pro_plan": {
+      "ms": 508,
+      "ok": true
+     },
+     "form_terms_gate": {
+      "ms": 343,
+      "ok": true
+     },
+     "form_resubmit": {
+      "ms": 583,
+      "ok": true
+     },
+     "form_countries": {
+      "ms": 1107,
+      "ok": true
+     },
+     "shop_add_each": {
+      "ms": 631,
+      "ok": true
+     },
+     "shop_boots": {
+      "ms": 732,
+      "ok": true
+     },
+     "shop_team_edit": {
+      "ms": 598,
+      "ok": true
+     },
+     "shop_team_remove": {
+      "ms": 884,
+      "ok": true
+     },
+     "shop_help_links": {
+      "ms": 779,
+      "ok": true
+     },
+     "shop_from_home": {
+      "ms": 458,
+      "ok": true
+     },
+     "mouse_hover_copy": {
+      "ms": 475,
+      "ok": true
+     },
+     "mouse_menu_and_board": {
+      "ms": 820,
+      "ok": true
+     },
+     "keyboard_search": {
+      "ms": 788,
+      "ok": true
+     },
+     "mouse_everything": {
+      "ms": 819,
+      "ok": true
+     },
+     "slow_report": {
+      "ms": 7034,
+      "ok": true
+     },
+     "slow_feed": {
+      "ms": 4470,
+      "ok": true
+     },
+     "quotes_cycle": {
+      "ms": 4859,
+      "ok": true
+     },
+     "quotes_mocked": {
+      "ms": 4082,
+      "ok": true
+     },
+     "home_navigation": {
+      "ms": 426,
+      "ok": true
+     },
+     "cross_page_journey": {
+      "ms": 714,
+      "ok": true
+     }
+    },
+    "byCommand": {
+     "NAVIGATE": {
+      "n": 26,
+      "ms": 3188
+     },
+     "VERIFY_PAGE": {
+      "n": 42,
+      "ms": 207
+     },
+     "FILL": {
+      "n": 44,
+      "ms": 400
+     },
+     "VERIFY_FIELD": {
+      "n": 46,
+      "ms": 283
+     },
+     "CHECK": {
+      "n": 9,
+      "ms": 55
+     },
+     "CLICK": {
+      "n": 130,
+      "ms": 9933
+     },
+     "VERIFY": {
+      "n": 150,
+      "ms": 13956
+     },
+     "SET": {
+      "n": 22,
+      "ms": 14
+     },
+     "TYPE": {
+      "n": 1,
+      "ms": 4
+     },
+     "SELECT": {
+      "n": 6,
+      "ms": 418
+     },
+     "UNCHECK": {
+      "n": 5,
+      "ms": 43
+     },
+     "HOVER": {
+      "n": 4,
+      "ms": 54
+     },
+     "DOUBLE_CLICK": {
+      "n": 3,
       "ms": 62
      },
      "PRESS": {
       "n": 9,
-      "ms": 555
+      "ms": 600
      },
      "RIGHT_CLICK": {
       "n": 2,
-      "ms": 24
+      "ms": 39
      },
      "DRAG": {
       "n": 3,
-      "ms": 614
+      "ms": 623
      },
      "WAIT_FOR": {
       "n": 3,
-      "ms": 4199
+      "ms": 4191
      },
      "MOCK": {
       "n": 1,
-      "ms": 2
+      "ms": 4
+     }
+    },
+    "stderr": ""
+   },
+   {
+    "wall": 37602.517,
+    "code": 0,
+    "tests": {
+     "login_admin": {
+      "ms": 345,
+      "ok": true
+     },
+     "login_member": {
+      "ms": 677,
+      "ok": true
+     },
+     "login_wrong_password": {
+      "ms": 533,
+      "ok": true
+     },
+     "login_unknown_user": {
+      "ms": 715,
+      "ok": true
+     },
+     "login_switch_users": {
+      "ms": 601,
+      "ok": true
+     },
+     "form_free_plan": {
+      "ms": 396,
+      "ok": true
+     },
+     "form_pro_plan": {
+      "ms": 343,
+      "ok": true
+     },
+     "form_terms_gate": {
+      "ms": 194,
+      "ok": true
+     },
+     "form_resubmit": {
+      "ms": 583,
+      "ok": true
+     },
+     "form_countries": {
+      "ms": 927,
+      "ok": true
+     },
+     "shop_add_each": {
+      "ms": 618,
+      "ok": true
+     },
+     "shop_boots": {
+      "ms": 586,
+      "ok": true
+     },
+     "shop_team_edit": {
+      "ms": 784,
+      "ok": true
+     },
+     "shop_team_remove": {
+      "ms": 666,
+      "ok": true
+     },
+     "shop_help_links": {
+      "ms": 580,
+      "ok": true
+     },
+     "shop_from_home": {
+      "ms": 432,
+      "ok": true
+     },
+     "mouse_hover_copy": {
+      "ms": 338,
+      "ok": true
+     },
+     "mouse_menu_and_board": {
+      "ms": 968,
+      "ok": true
+     },
+     "keyboard_search": {
+      "ms": 603,
+      "ok": true
+     },
+     "mouse_everything": {
+      "ms": 842,
+      "ok": true
+     },
+     "slow_report": {
+      "ms": 7056,
+      "ok": true
+     },
+     "slow_feed": {
+      "ms": 4323,
+      "ok": true
+     },
+     "quotes_cycle": {
+      "ms": 4672,
+      "ok": true
+     },
+     "quotes_mocked": {
+      "ms": 4133,
+      "ok": true
+     },
+     "home_navigation": {
+      "ms": 445,
+      "ok": true
+     },
+     "cross_page_journey": {
+      "ms": 699,
+      "ok": true
+     }
+    },
+    "byCommand": {
+     "NAVIGATE": {
+      "n": 26,
+      "ms": 2084
+     },
+     "VERIFY_PAGE": {
+      "n": 42,
+      "ms": 210
+     },
+     "FILL": {
+      "n": 44,
+      "ms": 388
+     },
+     "VERIFY_FIELD": {
+      "n": 46,
+      "ms": 258
+     },
+     "CHECK": {
+      "n": 9,
+      "ms": 50
+     },
+     "CLICK": {
+      "n": 130,
+      "ms": 9821
+     },
+     "VERIFY": {
+      "n": 150,
+      "ms": 13964
+     },
+     "SET": {
+      "n": 22,
+      "ms": 16
+     },
+     "TYPE": {
+      "n": 1,
+      "ms": 5
+     },
+     "SELECT": {
+      "n": 6,
+      "ms": 405
+     },
+     "UNCHECK": {
+      "n": 5,
+      "ms": 42
+     },
+     "HOVER": {
+      "n": 4,
+      "ms": 76
+     },
+     "DOUBLE_CLICK": {
+      "n": 3,
+      "ms": 62
+     },
+     "PRESS": {
+      "n": 9,
+      "ms": 574
+     },
+     "RIGHT_CLICK": {
+      "n": 2,
+      "ms": 44
+     },
+     "DRAG": {
+      "n": 3,
+      "ms": 618
+     },
+     "WAIT_FOR": {
+      "n": 3,
+      "ms": 4190
+     },
+     "MOCK": {
+      "n": 1,
+      "ms": 3
      }
     },
     "stderr": ""
@@ -936,63 +936,63 @@
   ],
   "playwright": [
    {
-    "wall": 40865.836458,
+    "wall": 41946.369334,
     "code": 0,
     "tests": {
      "login_admin": {
-      "ms": 562,
+      "ms": 662,
       "ok": true
      },
      "login_member": {
-      "ms": 499,
+      "ms": 551,
       "ok": true
      },
      "login_wrong_password": {
-      "ms": 462,
+      "ms": 491,
       "ok": true
      },
      "login_unknown_user": {
-      "ms": 527,
+      "ms": 644,
       "ok": true
      },
      "login_switch_users": {
-      "ms": 509,
+      "ms": 494,
       "ok": true
      },
      "form_free_plan": {
-      "ms": 374,
+      "ms": 387,
       "ok": true
      },
      "form_pro_plan": {
-      "ms": 409,
+      "ms": 429,
       "ok": true
      },
      "form_terms_gate": {
-      "ms": 414,
+      "ms": 420,
       "ok": true
      },
      "form_resubmit": {
-      "ms": 488,
+      "ms": 533,
       "ok": true
      },
      "form_countries": {
-      "ms": 566,
+      "ms": 565,
       "ok": true
      },
      "shop_add_each": {
-      "ms": 492,
+      "ms": 478,
       "ok": true
      },
      "shop_boots": {
-      "ms": 426,
+      "ms": 459,
       "ok": true
      },
      "shop_team_edit": {
-      "ms": 444,
+      "ms": 445,
       "ok": true
      },
      "shop_team_remove": {
-      "ms": 482,
+      "ms": 480,
       "ok": true
      },
      "shop_help_links": {
@@ -1004,35 +1004,35 @@
       "ok": true
      },
      "mouse_hover_copy": {
-      "ms": 432,
+      "ms": 414,
       "ok": true
      },
      "mouse_menu_and_board": {
-      "ms": 651,
+      "ms": 659,
       "ok": true
      },
      "keyboard_search": {
-      "ms": 369,
+      "ms": 361,
       "ok": true
      },
      "mouse_everything": {
-      "ms": 630,
+      "ms": 639,
       "ok": true
      },
      "slow_report": {
-      "ms": 8748,
+      "ms": 8676,
       "ok": true
      },
      "slow_feed": {
-      "ms": 5712,
+      "ms": 5732,
       "ok": true
      },
      "quotes_cycle": {
-      "ms": 7017,
+      "ms": 6998,
       "ok": true
      },
      "quotes_mocked": {
-      "ms": 5770,
+      "ms": 5748,
       "ok": true
      },
      "home_navigation": {
@@ -1040,272 +1040,50 @@
       "ok": true
      },
      "cross_page_journey": {
-      "ms": 1047,
+      "ms": 1075,
       "ok": true
      }
     },
     "stderr": ""
    },
    {
-    "wall": 40478.066125,
+    "wall": 40662.970708,
     "code": 0,
     "tests": {
      "login_admin": {
-      "ms": 521,
+      "ms": 584,
       "ok": true
      },
      "login_member": {
-      "ms": 515,
-      "ok": true
-     },
-     "login_wrong_password": {
-      "ms": 440,
-      "ok": true
-     },
-     "login_unknown_user": {
-      "ms": 532,
-      "ok": true
-     },
-     "login_switch_users": {
-      "ms": 509,
-      "ok": true
-     },
-     "form_free_plan": {
-      "ms": 367,
-      "ok": true
-     },
-     "form_pro_plan": {
-      "ms": 415,
-      "ok": true
-     },
-     "form_terms_gate": {
-      "ms": 419,
-      "ok": true
-     },
-     "form_resubmit": {
       "ms": 491,
       "ok": true
      },
-     "form_countries": {
-      "ms": 566,
-      "ok": true
-     },
-     "shop_add_each": {
-      "ms": 471,
-      "ok": true
-     },
-     "shop_boots": {
-      "ms": 479,
-      "ok": true
-     },
-     "shop_team_edit": {
-      "ms": 452,
-      "ok": true
-     },
-     "shop_team_remove": {
-      "ms": 483,
-      "ok": true
-     },
-     "shop_help_links": {
-      "ms": 470,
-      "ok": true
-     },
-     "shop_from_home": {
-      "ms": 569,
-      "ok": true
-     },
-     "mouse_hover_copy": {
-      "ms": 417,
-      "ok": true
-     },
-     "mouse_menu_and_board": {
-      "ms": 649,
-      "ok": true
-     },
-     "keyboard_search": {
-      "ms": 364,
-      "ok": true
-     },
-     "mouse_everything": {
-      "ms": 595,
-      "ok": true
-     },
-     "slow_report": {
-      "ms": 8744,
-      "ok": true
-     },
-     "slow_feed": {
-      "ms": 5713,
-      "ok": true
-     },
-     "quotes_cycle": {
-      "ms": 6552,
-      "ok": true
-     },
-     "quotes_mocked": {
-      "ms": 5799,
-      "ok": true
-     },
-     "home_navigation": {
-      "ms": 900,
-      "ok": true
-     },
-     "cross_page_journey": {
-      "ms": 1063,
-      "ok": true
-     }
-    },
-    "stderr": ""
-   },
-   {
-    "wall": 40298.321208,
-    "code": 0,
-    "tests": {
-     "login_admin": {
-      "ms": 569,
-      "ok": true
-     },
-     "login_member": {
-      "ms": 494,
-      "ok": true
-     },
      "login_wrong_password": {
-      "ms": 475,
+      "ms": 476,
       "ok": true
      },
      "login_unknown_user": {
-      "ms": 517,
+      "ms": 524,
       "ok": true
      },
      "login_switch_users": {
-      "ms": 499,
+      "ms": 520,
       "ok": true
      },
      "form_free_plan": {
-      "ms": 369,
+      "ms": 400,
       "ok": true
      },
      "form_pro_plan": {
-      "ms": 435,
+      "ms": 399,
       "ok": true
      },
      "form_terms_gate": {
-      "ms": 418,
+      "ms": 413,
       "ok": true
      },
      "form_resubmit": {
-      "ms": 473,
-      "ok": true
-     },
-     "form_countries": {
-      "ms": 570,
-      "ok": true
-     },
-     "shop_add_each": {
-      "ms": 486,
-      "ok": true
-     },
-     "shop_boots": {
-      "ms": 448,
-      "ok": true
-     },
-     "shop_team_edit": {
-      "ms": 466,
-      "ok": true
-     },
-     "shop_team_remove": {
-      "ms": 486,
-      "ok": true
-     },
-     "shop_help_links": {
-      "ms": 466,
-      "ok": true
-     },
-     "shop_from_home": {
-      "ms": 566,
-      "ok": true
-     },
-     "mouse_hover_copy": {
-      "ms": 432,
-      "ok": true
-     },
-     "mouse_menu_and_board": {
-      "ms": 642,
-      "ok": true
-     },
-     "keyboard_search": {
-      "ms": 350,
-      "ok": true
-     },
-     "mouse_everything": {
-      "ms": 609,
-      "ok": true
-     },
-     "slow_report": {
-      "ms": 8728,
-      "ok": true
-     },
-     "slow_feed": {
-      "ms": 5663,
-      "ok": true
-     },
-     "quotes_cycle": {
-      "ms": 6531,
-      "ok": true
-     },
-     "quotes_mocked": {
-      "ms": 5750,
-      "ok": true
-     },
-     "home_navigation": {
-      "ms": 899,
-      "ok": true
-     },
-     "cross_page_journey": {
-      "ms": 1064,
-      "ok": true
-     }
-    },
-    "stderr": ""
-   },
-   {
-    "wall": 40913.617,
-    "code": 0,
-    "tests": {
-     "login_admin": {
-      "ms": 547,
-      "ok": true
-     },
-     "login_member": {
-      "ms": 514,
-      "ok": true
-     },
-     "login_wrong_password": {
-      "ms": 463,
-      "ok": true
-     },
-     "login_unknown_user": {
-      "ms": 495,
-      "ok": true
-     },
-     "login_switch_users": {
       "ms": 525,
-      "ok": true
-     },
-     "form_free_plan": {
-      "ms": 367,
-      "ok": true
-     },
-     "form_pro_plan": {
-      "ms": 408,
-      "ok": true
-     },
-     "form_terms_gate": {
-      "ms": 434,
-      "ok": true
-     },
-     "form_resubmit": {
-      "ms": 487,
       "ok": true
      },
      "form_countries": {
@@ -1313,27 +1091,138 @@
       "ok": true
      },
      "shop_add_each": {
-      "ms": 469,
+      "ms": 475,
       "ok": true
      },
      "shop_boots": {
-      "ms": 449,
+      "ms": 460,
       "ok": true
      },
      "shop_team_edit": {
-      "ms": 464,
+      "ms": 443,
       "ok": true
      },
      "shop_team_remove": {
-      "ms": 483,
+      "ms": 495,
       "ok": true
      },
      "shop_help_links": {
-      "ms": 469,
+      "ms": 480,
       "ok": true
      },
      "shop_from_home": {
-      "ms": 567,
+      "ms": 589,
+      "ok": true
+     },
+     "mouse_hover_copy": {
+      "ms": 428,
+      "ok": true
+     },
+     "mouse_menu_and_board": {
+      "ms": 632,
+      "ok": true
+     },
+     "keyboard_search": {
+      "ms": 341,
+      "ok": true
+     },
+     "mouse_everything": {
+      "ms": 621,
+      "ok": true
+     },
+     "slow_report": {
+      "ms": 8633,
+      "ok": true
+     },
+     "slow_feed": {
+      "ms": 5692,
+      "ok": true
+     },
+     "quotes_cycle": {
+      "ms": 6909,
+      "ok": true
+     },
+     "quotes_mocked": {
+      "ms": 5363,
+      "ok": true
+     },
+     "home_navigation": {
+      "ms": 967,
+      "ok": true
+     },
+     "cross_page_journey": {
+      "ms": 1074,
+      "ok": true
+     }
+    },
+    "stderr": ""
+   },
+   {
+    "wall": 41753.914625,
+    "code": 0,
+    "tests": {
+     "login_admin": {
+      "ms": 670,
+      "ok": true
+     },
+     "login_member": {
+      "ms": 623,
+      "ok": true
+     },
+     "login_wrong_password": {
+      "ms": 494,
+      "ok": true
+     },
+     "login_unknown_user": {
+      "ms": 525,
+      "ok": true
+     },
+     "login_switch_users": {
+      "ms": 507,
+      "ok": true
+     },
+     "form_free_plan": {
+      "ms": 418,
+      "ok": true
+     },
+     "form_pro_plan": {
+      "ms": 420,
+      "ok": true
+     },
+     "form_terms_gate": {
+      "ms": 415,
+      "ok": true
+     },
+     "form_resubmit": {
+      "ms": 486,
+      "ok": true
+     },
+     "form_countries": {
+      "ms": 660,
+      "ok": true
+     },
+     "shop_add_each": {
+      "ms": 490,
+      "ok": true
+     },
+     "shop_boots": {
+      "ms": 447,
+      "ok": true
+     },
+     "shop_team_edit": {
+      "ms": 444,
+      "ok": true
+     },
+     "shop_team_remove": {
+      "ms": 492,
+      "ok": true
+     },
+     "shop_help_links": {
+      "ms": 479,
+      "ok": true
+     },
+     "shop_from_home": {
+      "ms": 565,
       "ok": true
      },
      "mouse_hover_copy": {
@@ -1341,150 +1230,261 @@
       "ok": true
      },
      "mouse_menu_and_board": {
-      "ms": 681,
+      "ms": 628,
       "ok": true
      },
      "keyboard_search": {
-      "ms": 370,
+      "ms": 361,
       "ok": true
      },
      "mouse_everything": {
-      "ms": 598,
+      "ms": 621,
       "ok": true
      },
      "slow_report": {
-      "ms": 8723,
+      "ms": 8687,
       "ok": true
      },
      "slow_feed": {
-      "ms": 5713,
+      "ms": 5660,
       "ok": true
      },
      "quotes_cycle": {
-      "ms": 6993,
+      "ms": 7023,
       "ok": true
      },
      "quotes_mocked": {
-      "ms": 5766,
+      "ms": 5730,
       "ok": true
      },
      "home_navigation": {
-      "ms": 903,
+      "ms": 830,
       "ok": true
      },
      "cross_page_journey": {
-      "ms": 1063,
+      "ms": 1077,
       "ok": true
      }
     },
     "stderr": ""
    },
    {
-    "wall": 40955.439917,
+    "wall": 41077.687458,
     "code": 0,
     "tests": {
      "login_admin": {
-      "ms": 565,
+      "ms": 566,
       "ok": true
      },
      "login_member": {
-      "ms": 547,
+      "ms": 500,
       "ok": true
      },
      "login_wrong_password": {
-      "ms": 440,
+      "ms": 486,
       "ok": true
      },
      "login_unknown_user": {
-      "ms": 498,
+      "ms": 527,
       "ok": true
      },
      "login_switch_users": {
-      "ms": 490,
+      "ms": 504,
       "ok": true
      },
      "form_free_plan": {
-      "ms": 371,
+      "ms": 407,
       "ok": true
      },
      "form_pro_plan": {
-      "ms": 411,
+      "ms": 398,
       "ok": true
      },
      "form_terms_gate": {
-      "ms": 419,
+      "ms": 401,
       "ok": true
      },
      "form_resubmit": {
-      "ms": 497,
+      "ms": 467,
       "ok": true
      },
      "form_countries": {
-      "ms": 571,
+      "ms": 543,
       "ok": true
      },
      "shop_add_each": {
-      "ms": 464,
+      "ms": 472,
       "ok": true
      },
      "shop_boots": {
-      "ms": 451,
+      "ms": 457,
       "ok": true
      },
      "shop_team_edit": {
-      "ms": 495,
+      "ms": 469,
       "ok": true
      },
      "shop_team_remove": {
-      "ms": 491,
+      "ms": 476,
       "ok": true
      },
      "shop_help_links": {
-      "ms": 470,
+      "ms": 465,
       "ok": true
      },
      "shop_from_home": {
-      "ms": 568,
+      "ms": 591,
       "ok": true
      },
      "mouse_hover_copy": {
-      "ms": 452,
+      "ms": 460,
       "ok": true
      },
      "mouse_menu_and_board": {
-      "ms": 647,
+      "ms": 636,
       "ok": true
      },
      "keyboard_search": {
-      "ms": 351,
+      "ms": 355,
       "ok": true
      },
      "mouse_everything": {
-      "ms": 629,
+      "ms": 620,
       "ok": true
      },
      "slow_report": {
-      "ms": 8725,
+      "ms": 8716,
       "ok": true
      },
      "slow_feed": {
-      "ms": 5729,
+      "ms": 5664,
       "ok": true
      },
      "quotes_cycle": {
-      "ms": 7062,
+      "ms": 7078,
       "ok": true
      },
      "quotes_mocked": {
-      "ms": 5771,
+      "ms": 5731,
       "ok": true
      },
      "home_navigation": {
-      "ms": 899,
+      "ms": 918,
       "ok": true
      },
      "cross_page_journey": {
-      "ms": 1065,
+      "ms": 1058,
+      "ok": true
+     }
+    },
+    "stderr": ""
+   },
+   {
+    "wall": 40737.132334,
+    "code": 0,
+    "tests": {
+     "login_admin": {
+      "ms": 553,
+      "ok": true
+     },
+     "login_member": {
+      "ms": 518,
+      "ok": true
+     },
+     "login_wrong_password": {
+      "ms": 474,
+      "ok": true
+     },
+     "login_unknown_user": {
+      "ms": 525,
+      "ok": true
+     },
+     "login_switch_users": {
+      "ms": 494,
+      "ok": true
+     },
+     "form_free_plan": {
+      "ms": 393,
+      "ok": true
+     },
+     "form_pro_plan": {
+      "ms": 424,
+      "ok": true
+     },
+     "form_terms_gate": {
+      "ms": 414,
+      "ok": true
+     },
+     "form_resubmit": {
+      "ms": 489,
+      "ok": true
+     },
+     "form_countries": {
+      "ms": 557,
+      "ok": true
+     },
+     "shop_add_each": {
+      "ms": 458,
+      "ok": true
+     },
+     "shop_boots": {
+      "ms": 460,
+      "ok": true
+     },
+     "shop_team_edit": {
+      "ms": 444,
+      "ok": true
+     },
+     "shop_team_remove": {
+      "ms": 478,
+      "ok": true
+     },
+     "shop_help_links": {
+      "ms": 468,
+      "ok": true
+     },
+     "shop_from_home": {
+      "ms": 546,
+      "ok": true
+     },
+     "mouse_hover_copy": {
+      "ms": 427,
+      "ok": true
+     },
+     "mouse_menu_and_board": {
+      "ms": 643,
+      "ok": true
+     },
+     "keyboard_search": {
+      "ms": 364,
+      "ok": true
+     },
+     "mouse_everything": {
+      "ms": 619,
+      "ok": true
+     },
+     "slow_report": {
+      "ms": 8720,
+      "ok": true
+     },
+     "slow_feed": {
+      "ms": 5680,
+      "ok": true
+     },
+     "quotes_cycle": {
+      "ms": 6959,
+      "ok": true
+     },
+     "quotes_mocked": {
+      "ms": 5785,
+      "ok": true
+     },
+     "home_navigation": {
+      "ms": 844,
+      "ok": true
+     },
+     "cross_page_journey": {
+      "ms": 1060,
       "ok": true
      }
     },
@@ -1495,159 +1495,159 @@
  "perTest": [
   {
    "title": "cross_page_journey",
-   "manul": 678,
-   "playwright": 1063,
-   "ratio": 0.6378174976481655
+   "manul": 713,
+   "playwright": 1074,
+   "ratio": 0.6638733705772812
   },
   {
    "title": "form_countries",
-   "manul": 821,
-   "playwright": 566,
-   "ratio": 1.4505300353356891
+   "manul": 1020,
+   "playwright": 557,
+   "ratio": 1.8312387791741471
   },
   {
    "title": "form_free_plan",
-   "manul": 212,
-   "playwright": 369,
-   "ratio": 0.5745257452574526
+   "manul": 395,
+   "playwright": 400,
+   "ratio": 0.9875
   },
   {
    "title": "form_pro_plan",
-   "manul": 291,
-   "playwright": 411,
-   "ratio": 0.708029197080292
+   "manul": 489,
+   "playwright": 420,
+   "ratio": 1.1642857142857144
   },
   {
    "title": "form_resubmit",
-   "manul": 544,
-   "playwright": 488,
-   "ratio": 1.1147540983606556
+   "manul": 583,
+   "playwright": 489,
+   "ratio": 1.1922290388548058
   },
   {
    "title": "form_terms_gate",
-   "manul": 149,
-   "playwright": 419,
-   "ratio": 0.3556085918854415
+   "manul": 334,
+   "playwright": 414,
+   "ratio": 0.8067632850241546
   },
   {
    "title": "home_navigation",
-   "manul": 446,
-   "playwright": 899,
-   "ratio": 0.4961067853170189
+   "manul": 426,
+   "playwright": 896,
+   "ratio": 0.47544642857142855
   },
   {
    "title": "keyboard_search",
-   "manul": 519,
-   "playwright": 364,
-   "ratio": 1.4258241758241759
+   "manul": 603,
+   "playwright": 361,
+   "ratio": 1.6703601108033241
   },
   {
    "title": "login_admin",
-   "manul": 377,
-   "playwright": 562,
-   "ratio": 0.6708185053380783
+   "manul": 406,
+   "playwright": 584,
+   "ratio": 0.6952054794520548
   },
   {
    "title": "login_member",
-   "manul": 478,
-   "playwright": 514,
-   "ratio": 0.9299610894941635
+   "manul": 675,
+   "playwright": 518,
+   "ratio": 1.303088803088803
   },
   {
    "title": "login_switch_users",
-   "manul": 556,
-   "playwright": 509,
-   "ratio": 1.0923379174852652
+   "manul": 633,
+   "playwright": 504,
+   "ratio": 1.255952380952381
   },
   {
    "title": "login_unknown_user",
-   "manul": 513,
-   "playwright": 517,
-   "ratio": 0.9922630560928434
+   "manul": 563,
+   "playwright": 525,
+   "ratio": 1.0723809523809524
   },
   {
    "title": "login_wrong_password",
-   "manul": 484,
-   "playwright": 462,
-   "ratio": 1.0476190476190477
+   "manul": 533,
+   "playwright": 486,
+   "ratio": 1.0967078189300412
   },
   {
    "title": "mouse_everything",
-   "manul": 634,
-   "playwright": 609,
-   "ratio": 1.0410509031198687
+   "manul": 819,
+   "playwright": 621,
+   "ratio": 1.318840579710145
   },
   {
    "title": "mouse_hover_copy",
-   "manul": 303,
-   "playwright": 432,
-   "ratio": 0.7013888888888888
+   "manul": 338,
+   "playwright": 428,
+   "ratio": 0.7897196261682243
   },
   {
    "title": "mouse_menu_and_board",
-   "manul": 761,
-   "playwright": 649,
-   "ratio": 1.1725731895223421
+   "manul": 820,
+   "playwright": 636,
+   "ratio": 1.2893081761006289
   },
   {
    "title": "quotes_cycle",
-   "manul": 4579,
-   "playwright": 6993,
-   "ratio": 0.6547976547976548
+   "manul": 4672,
+   "playwright": 6998,
+   "ratio": 0.6676193198056588
   },
   {
    "title": "quotes_mocked",
-   "manul": 3887,
-   "playwright": 5770,
-   "ratio": 0.6736568457538995
+   "manul": 3947,
+   "playwright": 5731,
+   "ratio": 0.6887105217239574
   },
   {
    "title": "shop_add_each",
-   "manul": 549,
-   "playwright": 471,
-   "ratio": 1.1656050955414012
+   "manul": 629,
+   "playwright": 475,
+   "ratio": 1.3242105263157895
   },
   {
    "title": "shop_boots",
-   "manul": 541,
-   "playwright": 449,
-   "ratio": 1.2048997772828507
+   "manul": 586,
+   "playwright": 459,
+   "ratio": 1.2766884531590414
   },
   {
    "title": "shop_from_home",
-   "manul": 393,
+   "manul": 443,
    "playwright": 568,
-   "ratio": 0.6919014084507042
+   "ratio": 0.7799295774647887
   },
   {
    "title": "shop_help_links",
-   "manul": 553,
+   "manul": 580,
    "playwright": 469,
-   "ratio": 1.1791044776119404
+   "ratio": 1.236673773987207
   },
   {
    "title": "shop_team_edit",
-   "manul": 529,
-   "playwright": 464,
-   "ratio": 1.1400862068965518
+   "manul": 598,
+   "playwright": 444,
+   "ratio": 1.3468468468468469
   },
   {
    "title": "shop_team_remove",
-   "manul": 626,
-   "playwright": 483,
-   "ratio": 1.2960662525879918
+   "manul": 666,
+   "playwright": 480,
+   "ratio": 1.3875
   },
   {
    "title": "slow_feed",
-   "manul": 4482,
-   "playwright": 5713,
-   "ratio": 0.784526518466655
+   "manul": 4468,
+   "playwright": 5680,
+   "ratio": 0.7866197183098591
   },
   {
    "title": "slow_report",
-   "manul": 7207,
-   "playwright": 8728,
-   "ratio": 0.8257332722273144
+   "manul": 7056,
+   "playwright": 8687,
+   "ratio": 0.8122481869460113
   }
  ]
 }

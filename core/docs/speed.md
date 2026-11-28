@@ -6,17 +6,22 @@
 
 ## In short
 
-- **The whole suite.** 26 tests, 185 steps: **32.2 s on Manul, 40.9 s on
-  Playwright** with one worker, **12.0 s and 16.8 s** with four. Every test
-  passed on both, in every run.
+- **The whole suite.** 26 tests, 185 steps, each test in a browser context
+  of its own on both tools: **38.8 s on Manul, 41.1 s on Playwright** with
+  one worker, **15.4 s and 16.6 s** with four. Every test passed on both, in
+  every run.
 - **It was 128.4 s.** Manul's actions slept a fixed 150–500 ms after they
   acted, whether the page did anything or not. That was three quarters of
   the suite's time. They no longer sleep; what an action sets off is waited
   for, and nothing else.
-- **On a page that answers at once** the two are about even: 11.0 s and
-  11.7 s for 22 tests. **On a page that is slow on purpose** Manul is faster,
-  20.2 s against 27.2 s for the other four, because it looks again every
-  200 ms where Playwright's checks back off to once a second.
+- **On a page that answers at once** the two are about even: 12.9 s on Manul
+  and 11.8 s on Playwright for 22 tests. **On a page that is slow on
+  purpose** Manul is faster, 20.1 s against 27.1 s for the other four,
+  because it looks again every 200 ms where Playwright's checks back off to
+  once a second.
+- **Each test starts clean,** as in Playwright. The hunts of a run used to
+  share a tab, and the cookies and storage one left; a fresh context costs
+  Chrome about 250 ms a test (32.2 s with `--isolate=false`).
 - **Going faster found a bug.** A click measured just before the page moved
   landed where the element had been, and passed with nothing clicked. A
   press that lands on something else is now stopped in the page and made
@@ -28,7 +33,7 @@
 |---|---|
 | Date | 2026-11-28 |
 | Machine | Apple M1, 8 cores, macOS 15.8 |
-| Manul | 0.1.7, built from source before its release |
+| Manul | 0.1.7, built from source before its release, with `isolate` on (the default) |
 | Playwright | Playwright Test 1.66.0-alpha-2026-11-18, Node 26.13 |
 | Browser | Chrome 158 from `/Applications`, new headless mode, for both |
 | Site | [`examples/quickstart/site`](../../examples/quickstart/site), served by the benchmark with caching off |
@@ -43,8 +48,9 @@ and right click, drag, keys and a `confirm()`, a page whose content arrives
 late, and an API answered by the server or by a mock.
 
 Both run headless, one worker unless told otherwise, no retries, 5 s for an
-element or a check and 30 s for a navigation. Each tool runs the way it is
-meant to: Playwright opens a fresh browser context for each test. The whole
+element or a check and 30 s for a navigation. Both give each test a browser
+context of its own: Playwright always has, and Manul does by default since
+this measurement (`isolate`). The whole
 run is timed, browser start-up included, and so is each test. Each round
 runs both tools, and which one goes first changes every round.
 
@@ -57,45 +63,48 @@ runs both tools, and which one goes first changes every round.
 
 | Whole run | Manul before | Manul now | Playwright | Now ÷ Playwright |
 |---|---:|---:|---:|---:|
-| 1 worker, median of 5 | 128.4 s | 32.2 s | 40.9 s | 0.8× |
-| 1 worker, fastest–slowest | 128.1–128.9 s | 32.0–32.2 s | 40.3–41.0 s | |
-| 4 workers, median of 3 | 39.0 s | 12.0 s | 16.8 s | 0.7× |
+| 1 worker, median of 5 | 128.4 s | 38.8 s | 41.1 s | 0.9× |
+| 1 worker, fastest–slowest | 128.1–128.9 s | 37.4–39.2 s | 40.7–41.9 s | |
+| 4 workers, median of 3 | 39.0 s | 15.4 s | 16.6 s | 0.9× |
+| 1 worker, one shared context (`--isolate=false`) | | 32.2 s | | |
+| 4 workers, one shared context per worker | | 12.0 s | | |
 
-"Before" is the engine as it was when the suite was first run; "now" is
-after the change below. Before it, one 4-worker round had a Playwright test
-run into its 60 s timeout as the first test of its worker, most likely while
-Chrome was starting beside three others; it passed in every other round.
+"Before" is the engine as it was when the suite was first run, with its
+hunts sharing one tab; "now" is after the changes below. Before them, one
+4-worker round had a Playwright test run into its 60 s timeout as the first
+test of its worker, most likely while Chrome was starting beside three
+others; it passed in every other round.
 
 Per test, one worker, median of 5:
 
 | Test | Manul before | Manul now | Playwright | Now ÷ Playwright |
 |---|---:|---:|---:|---:|
-| login_admin | 3.35 s | 0.38 s | 0.56 s | 0.7× |
-| login_member | 5.61 s | 0.48 s | 0.51 s | 0.9× |
-| login_wrong_password | 5.76 s | 0.48 s | 0.46 s | 1.0× |
-| login_unknown_user | 6.01 s | 0.51 s | 0.52 s | 1.0× |
-| login_switch_users | 5.99 s | 0.56 s | 0.51 s | 1.1× |
-| form_free_plan | 2.87 s | 0.21 s | 0.37 s | 0.6× |
-| form_pro_plan | 3.24 s | 0.29 s | 0.41 s | 0.7× |
-| form_terms_gate | 2.42 s | 0.15 s | 0.42 s | 0.4× |
-| form_resubmit | 4.84 s | 0.54 s | 0.49 s | 1.1× |
-| form_countries | 6.25 s | 0.82 s | 0.57 s | 1.5× |
-| shop_add_each | 4.19 s | 0.55 s | 0.47 s | 1.2× |
-| shop_boots | 4.15 s | 0.54 s | 0.45 s | 1.2× |
-| shop_team_edit | 4.09 s | 0.53 s | 0.46 s | 1.1× |
-| shop_team_remove | 4.63 s | 0.63 s | 0.48 s | 1.3× |
-| shop_help_links | 4.13 s | 0.55 s | 0.47 s | 1.2× |
-| shop_from_home | 4.20 s | 0.39 s | 0.57 s | 0.7× |
-| mouse_hover_copy | 3.36 s | 0.30 s | 0.43 s | 0.7× |
-| mouse_menu_and_board | 3.73 s | 0.76 s | 0.65 s | 1.2× |
-| keyboard_search | 4.46 s | 0.52 s | 0.36 s | 1.4× |
-| mouse_everything | 4.04 s | 0.63 s | 0.61 s | 1.0× |
-| slow_report | 6.92 s | 7.21 s | 8.73 s | 0.8× |
-| slow_feed | 5.66 s | 4.48 s | 5.71 s | 0.8× |
-| quotes_cycle | 6.17 s | 4.58 s | 6.99 s | 0.7× |
-| quotes_mocked | 5.42 s | 3.89 s | 5.77 s | 0.7× |
-| home_navigation | 6.50 s | 0.45 s | 0.90 s | 0.5× |
-| cross_page_journey | 9.32 s | 0.68 s | 1.06 s | 0.6× |
+| login_admin | 3.35 s | 0.41 s | 0.58 s | 0.7× |
+| login_member | 5.61 s | 0.68 s | 0.52 s | 1.3× |
+| login_wrong_password | 5.76 s | 0.53 s | 0.49 s | 1.1× |
+| login_unknown_user | 6.01 s | 0.56 s | 0.53 s | 1.1× |
+| login_switch_users | 5.99 s | 0.63 s | 0.50 s | 1.3× |
+| form_free_plan | 2.87 s | 0.40 s | 0.40 s | 1.0× |
+| form_pro_plan | 3.24 s | 0.49 s | 0.42 s | 1.2× |
+| form_terms_gate | 2.42 s | 0.33 s | 0.41 s | 0.8× |
+| form_resubmit | 4.84 s | 0.58 s | 0.49 s | 1.2× |
+| form_countries | 6.25 s | 1.02 s | 0.56 s | 1.8× |
+| shop_add_each | 4.19 s | 0.63 s | 0.47 s | 1.3× |
+| shop_boots | 4.15 s | 0.59 s | 0.46 s | 1.3× |
+| shop_team_edit | 4.09 s | 0.60 s | 0.44 s | 1.3× |
+| shop_team_remove | 4.63 s | 0.67 s | 0.48 s | 1.4× |
+| shop_help_links | 4.13 s | 0.58 s | 0.47 s | 1.2× |
+| shop_from_home | 4.20 s | 0.44 s | 0.57 s | 0.8× |
+| mouse_hover_copy | 3.36 s | 0.34 s | 0.43 s | 0.8× |
+| mouse_menu_and_board | 3.73 s | 0.82 s | 0.64 s | 1.3× |
+| keyboard_search | 4.46 s | 0.60 s | 0.36 s | 1.7× |
+| mouse_everything | 4.04 s | 0.82 s | 0.62 s | 1.3× |
+| slow_report | 6.92 s | 7.06 s | 8.69 s | 0.8× |
+| slow_feed | 5.66 s | 4.47 s | 5.68 s | 0.8× |
+| quotes_cycle | 6.17 s | 4.67 s | 7.00 s | 0.7× |
+| quotes_mocked | 5.42 s | 3.95 s | 5.73 s | 0.7× |
+| home_navigation | 6.50 s | 0.43 s | 0.90 s | 0.5× |
+| cross_page_journey | 9.32 s | 0.71 s | 1.07 s | 0.7× |
 
 ## Where the time went
 
@@ -131,17 +140,17 @@ they ran in front of it.
 - **What a step looks for after an action** it waits for itself, as it waits
   for any target, for up to `timeout`.
 
-| Command | Per run | Before | Now |
-|---|---:|---:|---:|
-| CLICK | 130 | 538 ms | 70 ms |
-| NAVIGATE | 26 | 835 ms | 28 ms |
-| FILL | 44 | 317 ms | 7 ms |
-| PRESS | 9 | 311 ms | 60 ms |
-| SELECT | 6 | 317 ms | 63 ms |
-| HOVER | 4 | 331 ms | 16 ms |
-| CHECK | 9 | 164 ms | 5 ms |
-| VERIFY | 150 | 49 ms | 96 ms |
-| WAIT FOR | 3 | 792 ms | 1,399 ms |
+| Command | Per run | Before | Now, shared context | Now, own context |
+|---|---:|---:|---:|---:|
+| CLICK | 130 | 538 ms | 70 ms | 74 ms |
+| NAVIGATE | 26 | 835 ms | 28 ms | 103 ms |
+| FILL | 44 | 317 ms | 7 ms | 9 ms |
+| PRESS | 9 | 311 ms | 60 ms | 64 ms |
+| SELECT | 6 | 317 ms | 63 ms | 67 ms |
+| HOVER | 4 | 331 ms | 16 ms | 16 ms |
+| CHECK | 9 | 164 ms | 5 ms | 6 ms |
+| VERIFY | 150 | 49 ms | 96 ms | 94 ms |
+| WAIT FOR | 3 | 792 ms | 1,399 ms | 1,395 ms |
 
 VERIFY and WAIT FOR take longer because the page's own delays — a report
 that takes 1.5 s, a feed that loads after 300 ms — are now waited for by the
@@ -150,6 +159,25 @@ check that needs them, where before they passed inside the pauses.
 The pauses that stay are on paths this suite does not take: a custom
 dropdown, which looks for its options once right after it opens, and a field
 inside a shadow root.
+
+## Each test starts clean
+
+The hunts of a run shared the browser's one tab and one profile. A cookie or
+localStorage one hunt left was there for the next: with one worker on both
+browsers, and with two on Firefox, where one worker can be given both hunts.
+A test passed or failed by the order it ran in. Now every run of a hunt —
+each `@data:` row, each retry — opens a tab in a browser context of its own
+(`Target.createBrowserContext` on Chromium, `browser.createUserContext` on
+Firefox), and closes the context with it, under `manul run`, its workers, the
+daemon and a session's `run-suite`.
+
+On Chrome a context costs about 160 ms to open — most of it the new tab's
+renderer — and its first navigation about 75 ms more than one in a warm tab:
+32.2 s for the suite with one shared context, 38.8 s with one each. On
+Firefox it costs next to nothing (37.9 s and 38.1 s). `--isolate=false` (or
+`"isolate": false`) shares one tab again. A browser the run attached to, or
+launched on a profile it was given, is the person's, with their sign-ins, and
+is never isolated.
 
 ## The click that moved
 
@@ -180,14 +208,14 @@ from before the change, on Chrome and Firefox.
 Four tests wait 1–1.5 s for content that arrives late: a report, a feed, a
 toast, a quote fetched after a delay. Playwright's `expect` looks again
 after 100, 250 and 500 ms and then every 1,000 ms, so it notices late; Manul
-looks every 200 ms. Those four took 20.2 s on Manul and 27.2 s on
+looks every 200 ms. Those four took 20.1 s on Manul and 27.1 s on
 Playwright.
 
 ## Firefox
 
 Playwright drives a Firefox of its own build, not an installed one, so the
 comparison is on Chrome only. On the installed Firefox the Manul suite runs
-in 37–38 s, all 26 tests passing. Running it there found two bugs that were
+in 38 s, all 26 tests passing, each in a context of its own. Running it there found two bugs that were
 older than this change; both are fixed:
 
 - **A drag left text selected, and the next drag dragged the text.** The

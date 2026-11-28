@@ -83,6 +83,66 @@ func (b *CDPBrowser) NewPage(ctx context.Context) (Page, error) {
 	return page, err
 }
 
+// IsolatedPage opens a tab in a new browser context (Target.createBrowserContext).
+// The browser-level connection that made the context is kept for the page's
+// life: the context is made to go when that connection does, so an engine
+// that dies takes its contexts with it, and Close disposes of it at once.
+func (b *CDPBrowser) IsolatedPage(ctx context.Context) (Page, error) {
+	browserWS, err := cdp.BrowserWSURL(ctx, b.endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("browser: browser ws: %w", err)
+	}
+	bconn, err := cdp.DialTarget(ctx, browserWS)
+	if err != nil {
+		return nil, fmt.Errorf("browser: dial browser ws: %w", err)
+	}
+	raw, err := bconn.Call(ctx, "Target.createBrowserContext", map[string]any{"disposeOnDetach": true})
+	var made struct {
+		BrowserContextID string `json:"browserContextId"`
+	}
+	if err == nil && (json.Unmarshal(raw, &made) != nil || made.BrowserContextID == "") {
+		err = fmt.Errorf("bad response %s", string(raw))
+	}
+	if err != nil {
+		_ = bconn.Close()
+		return nil, fmt.Errorf("browser: createBrowserContext: %w", err)
+	}
+	release := func() {
+		done, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = bconn.Call(done, "Target.disposeBrowserContext", map[string]any{"browserContextId": made.BrowserContextID})
+		_ = bconn.Close()
+	}
+	raw, err = bconn.Call(ctx, "Target.createTarget", map[string]any{"url": "about:blank", "browserContextId": made.BrowserContextID})
+	var created struct {
+		TargetID string `json:"targetId"`
+	}
+	if err == nil && (json.Unmarshal(raw, &created) != nil || created.TargetID == "") {
+		err = fmt.Errorf("bad response %s", string(raw))
+	}
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("browser: createTarget: %w", err)
+	}
+	wsURL, err := b.targetWSURL(ctx, created.TargetID)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	conn, err := cdp.DialTarget(ctx, wsURL)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("browser: dial new target: %w", err)
+	}
+	page, err := newCDPPage(ctx, conn)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	page.release = release
+	return page, nil
+}
+
 // OpenTarget creates a new page target at url (a background tab — the user's
 // active tab is not switched away from) and returns a connected Page plus the
 // new target's ID. Use CloseTarget(targetID) to reap the tab. This is the
@@ -194,6 +254,9 @@ type CDPPage struct {
 	id string
 	// mocks is nil until the first MOCK: no request is paused before then.
 	mocks *mockTable
+	// release, when set, disposes of what the page was opened in: the
+	// browser context of an IsolatedPage.
+	release func()
 }
 
 // ensureTracker lazily enables the Page/Runtime domains and starts tracking
@@ -817,5 +880,10 @@ func (p *CDPPage) Wait(ctx context.Context, duration time.Duration) error {
 }
 
 func (p *CDPPage) Close() error {
-	return p.conn.Close()
+	err := p.conn.Close()
+	if p.release != nil {
+		p.release()
+		p.release = nil
+	}
+	return err
 }

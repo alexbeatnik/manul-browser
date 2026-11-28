@@ -549,3 +549,26 @@ func TestSplitArgs_ACommaInsideAValueStays(t *testing.T) {
 		}
 	}
 }
+
+// Each run of a hunt starts in a browser context of its own unless a run
+// asks to share one: from the JSON file or from MANUL_ISOLATE.
+func TestIsolate_IsOnByDefaultAndCanBeTurnedOff(t *testing.T) {
+	if !Default().Isolate {
+		t.Fatal("isolate is off by default")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeJSON(t, dir, map[string]any{"isolate": false})
+	cfg := Default()
+	if err := applyJSONFile(&cfg); err != nil || cfg.Isolate {
+		t.Errorf(`"isolate": false: isolate=%v err=%v`, cfg.Isolate, err)
+	}
+	t.Setenv("MANUL_ISOLATE", "true")
+	if overrideFromEnv(&cfg); !cfg.Isolate {
+		t.Error("MANUL_ISOLATE=true left isolate off")
+	}
+	t.Setenv("MANUL_ISOLATE", "false")
+	if overrideFromEnv(&cfg); cfg.Isolate {
+		t.Error("MANUL_ISOLATE=false left isolate on")
+	}
+}

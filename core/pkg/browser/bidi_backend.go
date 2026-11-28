@@ -127,6 +127,36 @@ func (b *BiDiBrowser) NewPage(ctx context.Context) (Page, error) {
 	return page, err
 }
 
+// IsolatedPage opens a tab in a new user context (browser.createUserContext),
+// which Close removes with the tab.
+func (b *BiDiBrowser) IsolatedPage(ctx context.Context) (Page, error) {
+	conn, err := sharedConn(ctx, b.endpoint)
+	if err != nil {
+		return nil, err
+	}
+	user, err := bidi.CreateUserContext(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("browser: %w", err)
+	}
+	release := func() {
+		done, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = bidi.RemoveUserContext(done, conn, user)
+	}
+	contextID, err := bidi.CreateContextIn(ctx, conn, user)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("browser: create context: %w", err)
+	}
+	page, err := newBiDiPage(ctx, conn, contextID)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	page.release = release
+	return page, nil
+}
+
 // OpenTarget creates a new tab at url and returns it with its context id, for
 // CloseTarget to reap later.
 func (b *BiDiBrowser) OpenTarget(ctx context.Context, url string) (Page, string, error) {
@@ -179,6 +209,9 @@ type BiDiPage struct {
 	// take away again.
 	intercept string
 	mockSub   *bidi.Subscription
+	// release, when set, disposes of what the page was opened in: the user
+	// context of an IsolatedPage, with its tab.
+	release func()
 }
 
 // ContextID exposes the browsing-context id this page drives.
@@ -614,6 +647,12 @@ func (p *BiDiPage) frameContextID(ctx context.Context, frameIndex int) (string, 
 // Firefox, read the mocked quotes. Over CDP each page has a connection of its
 // own, and closing it ends its interception.
 func (p *BiDiPage) Close() error {
+	if p.release != nil {
+		defer func() {
+			p.release()
+			p.release = nil
+		}()
+	}
 	if p.mockSub == nil {
 		return nil
 	}
