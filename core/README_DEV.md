@@ -2,7 +2,7 @@
     <img src="images/manul.png" alt="Manul Browser mascot" width="160" />
 </p>
 
-# 😼 Manul Browser Engine 0.1.6 — Deterministic Web & Desktop Automation Runtime
+# 😼 Manul Browser Engine 0.1.7 — Deterministic Web & Desktop Automation Runtime
 
 > **Developer README.** The user-facing tour lives in [README.md](README.md); this file is the
 > engineering manual: project structure, runtime architecture, extension points, configuration,
@@ -267,7 +267,7 @@ the DSL contract + `manul schema` verbs list.
 
 `const version` in `cmd/manul/main.go` is the single source of truth (reported by
 `manul --version` and the agent schema, **no `v` prefix**). Bump it together with:
-the git tag (`v0.1.6` — Go needs the prefix), README badges/notes, and the
+the git tag (`v0.1.7` — Go needs the prefix), README badges/notes, and the
 `"version"` field in every `contracts/MANUL_*_CONTRACT.md`. Keep it in lockstep with the
 binding versions in `bindings/python/manul/__init__.py` and `bindings/node/package.json`.
 
@@ -278,6 +278,68 @@ uploads them. **That upload cannot be undone** — bump the version when the cod
 is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
+
+## 📜 Release Notes: 0.1.7
+
+An MCP server, page objects, and a suite that runs faster than the same one
+on Playwright. Most of it was found by driving real sites through the MCP
+server — YouTube, Rozetka, Comfy, Allo, books.toscrape — and by writing one
+test suite on Manul and on Playwright side by side
+([`docs/speed.md`](docs/speed.md)).
+
+**New**
+
+- **`manul mcp`** serves the engine to Claude Desktop, Claude Code and any MCP
+  client: six tools (`step`, `map`, `read`, `read_text`, `run_hunt`,
+  `suite_guide`) and the `build_test_suite` prompt, which teaches how to build a
+  suite that lives in a repository and runs in CI.
+- **Run variables:** `--var name=value` and `MANUL_VAR_<name>`, for `manul run`
+  and `manul daemon`. `manul run` takes several targets.
+- **Page names in the DSL:** `NAVIGATE to 'Login'`, `VERIFY that the page is
+  'Login'`, `IF the page is 'Login':`, and `page_name` in every step's result.
+- **Page objects:** a `.hunt` file in `pages/` with `@page`, `@url` (several
+  addresses, and `*` patterns: `/catalogue/*/index.html`) and `@expect`, whose
+  blocks are the page's actions, used as `USE Login.SignIn` with no `@import`.
+  `manul.Page` in Python and `Page` in Node.
+- **`browser_args`** from the config and `MANUL_BROWSER_ARGS` reach the browser.
+
+**Faster**
+
+- **No action sleeps a fixed time after it acts.** CLICK slept 500 ms and most
+  other actions 300 ms, whatever the page did. What an action sets off is
+  waited for instead. The 26-test speed suite went from 128 s to 32 s, against
+  41 s on Playwright Test.
+
+**Fixes**
+
+- **A click is checked where it lands.** A press the page never receives — a
+  browser's own password prompt took it — fails the step. One that lands on
+  another element, because the page moved, is stopped in the page and made
+  again where the element is.
+- **Single-page apps:** an action waits for the requests it started, the route
+  they lead to and the page drawing their answer.
+- **Matching:** a query matches where a word begins, and ends inside a word
+  only as a stem: 'All' no longer finds "small" or "Allow cookies".
+- **Reading the page:** odd element properties no longer break the snapshot;
+  text drawn at font-size 0 is not read; a table header labels no other
+  header; `VERIFY '…' field has text` reads the value a caption stands for; a
+  field is found by any placeholder it has shown.
+- **Firefox:** each launch takes a free port; a MOCK ends with its hunt; a
+  second drag is no longer swallowed by text the first one selected.
+- **Page names are deterministic,** and `/` in `pages/` names the home page
+  alone.
+- **Failure messages** say what happened and what to try, and no longer tell a
+  model its label was made up. `run_hunt` and `step` show what EXTRACT read and
+  PRINT printed.
+
+**Changed behaviour**
+
+- `VERIFY '<caption>' field has text '…'` on a row's `<th>`, a `<label>` or text
+  ending in ':' compares the value beside it, not the caption's own text.
+- `/` in a `pages/` fragment names the site's home page, not every page of it.
+- A MOCK no longer carries over to the next hunt of a run on Firefox, as it
+  already did not on Chrome.
+- Firefox no longer listens on 9222 unless asked: a launch takes a free port.
 
 ## 📜 Release Notes: 0.1.6
 

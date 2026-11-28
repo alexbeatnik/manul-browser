@@ -11,7 +11,7 @@
 
 ```json
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "generatedFrom": "pkg/report :: AppendRunHistory(), GenerateHTML(), RunSummary; pkg/explain :: HuntResult",
 
   "statusValues": {

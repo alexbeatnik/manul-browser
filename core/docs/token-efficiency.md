@@ -1,6 +1,6 @@
 # Token efficiency: Manul vs Playwright MCP
 
-> **Manul Browser 0.1.6** — what it costs an LLM agent, in tokens, to see a
+> **Manul Browser 0.1.7** — what it costs an LLM agent, in tokens, to see a
 > page and act on it, measured against Playwright MCP on the same Chrome tab.
 > Reproduce it with [`examples/token-bench`](../../examples/token-bench).
 
@@ -30,7 +30,7 @@
 |---|---|
 | Date | 2026-11-28: pages, one action, what is sent with every request. 2026-11-26: the task |
 | Playwright MCP | `@playwright/mcp` 0.0.86 (playwright-core 1.66.0-alpha-2026-11-18), default options |
-| Manul | 0.1.6: its MCP server (`manul mcp`) and its agent CLI (`manul map`, `manul run-step`) |
+| Manul | 0.1.7, built from source before its release: its MCP server (`manul mcp`) and its agent CLI (`manul map`, `manul run-step`) |
 | Browser | Chrome 158 (157 for the task), headless, 1366×768, en-US, password manager off |
 | Tokenizer | `cl100k_base` (js-tiktoken) |
 | Raw data | [`results/2026-11-28.json`](../../examples/token-bench/results/2026-11-28.json), run with `TASK=0`; the task from [`results/2026-11-26.json`](../../examples/token-bench/results/2026-11-26.json) |

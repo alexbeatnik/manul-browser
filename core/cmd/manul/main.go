@@ -53,10 +53,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.6"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.1.6`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.7"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.1.7`). Bump this
 // together with the tag.
-const version = "0.1.6"
+const version = "0.1.7"
 
 func main() {
 	if len(os.Args) < 2 {

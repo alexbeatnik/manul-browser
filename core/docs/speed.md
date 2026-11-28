@@ -1,6 +1,6 @@
 # Speed: Manul vs Playwright
 
-> **Manul Browser 0.1.6** — how long the same test suite takes on Manul and on
+> **Manul Browser 0.1.7** — how long the same test suite takes on Manul and on
 > Playwright Test, on the same local site in the same Chrome. Reproduce it
 > with [`examples/speed-bench`](../../examples/speed-bench).
 
@@ -28,7 +28,7 @@
 |---|---|
 | Date | 2026-11-28 |
 | Machine | Apple M1, 8 cores, macOS 15.8 |
-| Manul | 0.1.6, built from `feat/mcp-server` |
+| Manul | 0.1.7, built from source before its release |
 | Playwright | Playwright Test 1.66.0-alpha-2026-11-18, Node 26.13 |
 | Browser | Chrome 158 from `/Applications`, new headless mode, for both |
 | Site | [`examples/quickstart/site`](../../examples/quickstart/site), served by the benchmark with caching off |
