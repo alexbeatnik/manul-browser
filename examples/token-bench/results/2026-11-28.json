@@ -3,28 +3,28 @@
     "date": "2026-11-28",
     "playwrightMcp": "0.0.86",
     "playwrightCore": "1.66.0-alpha-2026-11-18",
-    "manul": "manul 0.1.6",
+    "manul": "manul 0.1.7",
     "chrome": "Chrome/158.0.8127.37",
     "tokenizer": "cl100k_base (js-tiktoken)"
   },
   "pages": [
     {
       "page": "Local fixture: form in iframes",
-      "url": "http://127.0.0.1:60917/frames.html",
+      "url": "http://127.0.0.1:50364/frames.html",
       "rawHTML": 172,
       "playwrightSnapshot": 375,
       "manulMap": 225,
       "manulMapFull": 225,
       "manulMapTruncated": false,
       "clickTarget": "button \"Host button\"",
-      "playwrightClick": 132,
+      "playwrightClick": 131,
       "manulStep": 63,
       "manulStepOK": true,
       "targetInManulMap": true
     },
     {
       "page": "Local fixture: order summary",
-      "url": "http://127.0.0.1:60917/extract.html",
+      "url": "http://127.0.0.1:50364/extract.html",
       "rawHTML": 208,
       "playwrightSnapshot": 258,
       "manulMap": 29,
@@ -35,12 +35,12 @@
       "page": "the-internet: home",
       "url": "https://the-internet.herokuapp.com/",
       "rawHTML": 4397,
-      "playwrightSnapshot": 5707,
+      "playwrightSnapshot": 5706,
       "manulMap": 334,
       "manulMapFull": 1681,
       "manulMapTruncated": true,
       "clickTarget": "link \"Form Authentication\"",
-      "playwrightClick": 196,
+      "playwrightClick": 194,
       "manulStep": 56,
       "manulStepOK": true,
       "targetInManulMap": false
@@ -49,12 +49,12 @@
       "page": "Sauce Demo: login",
       "url": "https://www.saucedemo.com/",
       "rawHTML": 711,
-      "playwrightSnapshot": 304,
+      "playwrightSnapshot": 301,
       "manulMap": 110,
       "manulMapFull": 110,
       "manulMapTruncated": false,
       "clickTarget": "button \"Login\"",
-      "playwrightClick": 123,
+      "playwrightClick": 122,
       "manulStep": 55,
       "manulStepOK": true,
       "targetInManulMap": true
@@ -68,7 +68,7 @@
       "manulMapFull": 2081,
       "manulMapTruncated": true,
       "clickTarget": "link \"Travel\"",
-      "playwrightClick": 208,
+      "playwrightClick": 206,
       "manulStep": 64,
       "manulStepOK": true,
       "targetInManulMap": true
@@ -76,13 +76,13 @@
     {
       "page": "Wikipedia: Web browser",
       "url": "https://en.wikipedia.org/wiki/Web_browser",
-      "rawHTML": 200421,
-      "playwrightSnapshot": 38059,
+      "rawHTML": 200425,
+      "playwrightSnapshot": 38009,
       "manulMap": 3126,
       "manulMapFull": 18496,
       "manulMapTruncated": true,
       "clickTarget": "link \"Talk\"",
-      "playwrightClick": 202,
+      "playwrightClick": 200,
       "manulStep": 58,
       "manulStepOK": true,
       "targetInManulMap": true
@@ -90,13 +90,13 @@
     {
       "page": "GitHub: microsoft/playwright",
       "url": "https://github.com/microsoft/playwright",
-      "rawHTML": 180972,
-      "playwrightSnapshot": 20054,
+      "rawHTML": 180969,
+      "playwrightSnapshot": 20050,
       "manulMap": 1318,
       "manulMapFull": 4047,
       "manulMapTruncated": true,
       "clickTarget": "link \"Issues\"",
-      "playwrightClick": 124,
+      "playwrightClick": 123,
       "manulStep": 65,
       "manulStepOK": true,
       "targetInManulMap": true
@@ -104,19 +104,166 @@
     {
       "page": "MDN: <button> reference",
       "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button",
-      "rawHTML": 37454,
-      "playwrightSnapshot": 60583,
-      "manulMap": 3290,
-      "manulMapFull": 11692,
+      "rawHTML": 37472,
+      "playwrightSnapshot": 60593,
+      "manulMap": 3287,
+      "manulMapFull": 11689,
       "manulMapTruncated": true,
       "clickTarget": "link \"Specifications\"",
-      "playwrightClick": 215,
+      "playwrightClick": 213,
       "manulStep": 66,
       "manulStepOK": true,
       "targetInManulMap": true
     }
   ],
-  "task": {},
+  "task": {
+    "playwright": {
+      "calls": [
+        {
+          "tool": "browser_navigate",
+          "tokens": 189
+        },
+        {
+          "tool": "browser_snapshot",
+          "tokens": 233
+        },
+        {
+          "tool": "browser_type",
+          "tokens": 25
+        },
+        {
+          "tool": "browser_type",
+          "tokens": 129
+        },
+        {
+          "tool": "browser_click",
+          "tokens": 125
+        },
+        {
+          "tool": "browser_snapshot",
+          "tokens": 1684
+        },
+        {
+          "tool": "browser_click",
+          "tokens": 132
+        },
+        {
+          "tool": "browser_snapshot",
+          "tokens": 1697
+        },
+        {
+          "tool": "browser_click",
+          "tokens": 125
+        },
+        {
+          "tool": "browser_wait_for",
+          "tokens": 141
+        }
+      ],
+      "done": true,
+      "totalTokens": 4480
+    },
+    "manul": {
+      "calls": [
+        {
+          "tool": "run-step NAVIGATE to https://www.saucedemo.com/",
+          "tokens": 68,
+          "ok": true
+        },
+        {
+          "tool": "map",
+          "tokens": 110
+        },
+        {
+          "tool": "run-step FILL 'Username' field with 'standard_user'",
+          "tokens": 67,
+          "ok": true
+        },
+        {
+          "tool": "run-step FILL 'Password' field with 'secret_sauce'",
+          "tokens": 69,
+          "ok": true
+        },
+        {
+          "tool": "run-step CLICK the 'Login' button",
+          "tokens": 58,
+          "ok": true
+        },
+        {
+          "tool": "map",
+          "tokens": 435
+        },
+        {
+          "tool": "run-step CLICK the 'Add to cart' button",
+          "tokens": 60,
+          "ok": true
+        },
+        {
+          "tool": "run-step CLICK the 'Cart' button",
+          "tokens": 60,
+          "ok": true
+        },
+        {
+          "tool": "run-step VERIFY that 'Sauce Labs Backpack' is present",
+          "tokens": 54,
+          "ok": true
+        }
+      ],
+      "done": true,
+      "totalTokens": 981
+    },
+    "manulMCP": {
+      "calls": [
+        {
+          "tool": "step NAVIGATE to https://www.saucedemo.com/",
+          "tokens": 29,
+          "ok": true
+        },
+        {
+          "tool": "map",
+          "tokens": 76,
+          "ok": true
+        },
+        {
+          "tool": "step FILL 'Username' field with 'standard_user'",
+          "tokens": 27,
+          "ok": true
+        },
+        {
+          "tool": "step FILL 'Password' field with 'secret_sauce'",
+          "tokens": 28,
+          "ok": true
+        },
+        {
+          "tool": "step CLICK the 'Login' button",
+          "tokens": 24,
+          "ok": true
+        },
+        {
+          "tool": "map",
+          "tokens": 279,
+          "ok": true
+        },
+        {
+          "tool": "step CLICK the 'Add to cart' button",
+          "tokens": 26,
+          "ok": true
+        },
+        {
+          "tool": "step CLICK the 'Cart' button",
+          "tokens": 23,
+          "ok": true
+        },
+        {
+          "tool": "step VERIFY that 'Sauce Labs Backpack' is present",
+          "tokens": 27,
+          "ok": true
+        }
+      ],
+      "done": true,
+      "totalTokens": 539
+    }
+  },
   "overhead": {
     "playwrightTools": 25,
     "playwrightToolDefinitions": 4484,

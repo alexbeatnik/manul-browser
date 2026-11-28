@@ -19,12 +19,12 @@ This is the engine itself, and the only implementation of it: the `.hunt` DSL, t
 
 ### Built for agents — and it's measurably cheaper on tokens
 
-An agent has to *see* a page before it can act. Playwright MCP shows it an accessibility snapshot of the whole page, and acts on elements through refs taken from it — refs that every action invalidates, so the next action needs a fresh snapshot. `manul map` emits a compact, landmark-grouped view of the labelled, interactive elements, and a step acts on a label, which does not go stale. `manul mcp` serves the same to Claude Desktop, Claude Code and any MCP client. Measured on the same Chrome with `cl100k_base` (2026-11-28, the task 2026-11-26; `@playwright/mcp` 0.0.86):
+An agent has to *see* a page before it can act. Playwright MCP shows it an accessibility snapshot of the whole page, and acts on elements through refs taken from it — refs that every action invalidates, so the next action needs a fresh snapshot. `manul map` emits a compact, landmark-grouped view of the labelled, interactive elements, and a step acts on a label, which does not go stale. `manul mcp` serves the same to Claude Desktop, Claude Code and any MCP client. Measured on the same Chrome with `cl100k_base` (2026-11-28, `@playwright/mcp` 0.0.86):
 
 | | Playwright MCP | `manul mcp` | |
 | --- | ---: | ---: | --- |
-| Seeing a page — 8 pages, from a local fixture to Wikipedia and MDN | 258 – 60,583 | 29 – 3,290 | **1.7–18× fewer** (1.7–8.9× with no budget on `map`) |
-| A whole task — sign in, add to cart, check the cart on Sauce Demo | 4,314 (10 calls) | 570 (9 calls) | **7.6× fewer** |
+| Seeing a page — 8 pages, from a local fixture to Wikipedia and MDN | 258 – 60,593 | 29 – 3,287 | **1.7–18× fewer** (1.7–8.9× with no budget on `map`) |
+| A whole task — sign in, add to cart, check the cart on Sauce Demo | 4,480 (10 calls) | 539 (9 calls) | **8.3× fewer** |
 | Tool definitions and instructions, sent with every request | 4,484 | 1,322 | **3.4× fewer** |
 
 A snapshot and a map do not hold the same thing — the snapshot also carries the page's text — and the method, the caveats and a script to rerun it all are in [Token efficiency](docs/token-efficiency.md).

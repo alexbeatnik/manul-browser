@@ -67,7 +67,7 @@ Measured against Playwright on the same Chrome. Both benchmarks are in
 | | Manul | Playwright |
 |---|---:|---:|
 | Seeing a page: `map` against a snapshot, 8 pages | 1.7–18× fewer tokens | |
-| One task end to end: sign in, add to cart, check the cart | 570 tokens (`manul mcp`) | 4,314 (Playwright MCP) |
+| One task end to end: sign in, add to cart, check the cart | 539 tokens (`manul mcp`) | 4,480 (Playwright MCP) |
 | Sent with every request: tool definitions and instructions | 1,322 tokens, 6 tools | 4,484, 25 tools |
 | 26 tests, 185 steps, each in a context of its own, one worker | 38.8 s | 41.1 s (Playwright Test) |
 | The same, four workers | 15.4 s | 16.6 s |

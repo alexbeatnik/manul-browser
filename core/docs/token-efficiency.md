@@ -10,8 +10,8 @@
   page snapshot on the pages measured, with its default budget of 8 elements
   per group. Without any budget it is **1.7–8.9× smaller**.
 - **One task, end to end.** Sign in, add a product, open the cart and check
-  it on Sauce Demo: **570 tokens through `manul mcp`, 916 through Manul's
-  CLI, against 4,314 through Playwright MCP — 7.6× and 4.7× fewer**. All three
+  it on Sauce Demo: **539 tokens through `manul mcp`, 981 through Manul's
+  CLI, against 4,480 through Playwright MCP — 8.3× and 4.6× fewer**. All three
   finished the task.
 - **Sent with every request.** Manul's six MCP tools and its instructions are
   **1,322 tokens**; Playwright MCP's 25 tools are **4,484**.
@@ -28,12 +28,12 @@
 
 | | |
 |---|---|
-| Date | 2026-11-28: pages, one action, what is sent with every request. 2026-11-26: the task |
+| Date | 2026-11-28 |
 | Playwright MCP | `@playwright/mcp` 0.0.86 (playwright-core 1.66.0-alpha-2026-11-18), default options |
 | Manul | 0.1.7, built from source before its release: its MCP server (`manul mcp`) and its agent CLI (`manul map`, `manul run-step`) |
-| Browser | Chrome 158 (157 for the task), headless, 1366×768, en-US, password manager off |
+| Browser | Chrome 158, headless, 1366×768, en-US, password manager off |
 | Tokenizer | `cl100k_base` (js-tiktoken) |
-| Raw data | [`results/2026-11-28.json`](../../examples/token-bench/results/2026-11-28.json), run with `TASK=0`; the task from [`results/2026-11-26.json`](../../examples/token-bench/results/2026-11-26.json) |
+| Raw data | [`examples/token-bench/results/2026-11-28.json`](../../examples/token-bench/results/2026-11-28.json) |
 
 Both tools attach to **one** Chrome over CDP. Playwright MCP and `manul mcp`
 are each driven through their MCP server over stdio, exactly as a Claude app
@@ -54,12 +54,12 @@ What an agent feeds the model so it can decide what to do next.
 |---|---:|---:|---:|---:|---:|---:|
 | Local fixture: form in iframes | 172 | 375 | 225 | 225 | 1.7× | 1.7× |
 | Local fixture: order summary | 208 | 258 | 29 | 29 | 8.9× | 8.9× |
-| the-internet: home | 4,397 | 5,707 | 1,681 | 334 | 17.1× | 3.4× |
-| Sauce Demo: login | 711 | 304 | 110 | 110 | 2.8× | 2.8× |
+| the-internet: home | 4,397 | 5,706 | 1,681 | 334 | 17.1× | 3.4× |
+| Sauce Demo: login | 711 | 301 | 110 | 110 | 2.7× | 2.7× |
 | Books to Scrape: catalogue | 9,820 | 8,675 | 2,081 | 1,276 | 6.8× | 4.2× |
-| Wikipedia: *Web browser* | 200,421 | 38,059 | 18,496 | 3,126 | 12.2× | 2.1× |
-| GitHub: microsoft/playwright | 180,972 | 20,054 | 4,047 | 1,318 | 15.2× | 5.0× |
-| MDN: `<button>` reference | 37,454 | 60,583 | 11,692 | 3,290 | 18.4× | 5.2× |
+| Wikipedia: *Web browser* | 200,425 | 38,009 | 18,496 | 3,126 | 12.2× | 2.1× |
+| GitHub: microsoft/playwright | 180,969 | 20,050 | 4,047 | 1,318 | 15.2× | 5.0× |
+| MDN: `<button>` reference | 37,472 | 60,593 | 11,689 | 3,287 | 18.4× | 5.2× |
 
 Reading the table:
 
@@ -77,7 +77,7 @@ Reading the table:
   against 225) and this table was kinder to Manul than the page.
 - Raw HTML is shown for scale. It includes scripts and styles, which no
   reasonable agent sends. A snapshot can still be larger than the HTML: on
-  MDN it is 60,583 tokens against 37,454.
+  MDN it is 60,593 tokens against 37,472.
 
 ## One action
 
@@ -85,13 +85,13 @@ The reply to a single click, each tool from the same freshly loaded page.
 
 | Page | Playwright `browser_click` | Manul `run-step CLICK` |
 |---|---:|---:|
-| Local fixture: form in iframes | 132 | 63 |
-| the-internet: home | 196 | 56 |
-| Sauce Demo: login | 123 | 55 |
-| Books to Scrape: catalogue | 208 | 64 |
-| Wikipedia: *Web browser* | 202 | 58 |
-| GitHub: microsoft/playwright | 124 | 65 |
-| MDN: `<button>` reference | 215 | 66 |
+| Local fixture: form in iframes | 131 | 63 |
+| the-internet: home | 194 | 56 |
+| Sauce Demo: login | 122 | 55 |
+| Books to Scrape: catalogue | 206 | 64 |
+| Wikipedia: *Web browser* | 200 | 58 |
+| GitHub: microsoft/playwright | 123 | 65 |
+| MDN: `<button>` reference | 213 | 66 |
 
 Both replies are small, and `manul mcp`'s are smaller still: a plain-language
 line such as *"OK: CLICK the 'Login' button — the page is now …"* is 23–29
@@ -112,24 +112,24 @@ Sauce Demo: sign in, add the first product to the cart, open the cart, and
 check the product is in it. Each tool got its cheapest honest route, and the
 benchmark checked that each ended on the cart page with the product in it.
 
-**Playwright MCP: 10 calls, 4,314 tokens.** It takes a snapshot only when it
+**Playwright MCP: 10 calls, 4,480 tokens.** It takes a snapshot only when it
 needs refs it does not have, and checks with `browser_wait_for` rather than
 another snapshot.
 
 | # | Call | Tokens |
 |---:|---|---:|
-| 1 | `browser_navigate` | 111 |
-| 2 | `browser_snapshot`: refs for the login form | 222 |
+| 1 | `browser_navigate` | 189 |
+| 2 | `browser_snapshot`: refs for the login form | 233 |
 | 3 | `browser_type` username | 25 |
-| 4 | `browser_type` password | 118 |
-| 5 | `browser_click` Login | 114 |
-| 6 | `browser_snapshot`: refs on the product page | 1,673 |
-| 7 | `browser_click` Add to cart | 121 |
-| 8 | `browser_snapshot`: the click above invalidated the refs | 1,686 |
-| 9 | `browser_click` Cart | 114 |
-| 10 | `browser_wait_for` "Sauce Labs Backpack" | 130 |
+| 4 | `browser_type` password | 129 |
+| 5 | `browser_click` Login | 125 |
+| 6 | `browser_snapshot`: refs on the product page | 1,684 |
+| 7 | `browser_click` Add to cart | 132 |
+| 8 | `browser_snapshot`: the click above invalidated the refs | 1,697 |
+| 9 | `browser_click` Cart | 125 |
+| 10 | `browser_wait_for` "Sauce Labs Backpack" | 141 |
 
-**Manul through `manul mcp`: 9 calls, 570 tokens.** It maps each new page
+**Manul through `manul mcp`: 9 calls, 539 tokens.** It maps each new page
 once and checks with `VERIFY`.
 
 | # | Call | Tokens |
@@ -139,12 +139,12 @@ once and checks with `VERIFY`.
 | 3 | `step` FILL 'Username' field with 'standard_user' | 27 |
 | 4 | `step` FILL 'Password' field with 'secret_sauce' | 28 |
 | 5 | `step` CLICK the 'Login' button | 24 |
-| 6 | `map`: the product page | 310 |
+| 6 | `map`: the product page | 279 |
 | 7 | `step` CLICK the 'Add to cart' button | 26 |
 | 8 | `step` CLICK the 'Cart' button | 23 |
 | 9 | `step` VERIFY that 'Sauce Labs Backpack' is present | 27 |
 
-**Manul through its CLI: 9 calls, 916 tokens.** The same calls, answered in
+**Manul through its CLI: 9 calls, 981 tokens.** The same calls, answered in
 JSON.
 
 | # | Call | Tokens |
@@ -154,7 +154,7 @@ JSON.
 | 3 | `run-step FILL 'Username' field with 'standard_user'` | 67 |
 | 4 | `run-step FILL 'Password' field with 'secret_sauce'` | 69 |
 | 5 | `run-step CLICK the 'Login' button` | 58 |
-| 6 | `map`: the product page | 370 |
+| 6 | `map`: the product page | 435 |
 | 7 | `run-step CLICK the 'Add to cart' button` | 60 |
 | 8 | `run-step CLICK the 'Cart' button` | 60 |
 | 9 | `run-step VERIFY that 'Sauce Labs Backpack' is present` | 54 |
