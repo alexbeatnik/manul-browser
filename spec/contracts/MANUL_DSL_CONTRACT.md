@@ -313,7 +313,7 @@
       "uiText": "VERIFY VISUAL ''",
       "snippet": "VERIFY VISUAL '${1:element}'",
       "regex": "\\bVERIFY\\s+VISUAL\\b",
-      "description": "Compares how the named element looks against a saved baseline image. The element is resolved like any other target (a name nothing on the page matches fails with not_found), scrolled into view, and cropped out of a viewport screenshot. The baseline is visual_baselines/<element-name>_<hash of the step text>.png beside the .hunt file (the working directory when the hunt has no file); the first run saves it and passes. Later runs fail when the size differs or when more than 1% of pixels differ. Baselines are browser-specific: Chromium and Firefox do not render alike.",
+      "description": "Compares how the named element looks against a saved baseline image. The element is resolved like any other target (a name nothing on the page matches fails with not_found), scrolled into view, and cropped out of a viewport screenshot. The baseline is visual_baselines/<element-name>_<hash of the step text>.png beside the .hunt file (the working directory when the hunt has no file); the first run saves it and passes. Later runs fail when the size differs or when more than 1% of pixels differ. A baseline is kept per browser, since Chromium and Firefox do not render alike (a Chrome baseline differed from Firefox's rendering in half its pixels): Chromium's is <element-name>_<hash>.png, the name it always had, and Firefox's <element-name>_<hash>_firefox.png, saved by its own first run. The page says which browser it is in, so a browser attached to over its endpoint is told apart as well.",
       "category": "assertion"
     },
     {

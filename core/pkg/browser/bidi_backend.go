@@ -214,6 +214,9 @@ type BiDiPage struct {
 	release func()
 }
 
+// Engine is the browser this page is in: Firefox, over WebDriver BiDi.
+func (p *BiDiPage) Engine() string { return EngineFirefox }
+
 // ContextID exposes the browsing-context id this page drives.
 func (p *BiDiPage) ContextID() string { return p.contextID }
 

@@ -195,8 +195,24 @@ func (rt *Runtime) visualBaselinePath(target, step string) string {
 		dir = filepath.Dir(rt.sourcePath)
 	}
 	sum := sha1.Sum([]byte(step))
-	name := fmt.Sprintf("%s_%s.png", visualSlug(target), hex.EncodeToString(sum[:4]))
+	name := fmt.Sprintf("%s_%s%s.png", visualSlug(target), hex.EncodeToString(sum[:4]), rt.visualEngineSuffix())
 	return filepath.Join(dir, visualBaselineDir, name)
+}
+
+// visualEngineSuffix keeps a baseline per browser. Each draws text its own
+// way: a baseline Chrome saved differed from Firefox's rendering in half its
+// pixels, so VERIFY VISUAL could only ever pass on the browser that saved
+// it. Chromium's baseline keeps the name it always had, so the ones already
+// committed stay valid; another browser's carries its name, _firefox, and
+// its first run saves its own. The page says which browser it is in, so a
+// browser attached to over its endpoint is told apart as well.
+func (rt *Runtime) visualEngineSuffix() string {
+	if e, ok := rt.page.(interface{ Engine() string }); ok {
+		if engine := e.Engine(); engine != "" && engine != browser.EngineChromium {
+			return "_" + engine
+		}
+	}
+	return ""
 }
 
 func visualSlug(target string) string {

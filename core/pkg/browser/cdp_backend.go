@@ -879,6 +879,9 @@ func (p *CDPPage) Wait(ctx context.Context, duration time.Duration) error {
 	}
 }
 
+// Engine is the browser this page is in: Chromium, over CDP.
+func (p *CDPPage) Engine() string { return EngineChromium }
+
 func (p *CDPPage) Close() error {
 	err := p.conn.Close()
 	if p.release != nil {

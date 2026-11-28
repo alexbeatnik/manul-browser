@@ -340,3 +340,48 @@ func TestVerifySoftly_ChecksTheStateItNames(t *testing.T) {
 		t.Errorf("true statements were recorded as failures: %v", res.SoftErrors)
 	}
 }
+
+// enginePage is a shotPage that says which browser it is in.
+type enginePage struct {
+	*shotPage
+	engine string
+}
+
+func (p *enginePage) Engine() string { return p.engine }
+
+// Each browser draws text its own way: a baseline Chrome saved differed from
+// Firefox's rendering in half its pixels, and VERIFY VISUAL could only pass
+// on the browser that saved it. Chromium keeps the name it always had, so
+// committed baselines stay valid; Firefox saves and compares its own.
+func TestVerifyVisual_KeepsABaselinePerBrowser(t *testing.T) {
+	dir := t.TempDir()
+	hunt, err := dsl.Parse(strings.NewReader("VERIFY VISUAL 'Logo'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hunt.SourcePath = filepath.Join(dir, "brand.hunt")
+	run := func(engine string, fill color.NRGBA) error {
+		page := &enginePage{shotPage: newShotPage(t, fill), engine: engine}
+		rt := New(regConfig(), page, utils.NewLoggerTo(nopWriter{}, nil))
+		_, err := rt.RunHunt(context.Background(), hunt)
+		return err
+	}
+	blue, red := color.NRGBA{B: 0xff, A: 0xff}, color.NRGBA{R: 0xff, A: 0xff}
+	if err := run("chromium", blue); err != nil {
+		t.Fatalf("Chromium's first run: %v", err)
+	}
+	if err := run("firefox", red); err != nil {
+		t.Fatalf("Firefox's first run compared against Chromium's baseline: %v", err)
+	}
+	if err := run("firefox", red); err != nil {
+		t.Fatalf("Firefox against its own baseline: %v", err)
+	}
+	if err := run("chromium", red); err == nil {
+		t.Error("Chromium passed against a red logo: its own baseline is blue")
+	}
+	chromium, _ := filepath.Glob(filepath.Join(dir, "visual_baselines", "logo_????????.png"))
+	firefox, _ := filepath.Glob(filepath.Join(dir, "visual_baselines", "logo_*_firefox.png"))
+	if len(chromium) != 1 || len(firefox) != 1 {
+		t.Errorf("baselines: Chromium %v, Firefox %v", chromium, firefox)
+	}
+}
