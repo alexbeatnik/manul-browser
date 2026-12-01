@@ -44,6 +44,13 @@ type Config struct {
 	// Headless runs the browser in headless mode.
 	Headless bool `json:"headless"`
 
+	// Isolate gives every run of a hunt — each @data: row, each retry — a
+	// browser context of its own: no cookies, storage or cache from the run
+	// before it. It applies to a browser the engine launched with a profile
+	// of its own; a browser it attached to, or one launched on a profile the
+	// run names, is the person's, with their sign-ins, and is shared.
+	Isolate bool `json:"isolate"`
+
 	// Verbose enables verbose logging.
 	Verbose bool `json:"verbose"`
 
@@ -105,6 +112,7 @@ type jsonConfig struct {
 	Channel          *string  `json:"channel"`
 	Locale           string   `json:"locale"`
 	Headless         *bool    `json:"headless"`
+	Isolate          *bool    `json:"isolate"`
 	Verbose          *bool    `json:"verbose"`
 	DebugMode        *bool    `json:"debug_mode"`
 	BreakLines       []int    `json:"break_lines"`
@@ -127,6 +135,7 @@ func Default() Config {
 	return Config{
 		Browser:          "chromium",
 		Headless:         false,
+		Isolate:          true,
 		DefaultTimeout:   5000 * time.Millisecond,
 		NavTimeout:       30000 * time.Millisecond,
 		Screenshot:       "on-fail",
@@ -198,6 +207,9 @@ func applyJSONFile(cfg *Config) error {
 	if raw.Headless != nil {
 		cfg.Headless = *raw.Headless
 	}
+	if raw.Isolate != nil {
+		cfg.Isolate = *raw.Isolate
+	}
 	if raw.Verbose != nil {
 		cfg.Verbose = *raw.Verbose
 	}
@@ -259,7 +271,7 @@ func overrideFromEnv(cfg *Config) {
 		cfg.BrowserMode = v
 	}
 	if v := os.Getenv("MANUL_BROWSER_ARGS"); v != "" {
-		cfg.BrowserArgs = splitCSV(v)
+		cfg.BrowserArgs = splitArgs(v)
 	}
 	if v := os.Getenv("MANUL_EXECUTABLE_PATH"); v != "" {
 		cfg.ExecutablePath = &v
@@ -273,6 +285,11 @@ func overrideFromEnv(cfg *Config) {
 	if v := os.Getenv("MANUL_HEADLESS"); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.Headless = b
+		}
+	}
+	if v := os.Getenv("MANUL_ISOLATE"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Isolate = b
 		}
 	}
 	if v := os.Getenv("MANUL_VERBOSE"); v != "" {
@@ -354,6 +371,30 @@ func overrideFromEnv(cfg *Config) {
 }
 
 // splitCSV splits a comma-separated string, trimming whitespace from each part.
+// splitArgs reads MANUL_BROWSER_ARGS: flags separated by spaces or commas.
+// A comma separates two flags only where the next one starts with '-'; it
+// was split at every comma, so the contract's own example,
+// --window-size=1920,1080, reached the browser as "--window-size=1920" and
+// "1080", and flags separated by spaces arrived as one.
+func splitArgs(s string) []string {
+	var out []string
+	for _, field := range strings.Fields(s) {
+		start := 0
+		for i := 0; i < len(field); i++ {
+			if field[i] == ',' && i+1 < len(field) && field[i+1] == '-' {
+				if part := field[start:i]; part != "" {
+					out = append(out, part)
+				}
+				start = i + 1
+			}
+		}
+		if part := strings.TrimSuffix(field[start:], ","); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
 func splitCSV(s string) []string {
 	parts := strings.Split(s, ",")
 	out := make([]string, 0, len(parts))

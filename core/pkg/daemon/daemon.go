@@ -135,12 +135,19 @@ type ScheduledHunt struct {
 
 // CollectScheduledHunts recursively scans dir for .hunt files with @schedule: headers.
 func CollectScheduledHunts(dir string) ([]ScheduledHunt, error) {
+	return CollectScheduledHuntsWithVars(dir, nil)
+}
+
+// CollectScheduledHuntsWithVars is CollectScheduledHunts with variables given
+// for the whole run (`manul daemon --var`, MANUL_VAR_*), parsed in as
+// `manul run` parses them: see dsl.ParseFileWithVars.
+func CollectScheduledHuntsWithVars(dir string, runVars map[string]string) ([]ScheduledHunt, error) {
 	var out []ScheduledHunt
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".hunt") {
 			return nil
 		}
-		hunt, err := dsl.ParseFile(path)
+		hunt, err := dsl.ParseFileWithVars(path, runVars)
 		if err != nil {
 			return nil
 		}
@@ -169,7 +176,13 @@ func CollectScheduledHunts(dir string) ([]ScheduledHunt, error) {
 
 // Run starts the daemon loop for scheduled hunts in dir.
 func Run(ctx context.Context, dir string, cfg config.Config, logger *utils.Logger) error {
-	hunts, err := CollectScheduledHunts(dir)
+	return RunWithVars(ctx, dir, cfg, logger, nil)
+}
+
+// RunWithVars is Run with variables given for the whole run; see
+// CollectScheduledHuntsWithVars.
+func RunWithVars(ctx context.Context, dir string, cfg config.Config, logger *utils.Logger, runVars map[string]string) error {
+	hunts, err := CollectScheduledHuntsWithVars(dir, runVars)
 	if err != nil {
 		return err
 	}
@@ -253,10 +266,22 @@ func executeHunt(ctx context.Context, hunt *dsl.Hunt, cfg config.Config, logger 
 
 	var firstErr error
 	for _, row := range rows {
-		rt := runtime.New(cfg, page, logger)
+		// Each row starts clean, as in `manul run` (config.Isolate).
+		on := page
+		if cfg.Isolate {
+			fresh, ierr := b.IsolatedPage(ctx)
+			if ierr != nil {
+				return fmt.Errorf("open a browser context for the hunt: %w", ierr)
+			}
+			on = fresh
+		}
+		rt := runtime.New(cfg, on, logger)
 		// A failed run is the one the history most needs, and RunHunt returns
 		// the partial result alongside its error.
 		result, err := rt.RunHunt(ctx, hunt, row)
+		if on != page {
+			_ = on.Close()
+		}
 		if result != nil {
 			_ = report.AppendRunHistory("reports", result)
 			if cfg.HTMLReport {

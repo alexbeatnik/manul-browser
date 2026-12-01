@@ -20,7 +20,7 @@
 ## CLI INSTALL + VERSION
 
 > **CRITICAL — Read this first.**
-> Current documented Manul Browser version is **v0.0.8** (one semver everywhere: the git tag, `manul --version` in `cmd/manul/main.go`, and the README all agree — bump them together).
+> Current documented Manul Browser version is **0.1.7**: `const version` in `cmd/manul/main.go`, without a `v` (the git tag is `v0.1.7`). The bindings, every contract but MANUL_DEBUG_CONTRACT, and `cmd/manul-mcp/main.go` carry the same version, and the release workflow refuses to run when they disagree.
 > When documenting install or usage, prefer the Go binary as a PATH-visible system command named `manul`
 > (for example `~/.local/bin/manul` or `/usr/local/bin/manul`) so editor extensions can invoke it directly.
 > Do not document the repo-local binary as the only intended integration path when the request is about running from tools or extensions.
@@ -53,6 +53,7 @@ third-party deps (including `golang.org/x/sync`); implement equivalents inline.
 
 ```text
 cmd/manul/                 CLI entry point (main.go)
+cmd/manul-mcp/             MCP server entry point: a program of its own, built without the engine
 pkg/
   cdp/                     CDP WebSocket transport, Conn lifecycle, Subscription handles
   browser/                 Abstract browser/page interfaces + CDP backend + Chrome lifecycle
@@ -65,6 +66,8 @@ pkg/
                            (SINGLE-GOROUTINE — see "Concurrency contract" below)
   worker/                  Worker, WorkerPool, PortAllocator (parallel execution substrate)
   explain/                 Score breakdown and debugging visualization
+  mcp/                     manul-mcp's MCP server over stdio — six tools and the suite guide, run on `manul serve` as a child process; no engine
+  outcome/                 Step, run, read and map results and their plain-language renderings; a leaf, aliased by pkg/agent
   report/                  Per-hunt HTML reports; GenerateIndex writes an aggregate (Go API only, not the CLI)
   config/                  Runtime configuration (20 fields); config.Default() + JSON + env-var loading
   utils/                   Logger (dual-output: stdout+ANSI, file+stripped) + error types

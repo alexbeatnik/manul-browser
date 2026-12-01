@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Moved drag</title>
+<style>.column { display: inline-block; vertical-align: top; width: 200px; min-height: 80px; margin: 8px; padding: 8px; border: 2px dashed #bbb; } .tile { padding: 8px; background: #e3ecf7; }</style></head>
+<body style="font-family:sans-serif;margin:0">
+<!-- The page moves at the pointer's first move: a notice pushes the board
+     down, and the press lands on the notice where the tile was. -->
+<div id="top"></div>
+<div class="column" aria-label="To do"><div class="tile">Write tests</div></div>
+<div class="column" id="done" aria-label="Done"></div>
+<p id="note"></p>
+<script>
+var moved = false, dragging = null, note = document.getElementById('note'), done = document.getElementById('done');
+document.addEventListener('mousemove', function () {
+  if (moved) return;
+  moved = true;
+  document.getElementById('top').innerHTML = '<p style="height:120px;margin:0;background:#ffd">A notice that pushed the page down</p>';
+});
+document.querySelector('.tile').addEventListener('mousedown', function (e) { dragging = e.currentTarget; });
+document.addEventListener('mousedown', function (e) { if (!e.target.closest('.tile')) note.textContent = 'Pressed ' + e.target.tagName; });
+document.addEventListener('mouseup', function (e) {
+  if (!dragging) return;
+  var tile = dragging, r = done.getBoundingClientRect();
+  dragging = null;
+  if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+    done.appendChild(tile);
+    note.textContent = tile.textContent + ' moved to Done';
+  }
+});
+</script>
+</body></html>

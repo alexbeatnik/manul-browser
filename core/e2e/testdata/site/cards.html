@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Catalogue</title></head>
+<body style="font-family:sans-serif">
+<!-- A catalogue as books.toscrape draws it: an <article> per product, each in
+     an <li>, and a pager in the section around them. The map listed every
+     card as a group of its own and named the section after the first book. -->
+<header><a href="#">Books to Scrape</a></header>
+<section>
+ <ol class="row">
+  <li><article class="product_pod"><h3><a href="#">A Light in the Attic</a></h3><p class="price">£20.00</p><button onclick="document.getElementById('basket').textContent='Added A Light in the Attic'">Add to basket</button></article></li>
+  <li><article class="product_pod"><h3><a href="#">Tipping the Velvet</a></h3><p class="price">£21.00</p><button onclick="document.getElementById('basket').textContent='Added Tipping the Velvet'">Add to basket</button></article></li>
+  <li><article class="product_pod"><h3><a href="#">Soumission</a></h3><p class="price">£22.00</p><button onclick="document.getElementById('basket').textContent='Added Soumission'">Add to basket</button></article></li>
+  <li><article class="product_pod"><h3><a href="#">Sharp Objects</a></h3><p class="price">£23.00</p><button onclick="document.getElementById('basket').textContent='Added Sharp Objects'">Add to basket</button></article></li>
+ </ol>
+ <ul class="pager"><li><a href="#">next</a></li></ul>
+</section>
+<p id="basket">Basket empty</p>
+</body></html>

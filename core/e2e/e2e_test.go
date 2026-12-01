@@ -36,6 +36,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,9 @@ import (
 // few seconds; a hang is what this is for.
 const huntTimeout = 2 * time.Minute
 
-var binary string
+// binary is manul; mcpBinary is manul-mcp, built beside it as a release
+// archive ships them, which is where manul-mcp finds its engine.
+var binary, mcpBinary string
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "manul-e2e-")
@@ -53,16 +56,20 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	binary = filepath.Join(dir, "manul")
+	exe := ""
 	if runtime.GOOS == "windows" {
-		binary += ".exe"
+		exe = ".exe"
 	}
-	build := exec.Command("go", "build", "-o", binary, "./cmd/manul")
-	build.Dir = ".."
-	build.Stdout, build.Stderr = os.Stderr, os.Stderr
-	if err := build.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "build manul:", err)
-		os.Exit(1)
+	binary = filepath.Join(dir, "manul"+exe)
+	mcpBinary = filepath.Join(dir, "manul-mcp"+exe)
+	for out, pkg := range map[string]string{binary: "./cmd/manul", mcpBinary: "./cmd/manul-mcp"} {
+		build := exec.Command("go", "build", "-o", out, pkg)
+		build.Dir = ".."
+		build.Stdout, build.Stderr = os.Stderr, os.Stderr
+		if err := build.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "build", pkg+":", err)
+			os.Exit(1)
+		}
 	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
@@ -92,6 +99,15 @@ func serve(t *testing.T, o *origins) string {
 		if r.URL.Path == "/echo-lang" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte(r.Header.Get("Accept-Language")))
+			return
+		}
+		// A server that takes its time, for the single-page app's own
+		// request: /slow?ms=900.
+		if r.URL.Path == "/slow" {
+			ms, _ := strconv.Atoi(r.URL.Query().Get("ms"))
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = w.Write([]byte("ok"))
 			return
 		}
 		if !strings.HasSuffix(r.URL.Path, ".html") {

@@ -12,7 +12,7 @@
 
 ```json
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "generatedFrom": "pkg/agent/agent.go :: Options, Session, Launch(), Attach(), (*Session).Close/Read/ReadText/Step/Run/Map, Value, Reason, Cand, StepOutcome, RunOutcome, MapBudget, MapElement, MapGroup, PageMap, TruncateText(), DefaultMaxPerGroup",
   "importPath": "github.com/alexbeatnik/manul-browser/core/pkg/agent",
 
@@ -26,7 +26,7 @@
     "type": "Options",
     "fields": [
       { "name": "Headless",       "type": "bool",            "default": false,            "description": "Run Chrome without a visible window (Launch only)." },
-      { "name": "Port",           "type": "int",             "default": "0 → free port",  "description": "Debug port for a Launch-managed browser. 0 → Chromium picks a free port (--remote-debugging-port=0) and the Session uses the one it reports; Firefox uses 9222. Connect probes 9222 for a running Chrome when it is 0. Ignored by Attach." },
+      { "name": "Port",           "type": "int",             "default": "0 → free port",  "description": "Debug port for a Launch-managed browser. 0 → the browser picks a free port (--remote-debugging-port=0; Firefox names the one it took in its startup banner) and the Session uses the one it reports. Connect probes 9222 for a running Chrome when it is 0. Ignored by Attach." },
       { "name": "CDPURL",         "type": "string",          "default": "",               "description": "Explicit CDP HTTP endpoint. Ignored by Launch." },
       { "name": "ExecutablePath", "type": "string",          "default": "",               "description": "Override the Chrome binary location (Launch only)." },
       { "name": "UserDataDir",    "type": "string",          "default": "",               "description": "Override the Chrome profile dir (Launch only). Empty → unique temp profile, removed on Close. A profile that already has preferences keeps them: the automation settings are merged over them, and a Preferences file that is not valid JSON fails the launch rather than being replaced." },
@@ -39,7 +39,7 @@
     {
       "name": "Launch",
       "signature": "Launch(ctx context.Context, opts Options) (*Session, error)",
-      "description": "Spawns a Chrome process owned by Manul Browser, attaches to its first page, and returns a ready Session. ctx bounds the launch only: the Session, its browser and its page connection outlive it and end with Close, which tears the process (and temp profile) down."
+      "description": "Spawns a Chrome process owned by Manul Browser, attaches to its first page, and returns a ready Session. Config's locale and channel apply to the launch, as they do for manul run. ctx bounds the launch only: the Session, its browser and its page connection outlive it and end with Close, which tears the process (and temp profile) down."
     },
     {
       "name": "Attach",
@@ -67,7 +67,7 @@
     {
       "name": "Step",
       "signature": "(*Session) Step(ctx context.Context, instruction string) (StepOutcome, error)",
-      "description": "Runs a single plain-English instruction (one DSL line). Failures carry a machine-readable Reason and, for target-resolution problems or low-confidence (<0.35) matches, the top candidates in Near — so an agent can correct course without scanning."
+      "description": "Runs a single plain-English instruction (one DSL line). Failures carry a machine-readable Reason and, for target-resolution problems or low-confidence (<0.35) matches, the top candidates in Near — so an agent can correct course without scanning. A line that is USE <block> runs the block — a page file's, found in pages/ as a hunt finds it, with its @var: defaults below the session's variables — one line after another, stopping at the first that fails, whose outcome is returned with the step named '<instruction>: <line>'."
     },
     {
       "name": "Run",
@@ -82,7 +82,7 @@
     {
       "name": "Map",
       "signature": "(*Session) Map(ctx context.Context, budget MapBudget) (PageMap, error)",
-      "description": "Returns a landmark-grouped, budgeted scan of the current page (one full-scan JS probe; no navigation). The bounded alternative to dumping the DOM — deduped, ranked, per-group capped. A form control is listed under the text of the <label> bound to it (by for= or by wrapping it, a trailing ':' or '*' dropped), then its aria-label, placeholder, own text, title, name and id in that order; a <select> is never named after its options."
+      "description": "Returns a landmark-grouped, budgeted scan of the current page (one full-scan JS probe; no navigation), and of every iframe the engine enters — the same frames steps reach into, each scanned with a 2-second bound — whose groups are named '<group> (in frame <host>)'. The bounded alternative to dumping the DOM — deduped, ranked, per-group capped. A form control is listed under the text of the <label> bound to it (by for= or by wrapping it, a trailing ':' or '*' dropped), then its aria-label, placeholder, own text, title, name and id in that order; a <select> is never named after its options. Its own text is the text a person sees: what is drawn at font-size 0 is left out, text node by text node — Allo's colour swatches carry the word 'hex' at that size and were listed as 'hex', and Comfy's rating link as '4.9 4.9 218' for the '4.9 218' it shows — so an element whose only text is drawn that way has no label and is listed only with include_unlabeled. The step snapshot reads text the same way, so a label from Map is the text a step matches."
     }
   ],
 
@@ -107,6 +107,7 @@
         "action": "string — lowercase command kind (click, fill, navigate…)",
         "value":  "string — value used/extracted (omitempty)",
         "url":    "string — page URL after the step (omitempty)",
+        "page":   "string — what pages/ calls that page, when it names it; never an Auto: placeholder (omitempty, and empty when url is)",
         "reason": "Reason — classifies the outcome; ReasonOK on success",
         "error":  "string — raw error message when ok is false (omitempty)",
         "score":  "float64 — winning candidate score (omitempty when 0)",
@@ -118,6 +119,7 @@
       "json": {
         "ok":          "bool",
         "url":         "string (omitempty)",
+        "page":        "string — pages/'s name for url (omitempty)",
         "total_steps": "int",
         "passed":      "int",
         "failed":      "int",
@@ -139,7 +141,7 @@
     },
     "PageMap": {
       "description": "Landmark-grouped, budgeted view of the current page. Identical shape to the `map` agent JSON. Groups ordered: Page → useful landmarks (Main/forms/results) → chrome (header/nav/footer) → rest alphabetically.",
-      "json": { "url": "string (omitempty)", "groups": "[]MapGroup" }
+      "json": { "url": "string (omitempty)", "page": "string — pages/'s name for url (omitempty)", "groups": "[]MapGroup" }
     },
     "Reason": {
       "type": "string enum",

@@ -8,6 +8,7 @@
 # expect-output: name=[Manul Plush]
 # expect-output: gift=[Gift wrap]
 # expect-output: byid=[$61.20] eta=[Tuesday] line=[Subtotal: $55.00]
+# expect-output: books=[1000] tickets=[3]
 STEP 1: Captions in their many forms
     NAVIGATE to @SITE@/extract.html
     EXTRACT the 'Price' into {price}
@@ -27,4 +28,8 @@ STEP 3: By id or test id
     EXTRACT the 'eta' into {eta}
     EXTRACT the 'summary-line' into {line}
     PRINT "byid=[{byid}] eta=[{eta}] line=[{line}]"
+STEP 4: A count written before its word
+    EXTRACT the 'books' into {books}
+    EXTRACT the 'tickets' into {tickets}
+    PRINT "books=[{books}] tickets=[{tickets}]"
 DONE.

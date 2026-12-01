@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "generatedFrom": "pkg/config :: Config, jsonConfig, Default(), Load(), applyJSONFile(), overrideFromEnv(); pkg/pages :: Registry.LookupPageName(); pkg/runtime :: ScopedVariables",
 
   "configFile": {
@@ -46,6 +46,14 @@
       "cliFlag": "--headless"
     },
     {
+      "key": "isolate",
+      "envVar": "MANUL_ISOLATE",
+      "type": "boolean",
+      "default": true,
+      "description": "Every run of a hunt \u2014 each @data: row, each retry \u2014 starts in a browser context of its own: no cookies, localStorage or cache from the run before it, with one worker or many, on Chromium (Target.createBrowserContext) and Firefox (browser.createUserContext). The hunts of a run shared one tab and one profile, so a cookie or a sign-in one left was there for the next, and a test passed or failed by the order it ran in. It applies to a browser the engine launched on a profile of its own: with --cdp or browser_mode attach, a --user-data-dir or a --target tab, the browser is the person's, with their sign-ins, and is used as it is. A session's run-suite gives each hunt its own context in the same way; a session's own steps, and run, stay on the session's tab. false shares one tab and its state across the run, as before. A new context costs Chromium about 160 ms and a slower first navigation; Firefox next to nothing.",
+      "cliFlag": "--isolate"
+    },
+    {
       "key": "browser_mode",
       "envVar": "MANUL_BROWSER_MODE",
       "type": "string",
@@ -75,9 +83,9 @@
       "envVar": "MANUL_BROWSER_ARGS",
       "type": "string[]",
       "default": [],
-      "description": "Extra launch flags passed to the browser. JSON: native array. Env: comma-or-space-separated string.",
-      "examples": [["--disable-gpu"], ["--window-size=1920,1080"]],
-      "specialHandling": "List cannot round-trip via plain env string; env is split on comma/space."
+      "description": "Extra launch flags passed to the browser, after the engine's own, so a later flag of the same name wins: every browser `manul run`, its --workers, `manul serve` (and so `manul-mcp`, which starts it) and the Go API launch gets them. They were read and passed to no browser. Each engine has its own flags: headless Firefox ignores --window-size and takes -width and -height. JSON: native array. Env: flags separated by spaces or commas, where a comma separates two flags only if the next starts with '-', so --window-size=1920,1080 stays one flag (it used to be split at the comma).",
+      "examples": [["--disable-gpu"], ["--window-size=1920,1080"], ["-width", "1920", "-height", "1080"]],
+      "specialHandling": "Env: split on whitespace, and on a comma followed by '-'. A flag whose value has a space in it needs the JSON array."
     },
     {
       "key": "channel",
@@ -258,11 +266,11 @@
 
   "pagesRegistry": {
     "directory": "<project>/pages/",
-    "format": "One JSON fragment per site (file name = <safe_netloc>.json)",
+    "format": "One JSON fragment per site (file name = <safe_netloc>.json), and page files: pages/*.hunt with @page: (MANUL_DSL_CONTRACT.md metadata page), whose @url: addresses join the registry as paths for any site or whole addresses for their own, and whose @url: patterns (a '*' in the path, standing for any text within one segment) name every path they match, read before the JSON fragments so a fragment that names the same address differently wins. Both are read again only when a file is added, removed or changed.",
     "resolution": [
       "CWD/pages/*.json — writable, directory auto-created if absent. There is no override; the directory is always pages/ under the working directory."
     ],
-    "uses": "auto_annotate log lines and `manul pages`. It is NOT how custom controls find their page: a control's page label is document.title, or a label derived from the URL path when the title is empty (see the hooks contract).",
+    "uses": "Every step's result (page_name), the agent's and MCP's answers and map, VERIFY that the page is '<name>', IF the page is '<name>', NAVIGATE to '<name>', auto_annotate log lines and `manul pages`. Only auto_annotate writes to it; the rest read it, and an 'Auto:' placeholder is not a name to them. The fragments are read again only when one is added, removed or changed. It is NOT how custom controls find their page: a control's page label is document.title, or a label derived from the URL path when the title is empty (see the hooks contract).",
     "fragmentShapes": {
       "lean": {
         "description": "Preferred. site is the explicit site root; remaining keys are pattern→name mappings.",
@@ -272,6 +280,10 @@
           ".*/login": "Login Page",
           "https://example.com/dashboard": "Dashboard"
         }
+      },
+      "anySite": {
+        "description": "A lean fragment whose site is \"*\": its keys hold on every http(s) site that no fragment of its own covers, so a suite run against localhost and staging names its pages once, by path. NAVIGATE to one of its names goes to the path on the site open now, or from a blank page on the hunt's {site}. An address such a fragment covers is never auto-populated.",
+        "example": { "site": "*", "/login.html": "Login", "/shop.html": "Shop" }
       },
       "wrapped": {
         "description": "Back-compat shape mirroring the pre-0.0.9.30 nested form. The single top-level key is the site root.",
@@ -286,9 +298,9 @@
     "lookupFunction": "lookup_page_name(url: str) -> str",
     "lookupBehavior": [
       "Re-merges every pages/*.json fragment from disk on every call (live edits picked up instantly)",
-      "Finds best-matching site block (longest-prefix wins across all fragments)",
-      "Within site block: exact URL → regex/substring patterns (skipping 'Domain' key) → 'Domain' fallback",
-      "Auto-populates new URLs by writing a per-site fragment pages/<safe_netloc>.json with placeholder 'Auto: domain/path'"
+      "Finds best-matching site block (longest-prefix wins across all fragments); a key of that block names the address first, then a key or pattern of the any-site ('*') fragment — a page file's /path or pattern — and the block's 'Domain' only after both. A site with a fragment of its own was looked up in it alone, so a page file's paths named nothing there and the site's Domain answered for every page.",
+      "Within site block, the most specific of: the address itself; the address without its query and fragment; every other key that matches — a plain path key ('/login': starts with '/', no regular-expression characters, a dot is a dot) matches the path from its start, a whole segment at a time, except '/', which is the site's home page alone; a page file's @url pattern matches the whole path, and is as specific as its text without the '*', below a key as long; any other key matches as a regular expression, or failing that as a substring, of the address — the longest such key winning, and of keys as long the first in byte order; then the 'Domain' fallback. Two keys that matched one address used to name it at random, a path key matched anywhere in the address ('/admin' named /blog/admin-tips), and '/' named every page of its site. A JSON key with a '*' in it is a regular expression, as it always was.",
+      "Auto-populates an address on a site with no fragment by writing pages/<safe_netloc>.json: 'Domain' is 'Auto: <host>' and the address, without its query and fragment, is 'Auto: <host>/<path>'. It used to name the whole site after the first address it saw, query and all. The fragment is written to a temporary file and renamed into place, so a parallel worker never reads one half written. Lookups, and so writes, happen only for auto_annotate and `manul pages`."
     ],
     "introspection": {
       "cli": "manul pages list",

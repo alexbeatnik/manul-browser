@@ -12,7 +12,7 @@ demo/
   calls.py         @manul.call            — CALL HOST / CALL PYTHON handlers
   hooks.py         @before_all / @after_all / @before_group / @after_group
   handlers.py      import this to register all of the above
-  pom/             Python page objects over manul.Session
+  pom/             page objects: manul.Page, named as pages/ names each page
 hunts/             .hunt files, one per feature area
   lib/auth.hunt    reusable STEP blocks (@export) — page objects on the DSL side
 manual/debug.hunt  PAUSE / DEBUG VARS, for --debug by hand
@@ -65,7 +65,7 @@ The scripts pick up `.bin/manul` on their own; anywhere else set
 | `Session(...)` launch, `browser=`, `headless=`, `cwd=`, `stderr=`, `binary=` | `scripts/_common.py`, `07_firefox.py`, `06_errors.py` |
 | `Session(mode="attach", cdp=…)`, `MANUL_BROWSER_MODE` / `MANUL_CDP_ENDPOINT` | `08_attach.py` |
 | `open_now=False`, `open()`, `close()`, `closed` | `06_errors.py` |
-| `step()` → `StepOutcome` (`ok`, `action`, `score`, `reason`, `near`, `error`) | `01_session_basics.py`, `demo/pom/base.py` |
+| `step()` → `StepOutcome` (`ok`, `action`, `score`, `reason`, `near`, `error`) | `01_session_basics.py`, `demo/pom/*` (`manul.Page.do`) |
 | `run(source=…)`, `run(path=…)` → `RunOutcome` | `01`, `04_run_hunts.py`, `demo/pom/dashboard.py` |
 | `run_suite([...])` → `SuiteResult` / `SuiteHunt` (`skipped`, `vars`) | `05_suite.py` |
 | `map(max_per_group=, include_unlabeled=)` → `PageMap` / `MapGroup` / `MapElement` | `01` |
@@ -108,8 +108,10 @@ The scripts pick up `.bin/manul` on their own; anywhere else set
 * Global variables — `before_all` publishes `{base_url}`, `{signer}`,
   `{api_token}` to every hunt of a suite. A single `run()` is not a suite, so
   scripts seed the same names with `set_vars`.
-* `pages/localhost_8765.json` — names pages for `auto_annotate`. Custom controls
-  are **not** looked up through it: their `page` is the page's `document.title`.
+* `pages/localhost_8765.json` — names the pages. A page object's `name` is the
+  name it gives, `assert_loaded()` is `VERIFY that the page is '<name>'`, and a
+  custom control registered under that name is found before one registered
+  under the page's `document.title`.
 
 ### CLI (`scripts/09_cli.py`)
 
@@ -141,7 +143,9 @@ These are what the demo ran into; each hunt or script says so where it matters.
   from `PATH` — set it to the virtualenv's interpreter.
 * **On the CLI a hunt refused by `before_group` is BROKEN and exits 1.** Under
   `run_suite` it is `skipped`.
-* **Needs engine 0.1.6.** Four things this demo exercises were broken in
-  0.1.5: `INSIDE 'X' row with 'Y'`, `NEAR` a plain-text heading,
+* **Needs engine 0.1.7.** The page objects are `manul.Page`, which asks the
+  engine whether a page is open instead of comparing `document.title`; they
+  carried a `BasePage` of their own until then. 0.1.6 fixed four things this
+  demo exercises: `INSIDE 'X' row with 'Y'`, `NEAR` a plain-text heading,
   `manul pages list` beside a `pages/` directory, and a Firefox left running
   after a launch its updater interrupted.

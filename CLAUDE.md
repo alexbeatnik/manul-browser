@@ -69,6 +69,26 @@ JavaScript lives in `pkg/pagejs` precisely so the two backends cannot grow
 their own dialects of FILL or CHECK. A behaviour that belongs to the page goes
 there; only framing belongs in `pkg/cdp` or `pkg/bidi`.
 
+**MCP is a protocol front too, and a program of its own.** `manul-mcp`
+(`cmd/manul-mcp`, `pkg/mcp`) serves six tools; like `serve` it decides nothing
+about scoring, the DSL or the browser, and stdout is its protocol. It carries
+no engine: each browser session is a `manul serve --stdio` child that it
+speaks the session protocol to (`pkg/mcp/engine.go`), as the bindings do, and
+it renders the answers with `pkg/outcome`, a leaf that `pkg/agent` aliases.
+That is the point of it — an organisation's policy may block an MCP server,
+and it took the engine built into it along — so `cmd/manul-mcp`'s tests fail
+when it is built with any package of the repository but `pkg/mcp`,
+`pkg/outcome` and `pkg/utils`, and when `manul` is built with `pkg/mcp`.
+What the MCP server needs from the engine is a protocol command or argument,
+never an import; `manul mcp` only says where the server went. Its tests
+hold `tools/list` to the tools block of `MANUL_MCP_CONTRACT.md`, so a tool
+changed in one and not the other fails `go test`. `suite_guide` returns
+`pkg/mcp/suite_guide.md`, compiled in: how to build a test suite, with a
+whole example project whose files are fenced with their paths. The unit tests
+parse every one of them and check its config keys; `e2e` runs the project
+against `examples/quickstart/site`. Changing the DSL, the CLI or the config in
+a way the guide describes fails one of those, which is the point.
+
 **A declared verb must be executable.** `pkg/runtime` carries a guard test that
 walks every `CommandType` and fails on "not yet implemented". `WAIT FOR` and
 `HIGHLIGHT` both shipped declared-but-dead; that is what the guard is for.
@@ -178,6 +198,23 @@ BiDi backend dispatches the drag events itself for such a source
 **A click goes to coordinates, not to an element.** Whatever is on top at that
 point receives it, and the step used to pass. `clickPoint` asks the page first
 (`pagejs.CoveredBy`) and fails the step if something else would get the click.
+What it cannot see is browser UI above the page: in a browser the engine did
+not launch, the password manager's prompt after a sign-in took the clicks, and
+CLICK passed with nothing clicked. `pointerAction` counts the pointer events
+the element's document receives (a capture listener on window, not on the
+element, which may replace itself under the pointer); none means a second try,
+then a failed step.
+
+What is at the point may also change between measuring it and pressing
+there. The quickstart's slow page drops a line a second after it loads, and
+once the fixed pauses were gone a click on 'Save settings' landed where the
+button had been, about one run in four, and passed. The pointer watch is
+armed with the element: a press whose target is not it (nor inside it,
+around it, or its label) is stopped in the page, every event of it, and the
+click is measured again and made where the element is now. A press on an
+element no longer in the document goes through: that is the link that
+replaces itself on hover. `moved.html` moves its button as the pointer
+arrives.
 
 **A page that is leaving still says `complete`.** After a click, a sort
 dropdown's change or Enter in a form, the old document keeps
@@ -187,11 +224,106 @@ On a slow server FILL then typed into it and passed. `armNavigationWatch`
 before the action and `settleNavigation` after it watch `beforeunload` instead,
 which fires before the request is sent.
 
+**A single-page app moves without leaving.** On YouTube, Enter in the search
+box changes the address with `pushState` and asks the server for the results:
+no new document, no `beforeunload`, `complete` throughout. The DOM did not
+change at all for the 600 ms the request took, so waiting for it to go quiet
+returns on the old page; the map after the step showed the search suggestions
+and no results. Rozetka was the other way round: the request first, and the
+address only when it answered, so the step returned on the old address; and
+Add to cart leaves the address alone and still changes the total.
+`settleNavigation` (`pkg/runtime/route.go`) waits for the `fetch`/XHR
+requests the action started — those begun between `ArmNavigationWatch` and
+`CloseActionWindow`, and any after the address moved, so a background poll
+does not count — at most 5s, and then for 200 ms without a DOM change, at
+most 1s. An action that started none and went nowhere waits for nothing. The
+count (`pagejs.RequestWatchFunction`) is a preload script on every page,
+`Page.addScriptToEvaluateOnNewDocument` and `script.addPreloadScript`: an
+app that keeps the `fetch` it found at start-up, as ofetch does, never calls
+one replaced later, and installed at the first step the count saw nothing.
+
+**A fixed pause is paid on every page.** CLICK slept 500 ms before its
+settle and FILL, PRESS, HOVER, SELECT, NAVIGATE and the other pointer actions
+300 ms each, whether the page did anything or not; `CDPPage.Navigate` waited
+another 500 ms for `readyState` to leave "complete", which a page that loads
+at once never does. On a local site that was three quarters of a suite's
+time, and Manul ran three times longer than the same suite on Playwright
+(`examples/speed-bench`: 128 s against 41 s; 32 s without the pauses). What an action sets off is waited for by
+`settleNavigation`, which gives it `actionGrace` (50 ms) to start; what the
+next step looks for is waited for by that step. A pause added "for the page
+to react" is waste on every page that already has.
+
+**An element's properties are whatever it says they are.** The snapshot
+read `el.selected || …`, `el.checked`, `el.disabled` and `el.value` as if every
+element were a native control. YouTube's tabs keep the index of the selected
+tab in `selected`; after a click on 'Videos' it was 1, the probe sent
+`is_selected: 1`, the whole snapshot failed to decode, and every step on the
+page failed with "cannot unmarshal number … of type bool". The probe now sends
+`=== true` for flags and strings for `value`, `type` and `id`, and
+`ParseProbeResult` decodes element by element, so one that still does not fit
+costs only itself.
+
+**A map has no order.** The `pages/` registry walked its patterns with
+`range` over a map, so two keys that both matched an address named it at
+random: `/login/sso` was "Login" 156 times in 200 and "Single sign-on" 44.
+`lookup` now takes the longest matching key, and the first in byte order of
+keys as long. Any "best of" over a Go map needs a tie-break that is not the
+iteration order.
+
+**A failure message is advice a model follows.** `DescribeForLLM` told the
+model that a label "was probably made up" and to "NOT retry", and that a target
+it could not find was "too vague". On Comfy the label had come from map and the
+page changed it; on YouTube 'All' was a precise label, only absent. Both
+messages sent the model the wrong way. They now say what happened (nothing was
+done), what usually causes it (the page changed since map; something is not
+open yet; the text is not on the page as written) and which page is open. The
+runtime's raw errors stay as they are — `core/AGENTS.md` keeps them stable for
+consumers that match on them — and the wording lives only in `pkg/agent`.
+
+**A word inside another word is not a match.** Every comparison of a query
+with text was `strings.Contains`, so on YouTube `CLICK the 'All' tab`, on a
+page with no such tab, clicked the search box — it held "… in a small town" —
+and passed. `containsWord` in `pkg/scorer` finds the query where a word
+begins, which keeps the forms a word grows into ('Product' → "Products",
+'товар' → "товари") and drops the ones it hides in. Han, kana and the
+Southeast Asian scripts have no spaces and so no word starts; there any
+character begins one. A test that passed because "a" was inside "change" had
+to be told what it was really checking.
+
+The end of a match matters too: 'All' scored 0.21 against "Allow cookies" and
+the same against "Allergy info", a tie above the bar at which ties are refused,
+so the cookie banner got the click. A match may end inside a word only when
+the query's last word has four letters or more — a stem: 'Product' →
+"Products", 'Work' → "Workshop" — and a number never runs on into a longer one.
+VERIFY does not take the word rules, only the number one: its page text is
+innerText, which glues neighbouring inline elements ("Deep button" + "inner
+clicked" = "Deep buttoninner clicked"), and the frame hunts failed the moment
+it required a word start.
+
 **An empty query matches everything.** Pass 3 ranks the controls beside a
 caption with `""`, and `strings.Contains(x, "")` is true — every labelled field
 got the label bonus, and the zip-code field beat the quantity box under 'Qty.'.
 A scorer that compares the query against an attribute returns 0 for an empty
 query.
+
+**A table's header is a caption, not a label.** The snapshot gives a cell the
+other cells of its row as its label, which is how a `<td>` is found by its row.
+In a header row that labelled every `<th>` with the others, a label counts as
+exact text, and 'Title' resolved to the 'Stock' header beside it; a `<th>` now
+skips the other headers of its row. A row's `<th>` captions the cell after it:
+on books.toscrape, `VERIFY 'Price (incl. tax)' field has text '£45.17'` read
+the header's own text. `pagejs.ValueBesideCaption` reads the value beside a
+caption, as EXTRACT does. `<dt>` is not in the snapshot at all.
+
+**A placeholder is not always the same placeholder.** Comfy's search box has
+no label, and the page types example searches into its placeholder a letter
+at a time. The map named it 'Пошук товарів'; by the FILL that used the name
+the placeholder said 'павер', nothing matched, and the step failed telling the
+agent the label was made up. Both probes — the snapshot's and the map's scan,
+which are different scripts — record every placeholder they see on the
+element (`el.__manulPh`), and `scorePlaceholder` matches any of them. A fixture
+for this needs the map to see a hint that no later one contains: typed
+letter by letter, 'po' is still inside 'power b', and the old scorer passed.
 
 **A new tab is listed before it has a page.** A `target="_blank"` click
 returns with the tab already listed (Chrome's `openerId`, Firefox's
@@ -218,10 +350,35 @@ one's text out of the page text once — once, so the same words shown
 elsewhere stay present. A test that recognises a probe by a fragment of its
 code breaks when the probe changes; compare with the probe itself.
 
+Font-size 0 hides text too, and innerText keeps it as well. Allo writes "hex"
+into each colour swatch at size 0 and Comfy repeats a rating inside a star at
+size 0, so the map listed 'hex' five times and '4.9 4.9 218'. `shownText`, in
+both the map's scan (`pkg/scan`) and the snapshot probe, drops such text
+node by node — by element it would also drop the children of a container set
+to size 0 to pack inline-blocks, which set a size of their own and show.
+
 **Each engine picks its own language.** Headless Chrome asks for en-US,
 Firefox for the system's language, so the same hunt met YouTube in English on
 one and Ukrainian on the other. `LaunchOptions.Locale` (default en-US, config
 `locale`) sets both: `--lang`/`--accept-lang` and `intl.accept_languages`.
+
+**The hunts of a run shared a tab.** Every hunt of a run got a page of its
+own, on the browser's one tab and one profile: a cookie or localStorage one
+left was there for the next, with one worker on both browsers and with two on
+Firefox, where one worker can be given both hunts. A test passed or failed by
+the order it ran in. Now each run of a hunt — each row, each retry — opens an
+`IsolatedPage`: `Target.createBrowserContext` on CDP, `browser.createUserContext`
+on BiDi, disposed with the page. The browser-level connection that made a CDP
+context is kept with the page and the context is made with `disposeOnDetach`,
+so an engine that dies takes its contexts with it. Not in an attached browser,
+nor on a profile the run was given: those are the person's.
+
+**An action that waits for its requests hides them from the step after.**
+Since a CLICK waits for the fetch it starts, `WAIT FOR RESPONSE` straight
+after a click that fetches at once listened for an answer that had already
+come, and waited out `nav_timeout`: the node demo's catalogue hunt failed
+from then on. The request watch keeps the addresses its action's requests
+were answered from (`pagejs.ResponseSeen`), and the wait asks the page first.
 
 **Snapshot caching hides change.** The cache makes resolution cheap within a
 step. Any polling loop must call `invalidateSnapshot()` each iteration or it
@@ -248,7 +405,21 @@ rather than opening a second view, so every page of one endpoint shares a
 single connection (`sharedConn` in `pkg/browser/bidi_backend.go`) and
 identifies itself by browsing-context id. Consequently `BiDiPage.Close` does
 **not** close the socket — doing so would cut off every sibling page,
-including the caller's own tab during a background `Lookup`.
+including the caller's own tab during a background `Lookup`. It is also why
+every launch asked for port 9222 was a trap: a second Firefox — a hunt run
+while `manul mcp --browser firefox` had one open — reached the first one's
+agent on that port and was refused ("Maximum number of active sessions").
+`LaunchFirefox` passes port 0 and reads the port Firefox took from its banner.
+For the same reason a page's own state on the browser outlives the page
+unless `Close` takes it away: a run gives each hunt a page of its own on the
+same tab, and the intercept a MOCK added stayed there, answering from its
+rules, so every hunt after a mocked one read the mock. `BiDiPage.Close`
+removes its intercept; over CDP the page's own connection closing did that.
+
+**A drag selects the text it crosses.** On Firefox a press on selected text
+starts a drag of the text, which takes the mouse events: after one tile had
+been dragged across the board, the second never let go. DRAG clears the
+selection first; `board.html` drags two tiles in a row.
 
 **BiDi sends no events until asked.** `Conn.Subscribe` only opens a local
 channel; without `session.subscribe` for the event name, nothing arrives.

@@ -320,6 +320,27 @@
         }
         if (captioned !== null) return captioned;
     }
+    // Strategy 2c: a number written just before the target — "19 results.",
+    // "1000 results - showing 1 to 20." on books.toscrape, "Showing 1 to 20
+    // of 1,000 books". The broad search below took the element's last short
+    // child for the value, and gave 20 for 1000. The shortest text wins.
+    if (wanted) {
+        var esc = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+        var counted = new RegExp('(?:^|[^\\p{L}\\p{N}.,])(\\d[\\d.,]*)\\s+' + esc + '(?![\\p{L}\\p{N}])', 'iu');
+        var count = null, countLen = Infinity;
+        var holders = Array.from(document.querySelectorAll(ALL_TAGS + ', form'));
+        for (var ck = 0; ck < holders.length; ck++) {
+            var h = holders[ck];
+            if ((h.textContent || '').length > wanted.length + 200) continue;
+            var ht = (h.innerText || '').replace(/\s+/g, ' ').trim();
+            var m = ht.match(counted);
+            if (m && ht.length < countLen) {
+                count = m[1].replace(/[.,]+$/, '');
+                countLen = ht.length;
+            }
+        }
+        if (count !== null) return count;
+    }
     // Strategy 3: broad text search
     if (target) {
         var allEls = Array.from(document.querySelectorAll(ALL_TAGS));

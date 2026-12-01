@@ -1,0 +1,10 @@
+@title: VERIFY a caption's text is the value it captions
+STEP 1: A row's header, a term, and text ending in a colon
+    NAVIGATE to @SITE@/captions.html
+    VERIFY 'Price (incl. tax)' field has text '£23.88'
+    VERIFY 'Availability' element has text 'In stock (19 available)'
+    VERIFY 'Total' element has text '42 items'
+    VERIFY 'Shipping' element has text 'Free'
+STEP 2: A column's header is its own text
+    VERIFY 'Title' element has text 'Title'
+DONE.

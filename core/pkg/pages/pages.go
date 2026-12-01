@@ -11,17 +11,36 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
+
+	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 )
 
 // Registry maps site_root_url → { pattern_or_"Domain": page_name }.
 type Registry struct {
 	mu   sync.RWMutex
 	data map[string]map[string]string // site_root → {pattern → name}
-	dir  string
+	// defs is the page files' pages, by folded name: what @expect says the
+	// page shows, and whether @url gave it an address.
+	defs map[string]PageDef
+	// globs is the page files' @url patterns, by site: "/catalogue/*/index.html"
+	// names every book of books.toscrape. They are kept apart from data,
+	// whose keys with a '*' in them are regular expressions.
+	globs map[string][]urlGlob
+	// aliases is the page files' addresses that name a page and are not
+	// where NAVIGATE goes, as site + "\n" + key: each page's addresses after
+	// its first.
+	aliases map[string]bool
+	dir     string
+	// seen is the fragments' names, sizes and times when they were last
+	// read: a step asks for its page's name, and reading every fragment
+	// again for each one is waste when none has changed.
+	seen string
 }
 
 // NewRegistry creates a Registry backed by *dir*.
@@ -36,7 +55,9 @@ func NewRegistry(dir string) *Registry {
 	return r
 }
 
-// Reload merges every pages/*.json fragment into the in-memory registry.
+// Reload merges every pages/*.json fragment into the in-memory registry. It
+// reads them only when one has been added, removed or changed since the last
+// time; a registry with no directory is empty.
 func (r *Registry) Reload() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -44,8 +65,52 @@ func (r *Registry) Reload() {
 	merged := map[string]map[string]string{}
 	entries, err := os.ReadDir(r.dir)
 	if err != nil {
+		r.data, r.seen, r.defs, r.globs, r.aliases = merged, "", nil, nil, nil
 		return
 	}
+	var sig strings.Builder
+	for _, e := range entries {
+		if e.IsDir() || !(strings.HasSuffix(e.Name(), ".json") || strings.HasSuffix(e.Name(), ".hunt")) {
+			continue
+		}
+		if info, infoErr := e.Info(); infoErr == nil {
+			fmt.Fprintf(&sig, "%s|%d|%d\n", e.Name(), info.Size(), info.ModTime().UnixNano())
+		}
+	}
+	if sig.String() == r.seen && r.data != nil {
+		return
+	}
+	r.seen = sig.String()
+	// Page files first, so a JSON fragment that names the same address
+	// differently has the last word.
+	defs := map[string]PageDef{}
+	globs := map[string][]urlGlob{}
+	aliases := map[string]bool{}
+	for _, h := range dsl.ReadPageHeaders(r.dir) {
+		def := PageDef{Name: h.Name, Expect: h.Expect, URLs: h.URLs, Path: h.Path}
+		goesTo := false
+		for _, u := range h.URLs {
+			site, key, glob, ok := pageAddress(u)
+			if !ok {
+				continue
+			}
+			def.HasURL = true
+			if merged[site] == nil {
+				merged[site] = map[string]string{}
+			}
+			if glob {
+				globs[site] = append(globs[site], urlGlob{path: key, name: h.Name})
+				continue
+			}
+			merged[site][key] = h.Name
+			if goesTo {
+				aliases[site+"\n"+key] = true
+			}
+			goesTo = true
+		}
+		defs[foldName(h.Name)] = def
+	}
+	r.defs, r.globs, r.aliases = defs, globs, aliases
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
@@ -67,6 +132,7 @@ func (r *Registry) Reload() {
 			}
 			for k, v := range siteVal {
 				existing[k] = v
+				delete(aliases, siteKey+"\n"+k)
 			}
 		}
 	}
@@ -78,14 +144,30 @@ func (r *Registry) Reload() {
 // Matching logic:
 //  1. Reload registry from disk on every call so manual edits are picked up.
 //  2. Find best-matching site block by longest-prefix against URL scheme+host+path.
-//  3. Within site block:
-//     a. Exact URL equality.
-//     b. Regex via regexp.MatchString (invalid regex falls back to substring).
+//  3. Within site block, the most specific of:
+//     a. The address itself, then the address without its query and fragment.
+//     b. Every other key that matches: a plain path ("/login") matches the
+//     path from its start, a segment at a time, and "/" the site's root
+//     alone; a page file's pattern ("/catalogue/*/index.html") matches the
+//     whole path; any other key matches as a regular expression, or failing
+//     that as a substring, of the address. The longest such key wins — a
+//     pattern counted without its '*', and below a key as long — and of
+//     keys as long, the first in order.
 //     c. The special "Domain" key as fallback.
 //  4. If no site block matches, auto-populate a placeholder.
+//
+// Two keys that both matched one address used to name it at random — Go
+// walks a map in no fixed order — and a plain path matched anywhere in the
+// address, so '/admin' named a post about admin tips.
 func (r *Registry) LookupPageName(rawURL string) string {
 	r.Reload()
+	if name, ok := r.lookup(rawURL); ok {
+		return name
+	}
+	return r.autoPopulate(rawURL)
+}
 
+func (r *Registry) lookup(rawURL string) (string, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -93,57 +175,267 @@ func (r *Registry) LookupPageName(rawURL string) string {
 	var bestSite string
 	for siteRoot := range r.data {
 		if belongsToSite(rawURL, siteRoot) {
-			if bestSite == "" || len(siteRoot) > len(bestSite) {
+			if bestSite == "" || len(siteRoot) > len(bestSite) || (len(siteRoot) == len(bestSite) && siteRoot < bestSite) {
 				bestSite = siteRoot
 			}
 		}
 	}
-
-	// 3. Match within site block.
-	if bestSite != "" {
-		pages := r.data[bestSite]
-		domainName := pages["Domain"]
-
-		// a. Exact URL match.
-		if name, ok := pages[rawURL]; ok {
-			return name
-		}
-
-		// b. Regex / substring patterns.
-		for pattern, name := range pages {
-			if pattern == "Domain" || pattern == "site" {
-				continue
-			}
-			matched, reErr := regexp.MatchString(pattern, rawURL)
-			if reErr == nil && matched {
-				return name
-			}
-			if strings.Contains(rawURL, pattern) {
-				return name
-			}
-		}
-
-		// c. Domain fallback.
-		if domainName != "" {
-			return domainName
-		}
+	if bestSite == "" {
+		return "", false
 	}
 
-	// 4. Auto-populate.
-	return r.autoPopulate(rawURL)
+	// 3. A key of the site's own, then one of the any-site fragment, then the
+	// site's Domain. A site with a fragment of its own was looked up in it
+	// alone, so a page file's /path — on the any-site fragment — named nothing
+	// there, and the site's Domain name answered for every page of it.
+	if name, ok := r.matchIn(bestSite, rawURL); ok {
+		return name, true
+	}
+	if bestSite != AnySite && belongsToSite(rawURL, AnySite) {
+		if name, ok := r.matchIn(AnySite, rawURL); ok {
+			return name, true
+		}
+	}
+	if domainName := r.data[bestSite]["Domain"]; domainName != "" {
+		return domainName, true
+	}
+	return "", false
 }
 
-// AutoPopulate creates a placeholder entry for an unmapped URL and persists it.
+// matchIn is the most specific key or pattern of one site block that names
+// rawURL, Domain aside.
+func (r *Registry) matchIn(site, rawURL string) (string, bool) {
+	pages := r.data[site]
+	bare := withoutQuery(rawURL)
+	if name, ok := pages[rawURL]; ok {
+		return name, true
+	}
+	if name, ok := pages[bare]; ok {
+		return name, true
+	}
+	// A pattern is as specific as its text without the '*', and below a key
+	// as long: /spa.html, not /spa*.html, names /spa.html.
+	var best, bestName string
+	bestLen, bestGlob := -1, false
+	consider := func(pattern, name string, n int, glob bool) {
+		if n > bestLen || (n == bestLen && (bestGlob && !glob || bestGlob == glob && pattern < best)) {
+			best, bestName, bestLen, bestGlob = pattern, name, n, glob
+		}
+	}
+	for pattern, name := range pages {
+		if pattern == "Domain" || pattern == "site" || !patternMatches(pattern, rawURL, bare) {
+			continue
+		}
+		consider(pattern, name, len(pattern), false)
+	}
+	path := parseURL(bare).path
+	for _, g := range r.globs[site] {
+		if g.matches(path) {
+			consider(g.path, g.name, len(g.path)-strings.Count(g.path, "*"), true)
+		}
+	}
+	return bestName, best != ""
+}
+
+// PageDef is a page a page file describes (dsl.PageHeader).
+type PageDef struct {
+	Name string
+	// Expect is what the page shows when it is open.
+	Expect []string
+	// URLs is every @url, as written.
+	URLs []string
+	// HasURL is whether @url gave the page an address the registry knows.
+	HasURL bool
+	// Path is the page file.
+	Path string
+}
+
+// Page is the page file's page of that name, if there is one.
+func (r *Registry) Page(name string) (PageDef, bool) {
+	r.Reload()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	def, ok := r.defs[foldName(name)]
+	return def, ok
+}
+
+// pageAddress is where a page file's @url puts the page in the registry: a
+// path, or {site} followed by one, under AnySite; a whole address under its
+// own site. A '*' in the path makes it a pattern, glob true, and key then is
+// the path alone.
+func pageAddress(url string) (site, key string, glob, ok bool) {
+	url = strings.TrimSpace(url)
+	for _, prefix := range []string{"{site}", "${site}", "$site"} {
+		url = strings.TrimPrefix(url, prefix)
+	}
+	switch {
+	case url == "":
+		return "", "", false, false
+	case strings.HasPrefix(url, "/"):
+		key = withoutQuery(url)
+		return AnySite, key, strings.Contains(key, "*"), true
+	case strings.Contains(url, "://"):
+		p := parseURL(withoutQuery(url))
+		site = fmt.Sprintf("%s://%s/", p.scheme, p.host)
+		if strings.Contains(p.path, "*") {
+			return site, p.path, true, true
+		}
+		return site, withoutQuery(url), false, true
+	}
+	return "", "", false, false
+}
+
+// urlGlob is a page file's @url pattern: a path in which '*' stands for any
+// text within one segment, and nothing else is special.
+type urlGlob struct {
+	path, name string
+}
+
+// matches reports whether the pattern is the whole of path.
+func (g urlGlob) matches(path string) bool {
+	if path == "" {
+		path = "/"
+	}
+	escaped := strings.NewReplacer(`\`, `\\`, `?`, `\?`, `[`, `\[`, `]`, `\]`).Replace(g.path)
+	ok, err := pathpkg.Match(escaped, path)
+	return err == nil && ok
+}
+
+// PageName is the name a person gave the page at rawURL in pages/, or "" when
+// there is none — an "Auto:" placeholder is not a name. Unlike
+// LookupPageName it writes nothing: it is asked on every step.
+func (r *Registry) PageName(rawURL string) string {
+	if rawURL == "" || strings.HasPrefix(rawURL, "about:") {
+		return ""
+	}
+	r.Reload()
+	name, ok := r.lookup(rawURL)
+	if !ok || strings.HasPrefix(name, "Auto:") {
+		return ""
+	}
+	return name
+}
+
+// PagesNamed is every address pages/ gives the name: a key that is a whole
+// address, a plain path under its site, or the site itself for its "Domain"
+// name. Keys that are patterns name many addresses and so none to go to. A
+// plain path of the AnySite fragment comes back as the path itself, for the
+// caller to put on the site it means.
+// The name is compared as a person reads it: case and runs of spaces aside.
+// The result is sorted, so the same registry gives the same answer.
+func (r *Registry) PagesNamed(name string) []string {
+	want := foldName(name)
+	if want == "" || strings.HasPrefix(want, "auto:") {
+		return nil
+	}
+	r.Reload()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	seen := map[string]bool{}
+	var out []string
+	for site, keys := range r.data {
+		root := strings.TrimSuffix(site, "/")
+		for key, n := range keys {
+			if foldName(n) != want {
+				continue
+			}
+			var addr string
+			switch {
+			case site == AnySite && key == "Domain":
+				continue
+			case site == AnySite && isPlainPath(key):
+				addr = key
+			case key == "Domain":
+				addr = site
+			case key == "site":
+				continue
+			case strings.Contains(key, "://"):
+				addr = key
+			case isPlainPath(key):
+				addr = root + key
+			default:
+				continue
+			}
+			if r.aliases[site+"\n"+key] {
+				continue
+			}
+			if !seen[addr] {
+				seen[addr] = true
+				out = append(out, addr)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SameSite reports whether two addresses are on one site: scheme and host.
+func SameSite(a, b string) bool {
+	pa, pb := parseURL(a), parseURL(b)
+	return pa.host != "" && pa.scheme == pb.scheme && pa.host == pb.host
+}
+
+func foldName(s string) string {
+	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+}
+
+// patternMatches reports whether a registry key names rawURL.
+func patternMatches(pattern, rawURL, bare string) bool {
+	if isPlainPath(pattern) {
+		path := parseURL(bare).path
+		// "/" is the site's home page, not every page under it: that is
+		// what Domain is for.
+		if pattern == "/" {
+			return path == "/" || path == ""
+		}
+		root := strings.TrimSuffix(pattern, "/")
+		return path == pattern || path == root || strings.HasPrefix(path, root+"/")
+	}
+	if re, err := regexp.Compile(pattern); err == nil && re.MatchString(rawURL) {
+		return true
+	}
+	return strings.Contains(rawURL, pattern)
+}
+
+// isPlainPath reports whether a key is a path and nothing more: it starts
+// with '/' and has none of the characters a regular expression is made of.
+// A dot in it is a dot.
+func isPlainPath(pattern string) bool {
+	return strings.HasPrefix(pattern, "/") && !strings.ContainsAny(pattern, `^$*+?()[]{}|\`)
+}
+
+// withoutQuery is rawURL without its query and fragment: the same page.
+func withoutQuery(rawURL string) string {
+	if i := strings.IndexAny(rawURL, "?#"); i >= 0 {
+		return rawURL[:i]
+	}
+	return rawURL
+}
+
+// autoPopulate creates a placeholder entry for an address on a site the
+// registry does not know, persists it, and returns the page's placeholder.
+//
+// The site is named after its host and the page after its path, neither with
+// a query: the site used to take the first address it was seen at, query and
+// all ("Auto: other.test/p/1?ref=a"), and every other page of it was then
+// reported under that name. The fragment is written to a temporary file and
+// renamed into place, so parallel workers never read one half written.
 func (r *Registry) autoPopulate(rawURL string) string {
-	parsed := parseURL(rawURL)
+	bare := withoutQuery(rawURL)
+	parsed := parseURL(bare)
 
 	siteRoot := fmt.Sprintf("%s://%s/", parsed.scheme, parsed.host)
-	slug := (parsed.host + parsed.path)
-	slug = strings.Trim(slug, "/")
-	placeholder := fmt.Sprintf("Auto: %s", slug)
-	if slug == "" {
-		placeholder = fmt.Sprintf("Auto: %s", rawURL)
+	sitePlaceholder := fmt.Sprintf("Auto: %s", parsed.host)
+	if parsed.host == "" {
+		sitePlaceholder = fmt.Sprintf("Auto: %s", bare)
 	}
+	placeholder := sitePlaceholder
+	if slug := strings.Trim(parsed.host+parsed.path, "/"); slug != "" && strings.Trim(parsed.path, "/") != "" {
+		placeholder = fmt.Sprintf("Auto: %s", slug)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
 	fragmentPath := filepath.Join(r.dir, safeSiteFilename(siteRoot))
 
@@ -177,17 +469,15 @@ func (r *Registry) autoPopulate(rawURL string) string {
 	// Merge: never overwrite existing keys.
 	updated := false
 	if _, ok := siteBlock["Domain"]; !ok {
-		siteBlock["Domain"] = placeholder
+		siteBlock["Domain"] = sitePlaceholder
 		updated = true
 	}
-	if _, ok := siteBlock[rawURL]; !ok {
-		siteBlock[rawURL] = placeholder
+	if _, ok := siteBlock[bare]; !ok {
+		siteBlock[bare] = placeholder
 		updated = true
 	}
 
 	// Update in-memory registry.
-	r.mu.RUnlock()
-	r.mu.Lock()
 	siteEntry, ok := r.data[fragmentSite]
 	if !ok {
 		siteEntry = map[string]string{}
@@ -196,8 +486,6 @@ func (r *Registry) autoPopulate(rawURL string) string {
 	for k, v := range siteBlock {
 		siteEntry[k] = v
 	}
-	r.mu.Unlock()
-	r.mu.RLock()
 
 	// Persist back to disk.
 	if updated {
@@ -207,11 +495,22 @@ func (r *Registry) autoPopulate(rawURL string) string {
 			payload[k] = v
 		}
 		if data, marshalErr := json.MarshalIndent(payload, "", "    "); marshalErr == nil {
-			_ = os.WriteFile(fragmentPath, append(data, '\n'), 0644)
+			if tmp, err := os.CreateTemp(r.dir, ".fragment-*.tmp"); err == nil {
+				_, werr := tmp.Write(append(data, '\n'))
+				cerr := tmp.Close()
+				if werr == nil && cerr == nil {
+					_ = os.Chmod(tmp.Name(), 0644)
+					if os.Rename(tmp.Name(), fragmentPath) != nil {
+						_ = os.Remove(tmp.Name())
+					}
+				} else {
+					_ = os.Remove(tmp.Name())
+				}
+			}
 		}
 	}
 
-	return placeholder
+	return siteBlock[bare]
 }
 
 // Dir returns the directory backing this registry.
@@ -282,7 +581,15 @@ func dictStringString(v any) map[string]string {
 	return out
 }
 
+// AnySite is the site of a fragment whose pages are on every site: "site":
+// "*". A suite run against localhost and against staging names its pages
+// once, by path. A fragment for a particular site comes first.
+const AnySite = "*"
+
 func belongsToSite(candidateURL, siteRoot string) bool {
+	if siteRoot == AnySite {
+		return strings.HasPrefix(candidateURL, "http://") || strings.HasPrefix(candidateURL, "https://")
+	}
 	c := parseURL(candidateURL)
 	s := parseURL(siteRoot)
 	if c.scheme != s.scheme || c.host != s.host {

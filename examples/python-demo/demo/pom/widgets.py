@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from .base import BasePage
+import manul
 
 
-class WidgetsPage(BasePage):
+class WidgetsPage(manul.Page):
+    name = "Widgets Page"
     path = "/widgets.html"
-    title = "Widgets Page"
 
     def wait_ready(self) -> "WidgetsPage":
         return self.do("WAIT FOR 'Loading widgets...' to disappear")  # type: ignore[return-value]

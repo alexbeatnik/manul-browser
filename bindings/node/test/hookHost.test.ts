@@ -46,6 +46,28 @@ class Engine {
     return JSON.parse(String(value)) as Msg;
   }
 
+  /**
+   * Waits for stderr to match. What the script writes to stderr before a
+   * reply can still arrive after the reply: they are two pipes, and nothing
+   * orders one against the other. Asserted at once, on Linux CI it found ''.
+   */
+  stderrMatching(re: RegExp, ms = 5000): Promise<void> {
+    if (re.test(this.stderr)) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const check = (): void => {
+        if (!re.test(this.stderr)) return;
+        clearTimeout(timer);
+        this.proc.stderr.off('data', check);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        this.proc.stderr.off('data', check);
+        reject(new assert.AssertionError({ message: `stderr never matched ${re}:\n${this.stderr}` }));
+      }, ms);
+      this.proc.stderr.on('data', check);
+    });
+  }
+
   send(msg: Msg, prefix = ''): void {
     this.proc.stdin.write(prefix + JSON.stringify(msg) + '\n');
   }
@@ -132,8 +154,8 @@ describe('serveHooks invocations', () => {
     // If either line had gone to stdout, next() inside invoke() would have
     // tried to parse it and failed.
     await e.invoke(1, { kind: 'hook', hook: 'before_all', tag: '', vars: {} });
-    assert.match(e.stderr, /log from a hook/);
-    assert.match(e.stderr, /info from a hook/);
+    await e.stderrMatching(/log from a hook/);
+    await e.stderrMatching(/info from a hook/);
   });
 
   it('lets a hook reach the page while the engine waits', async () => {

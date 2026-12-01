@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "generatedFrom": "cmd/manul :: main(), _run_hunt_file(), parse_hunt_file(), sync_main(); pkg/config :: _KEY_MAP, global config constants; pkg/scan :: scan_main(); pkg/record :: record_main(); pkg/daemon :: daemon_main()",
   "entryPoints": {
     "console_script": "manul",
@@ -18,17 +18,18 @@
   "subcommands": [
     {
       "id": "run",
-      "syntax": "manul <path>",
-      "description": "Run .hunt files. Accepts a single .hunt file, a directory of .hunt files, or '.' for CWD.",
+      "syntax": "manul <path> [more paths]",
+      "description": "Run .hunt files. Accepts .hunt files, directories of .hunt files, or '.' for CWD — as many as are given, each file once, in the order given and sorted within a directory. A directory contributes the .hunt files directly in it, not those of its subdirectories.",
       "positionalArgs": [
         {
           "name": "path",
           "required": true,
-          "description": "Path to a .hunt file, a directory containing .hunt files, '.' for the current directory, or '-' to read one hunt from stdin."
+          "repeatable": true,
+          "description": "Path to a .hunt file, a directory containing .hunt files, '.' for the current directory, or '-' to read one hunt from stdin ('-' cannot be combined with other paths). Every path counts: `manul run tests/*.hunt` runs every file the shell expands to. Only the first used to, and the others were dropped without a word."
         }
       ],
       "isDefault": true,
-      "targetDetection": "A first argument that is '.', ends in .hunt, or names an existing directory is run as a target — unless it is a subcommand's name (run, run-step, read, map, schema, serve, scan, record, daemon, pages, controls, help), which always means the subcommand. A directory with such a name is run as `manul run pages/` or `manul ./pages`."
+      "targetDetection": "A first argument that is '.', ends in .hunt, or names an existing directory is run as a target — unless it is a subcommand's name (run, run-step, read, map, schema, serve, mcp, scan, record, daemon, pages, controls, help), which always means the subcommand. A directory with such a name is run as `manul run pages/` or `manul ./pages`."
     },
     {
       "id": "scan",
@@ -65,7 +66,7 @@
     {
       "id": "daemon",
       "syntax": "manul daemon <directory>",
-      "description": "Run scheduled .hunt files (those with @schedule: headers) as a long-running daemon.",
+      "description": "Run scheduled .hunt files (those with @schedule: headers) as a long-running daemon. --var and MANUL_VAR_* set variables as for run. A flag overrides manul.config.json and MANUL_* only when it is passed: it used to copy every default across, so \"headless\": true and \"browser\": \"firefox\" from the config were undone.",
       "positionalArgs": [
         {
           "name": "directory",
@@ -73,7 +74,7 @@
           "description": "Directory to scan for scheduled .hunt files."
         }
       ],
-      "specificFlags": ["--headless", "--browser", "--screenshot"]
+      "specificFlags": ["--headless", "--isolate", "--browser", "--screenshot"]
     },
     {
       "id": "test",
@@ -134,7 +135,7 @@
     {
       "id": "run-step",
       "syntax": "manul run-step '<instruction>' [--cdp <url>] [--tab <url-substr>] [--compact]",
-      "description": "Agent command. Attaches over CDP and runs one plain-English DSL instruction against the open page, emitting a compact step-outcome JSON {ok, step, action, value?, url?, reason, error?, score?, near?}. Exit code is non-zero when ok is false. 'near' lists top candidates on failure or a low-confidence (<0.35) match.",
+      "description": "Agent command. Attaches over CDP and runs one plain-English DSL instruction against the open page, emitting a compact step-outcome JSON {ok, step, action, value?, url?, page?, reason, error?, score?, near?}; page is what pages/ calls the page, when it names it. Exit code is non-zero when ok is false. 'near' lists top candidates on failure or a low-confidence (<0.35) match.",
       "positionalArgs": [
         {
           "name": "instruction",
@@ -142,6 +143,12 @@
           "description": "One DSL line, e.g. \"Click the 'Login' button\"."
         }
       ]
+    },
+    {
+      "id": "mcp",
+      "syntax": "manul mcp",
+      "description": "Not a server any more: the MCP server is manul-mcp, a program of its own that ships beside manul and takes the flags manul mcp took, so that a policy can allow the engine and block the MCP server, or the other way round (MANUL_MCP_CONTRACT.md). manul mcp writes that to stderr and exits with status 2.",
+      "positionalArgs": []
     }
   ],
   "flags": [
@@ -154,6 +161,16 @@
       "envVar": "MANUL_HEADLESS",
       "description": "Run browser in headless mode. Applies to every browser a run launches, the one of each --workers worker included.",
       "appliesTo": ["run", "scan", "record", "daemon"]
+    },
+    {
+      "id": "isolate",
+      "flag": "--isolate",
+      "type": "boolean",
+      "default": true,
+      "configKey": "isolate",
+      "envVar": "MANUL_ISOLATE",
+      "description": "Give every run of a hunt — each @data: row, each retry — a browser context of its own, in a browser the run launched on a profile of its own (MANUL_CONFIG_CONTRACT.md isolate). --isolate=false shares one tab, its cookies and storage across the run. Overrides the config and MANUL_ISOLATE only when passed.",
+      "appliesTo": ["run", "daemon"]
     },
     {
       "id": "browser",
@@ -196,6 +213,17 @@
       "description": "Comma-separated tag filter. Only run .hunt files whose @tags: header contains at least one matching tag.",
       "example": "--tags smoke,regression",
       "appliesTo": ["run"]
+    },
+    {
+      "id": "var",
+      "flag": "--var",
+      "type": "string",
+      "repeatable": true,
+      "default": null,
+      "envVar": "MANUL_VAR_<name>",
+      "description": "Set a variable for every hunt of the run: --var site=https://staging.example.com is {site}. It is the value of its name from the first line of each hunt on, so a @var: of the same name — or one built from it, such as @var: {login} = {site}/login — does not replace it but falls back to it; an imported @var: is below it too, and a row of @data: is above it. The environment does the same: MANUL_VAR_password=… is {password}, the rest of the name taken as written, so a CI secret reaches a hunt without being written into one. A flag wins over the environment. A name may be written with its braces ({site}=…); a value without a name, or without '=', exits 1 before anything runs.",
+      "example": "--var site=https://staging.example.com --var user=ada",
+      "appliesTo": ["run", "daemon"]
     },
     {
       "id": "hooks",
@@ -353,6 +381,7 @@
     "resolution": "CWD only (./manul.config.json). Unknown keys are ignored silently.",
     "keys": [
       { "key": "headless",               "envVar": "MANUL_HEADLESS",               "type": "boolean",       "default": "false" },
+      { "key": "isolate",                "envVar": "MANUL_ISOLATE",                "type": "boolean",       "default": "true" },
       { "key": "browser",                "envVar": "MANUL_BROWSER",                "type": "string",        "default": "chromium" },
       { "key": "browser_args",           "envVar": "MANUL_BROWSER_ARGS",           "type": "string[]",      "default": "[]" },
       { "key": "timeout",                "envVar": "MANUL_TIMEOUT",                "type": "integer",       "default": "5000" },

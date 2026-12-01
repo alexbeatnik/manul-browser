@@ -9,9 +9,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
@@ -457,6 +460,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 	defer func() {
 		if pageURL, urlErr := rt.page.CurrentURL(ctx); urlErr == nil {
 			res.PageURL = pageURL
+			res.PageName = rt.pages.PageName(pageURL)
 		}
 		res.Duration = time.Since(start)
 		res.DurationMS = res.Duration.Milliseconds()
@@ -465,6 +469,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 	switch cmd.Type {
 	case dsl.CmdNavigate:
 		url := rt.resolveVariables(cmd.URL)
+		// NAVIGATE to 'Login Page': a page pages/ has a name for.
+		if addr, named, perr := rt.pageAddress(ctx, url); perr != nil {
+			err = perr
+			res.FailureReason = explain.ReasonNotFound
+			break
+		} else if named {
+			res.TargetQuery = url
+			url = addr
+		}
 		res.ActionValue = url
 		err = rt.navigate(ctx, url)
 		if err == nil {
@@ -566,10 +579,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		// Enter in a field submits its form. The results page came in under
 		// the steps that followed, still loading, and a CLICK measured a link
 		// that the page's images then pushed out from under the pointer.
-		if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-			err = waitErr
-			break
-		}
+		// settleNavigation waits for it to start, and then for it to load.
 		rt.invalidateSnapshot()
 		rt.settleNavigation(ctx)
 
@@ -610,6 +620,13 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		limit := rt.cfg.NavTimeout
 		if limit <= 0 {
 			limit = rt.cfg.DefaultTimeout
+		}
+		// The action before this step waited for the requests it started,
+		// so an answer the wait is for may have come already; listening
+		// then waited out nav_timeout for it. The page keeps the addresses
+		// its last action's requests were answered from.
+		if raw, seen := rt.page.EvalJS(ctx, pagejs.ResponseSeen(pattern)); seen == nil && strings.TrimSpace(string(raw)) == "1" {
+			break
 		}
 		err = rt.page.WaitForResponse(ctx, pattern, limit)
 
@@ -925,10 +942,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			err = rt.pageFor(winner).SetInputValue(ctx, winner.ID, winner.XPath, val)
 			if err == nil {
 				rt.logger.ActionDetail("⌨️", "Typed %q → %q", val, winner.Name)
-				if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-					err = waitErr
-					break
-				}
 				rt.invalidateSnapshot()
 			}
 		case dsl.CmdClick:
@@ -956,13 +969,14 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				// Perform interaction
 				rt.armNavigationWatch(ctx)
 				rt.acted = true
-				err = rt.page.Click(ctx, x, y)
+				err = rt.pointerAction(ctx, winner, targetPath, x, y, func(x, y float64) error { return rt.page.Click(ctx, x, y) })
+				if errors.Is(err, errPointerSwallowed) {
+					res.FailureReason = explain.ReasonActionFailed
+				}
 				if err == nil {
-					// A click may trigger navigation or AJAX update.
-					if waitErr := rt.page.Wait(ctx, 500*time.Millisecond); waitErr != nil {
-						err = waitErr
-						break
-					}
+					// A click may trigger navigation or AJAX update, which
+					// settleNavigation waits for. It used to sleep 500 ms
+					// first, whatever the click did.
 					rt.invalidateSnapshot()
 					rt.settleNavigation(ctx)
 					if stickyErr := rt.reconcileStickyCheckboxStates(ctx); stickyErr != nil {
@@ -975,8 +989,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if e != nil {
 				err = e
 			} else {
+				rt.armNavigationWatch(ctx)
 				rt.acted = true
-				err = rt.page.DoubleClick(ctx, x, y)
+				err = rt.pointerAction(ctx, winner, targetPath, x, y, func(x, y float64) error { return rt.page.DoubleClick(ctx, x, y) })
 				err = rt.settleAfterPointer(ctx, err)
 			}
 		case dsl.CmdRightClick:
@@ -984,8 +999,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if e != nil {
 				err = e
 			} else {
+				rt.armNavigationWatch(ctx)
 				rt.acted = true
-				err = rt.page.RightClick(ctx, x, y)
+				err = rt.pointerAction(ctx, winner, targetPath, x, y, func(x, y float64) error { return rt.page.RightClick(ctx, x, y) })
 				err = rt.settleAfterPointer(ctx, err)
 			}
 		case dsl.CmdHover:
@@ -995,12 +1011,8 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			} else {
 				_ = rt.pageFor(winner).ScrollIntoView(ctx, winner.ID, winner.XPath)
 				rt.acted = true
-				err = rt.page.Hover(ctx, x, y)
+				err = rt.hoverOver(ctx, winner, targetPath, x, y)
 				if err == nil {
-					if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-						err = waitErr
-						break
-					}
 					rt.invalidateSnapshot()
 				}
 			}
@@ -1046,10 +1058,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 					rt.acted = true
 					// A sort or filter dropdown often reloads the page on
 					// change, exactly as a click on a link would.
-					if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-						err = waitErr
-						break
-					}
 					rt.invalidateSnapshot()
 					rt.settleNavigation(ctx)
 				}
@@ -1166,8 +1174,14 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		rt.logger.Info("Target '%s' resolved to element: ID=%d Tag=%s XPath=%s", sourcePath, srcEl.ID, srcEl.Tag, srcEl.XPath)
 		rt.logger.Info("Target '%s' resolved to element: ID=%d Tag=%s XPath=%s", dropPath, destEl.ID, destEl.Tag, destEl.XPath)
 
+		// A drag moves the pointer across the page with the button down, and
+		// that selects the text it crosses. On Firefox a press on selected
+		// text starts a drag of the text, which takes the mouse events: the
+		// second tile dragged onto a board never let go. A selection left
+		// behind is not what DRAG 'X' means to move.
+		_, _ = rt.pageFor(srcEl).EvalJS(ctx, pagejs.ClearSelection)
 		rt.acted = true
-		err = rt.page.DragAndDrop(ctx, x1, y1, x2, y2)
+		err = rt.dragFrom(ctx, srcEl, destEl, sourcePath, x1, y1, x2, y2)
 		if err == nil {
 			rt.invalidateSnapshot()
 		}
@@ -1305,7 +1319,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				rt.logger.ActionWarn(fmt.Sprintf("VERIFY SOFTLY skipped: probe error: %v", errProbe))
 				break
 			}
-			satisfied = strings.Contains(foldSpace(string(raw)), foldSpace(target))
+			satisfied = pageShows(foldSpace(string(raw)), target)
 		}
 		if cmd.VerifyNegated {
 			satisfied = !satisfied
@@ -1321,6 +1335,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 
 	case dsl.CmdVerifyVisual:
 		err = rt.verifyVisual(ctx, cmd, &res)
+
+	case dsl.CmdVerifyPage:
+		err = rt.verifyPage(ctx, cmd, &res)
 
 	case dsl.CmdVerify:
 		// Lightweight text presence check via dedicated probe with a small retry loop
@@ -1341,7 +1358,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if errProbe == nil {
 				probed = true
 				pageText = foldSpace(string(raw))
-				present = strings.Contains(pageText, foldSpace(target))
+				present = pageShows(pageText, target)
 			} else {
 				lastProbeErr = errProbe
 			}
@@ -1434,6 +1451,13 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 						actual = winner.Placeholder
 					default: // "text"
 						actual = strings.TrimSpace(winner.VisibleText)
+						// A caption's text is the target itself; what it
+						// shows is the value beside it, as EXTRACT reads it.
+						if captionName(actual) == captionName(target) {
+							if v, ok := rt.valueBesideCaption(ctx, winner); ok {
+								actual = v
+							}
+						}
 					}
 					if actual == expected {
 						matched = true
@@ -1760,6 +1784,10 @@ func classifyFailure(ctx context.Context, cmd dsl.Command, err error) explain.Fa
 	return explain.ReasonActionFailed
 }
 
+// reConditionPage matches an IF/WHILE condition [the] page is [not] '…' with
+// its quoted text masked; the group is the not.
+var reConditionPage = regexp.MustCompile(`^(?:the\s+)?page\s+is\s+(not\s+)?['"]`)
+
 func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, error) {
 	cond = strings.TrimSpace(cond)
 	if cond == "" {
@@ -1813,6 +1841,17 @@ func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, er
 	// 'Gift is present' would otherwise pick the branch.
 	keywords := strings.ToLower(dsl.MaskQuoted(cond))
 	target := rt.resolveVariables(dsl.FirstQuoted(cond))
+
+	// 4. [the] page is [not] 'Name': what VERIFY that the page is asks, at
+	// one look — a condition does not wait.
+	if m := reConditionPage.FindStringSubmatch(keywords); m != nil {
+		name, title, _, err := rt.pageNow(ctx)
+		if err != nil {
+			return false, err
+		}
+		is, _ := rt.pageMatch(ctx, target, name, title)
+		return is != (m[1] != ""), nil
+	}
 
 	mode := ""
 	switch {
@@ -1917,10 +1956,8 @@ func (rt *Runtime) navigate(ctx context.Context, url string) error {
 
 	err := rt.page.Navigate(limited, url)
 	if err == nil {
-		// Brief pause helps CDP catch up before we check readyState.
-		if err = rt.page.Wait(limited, 300*time.Millisecond); err == nil {
-			err = rt.page.WaitForLoad(limited)
-		}
+		// Navigate returns on the new document; this is the load.
+		err = rt.page.WaitForLoad(limited)
 	}
 	if err == nil || limited.Err() == nil || ctx.Err() != nil {
 		// Loaded, failed for a reason of its own, or the caller gave up.
@@ -1949,6 +1986,42 @@ func (rt *Runtime) waitForLoad(ctx context.Context) error {
 	return rt.page.WaitForLoad(limited)
 }
 
+// pageShows reports whether the folded page text shows target, with every
+// number in it standing alone: VERIFY that 'Cart: 1' is present passed on
+// "Cart: 10", and '1 item' would on "21 items".
+//
+// It is a substring search otherwise, not one for where a word begins as the
+// scorer's is. The page text is innerText, which puts nothing between
+// neighbouring inline elements: <button>Deep button</button><span>inner
+// clicked</span> reads "Deep buttoninner clicked", and VERIFY that 'inner
+// clicked' is present must hold there. So 'Shop' is still found in
+// "Workshop".
+func pageShows(page, target string) bool {
+	t := foldSpace(target)
+	if t == "" {
+		return true
+	}
+	first, _ := utf8.DecodeRuneInString(t)
+	last, _ := utf8.DecodeLastRuneInString(t)
+	for i := 0; i <= len(page)-len(t); {
+		j := strings.Index(page[i:], t)
+		if j < 0 {
+			return false
+		}
+		at := i + j
+		_, size := utf8.DecodeRuneInString(page[at:])
+		i = at + size
+		if prev, _ := utf8.DecodeLastRuneInString(page[:at]); at > 0 && unicode.IsDigit(first) && unicode.IsDigit(prev) {
+			continue
+		}
+		if next, _ := utf8.DecodeRuneInString(page[at+len(t):]); at+len(t) < len(page) && unicode.IsDigit(last) && unicode.IsDigit(next) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // foldSpace lowercases s and collapses every run of whitespace, line breaks
 // and no-break spaces included, into one space. VERIFY compares text the way
 // a person reads it: two spans on one line read "Shopping cart (1)" while the
@@ -1961,37 +2034,6 @@ func foldSpace(s string) string {
 // for settleNavigation to look at afterwards.
 func (rt *Runtime) armNavigationWatch(ctx context.Context) {
 	_, _ = rt.page.EvalJS(ctx, pagejs.ArmNavigationWatch)
-}
-
-// settleNavigation waits, no longer than nav_timeout, for a navigation the
-// last action set off to land, and for the new document to load.
-//
-// A SELECT whose change handler reloads the page waited for nothing, and the
-// FILL after it typed into the old document: on a slow server it was still
-// there, "complete", until the response came and replaced it — empty field,
-// green step. An evaluation that fails is a document in transit, so it counts
-// as still leaving; one that answers nothing useful (no watch armed) as not.
-func (rt *Runtime) settleNavigation(ctx context.Context) {
-	limited, cancel := rt.withNavTimeout(ctx)
-	defer cancel()
-	for {
-		raw, err := rt.page.EvalJS(limited, pagejs.NavigationState)
-		if err == nil && strings.TrimSpace(string(raw)) != "1" {
-			break
-		}
-		// A page that cannot be evaluated is usually one in transit — or one
-		// whose tab the action closed: a sign-in popup's "Authorize" does,
-		// and the step waited out nav_timeout for it to come back.
-		if t, ok := rt.page.(browser.Tabbed); err != nil && ok && t.TabClosed(limited) {
-			return
-		}
-		select {
-		case <-limited.Done():
-			return
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	_ = rt.page.WaitForLoad(limited)
 }
 
 // withNavTimeout bounds ctx by nav_timeout. Zero means no limit, which is
@@ -2140,6 +2182,24 @@ func (rt *Runtime) enteredFrames(ctx context.Context) []enteredFrame {
 type enteredFrame struct {
 	browser.FrameRef
 	dx, dy float64
+}
+
+// FrameView is one iframe the engine enters, as a page of its own: whatever
+// is evaluated on Page runs inside the frame.
+type FrameView struct {
+	URL  string
+	Page browser.Page
+}
+
+// Frames lists the iframes the engine enters — the same ones the snapshot,
+// text VERIFY and EXTRACT read — for callers that look at a page through
+// their own probe, as agent.Map does.
+func (rt *Runtime) Frames(ctx context.Context) []FrameView {
+	var out []FrameView
+	for _, f := range rt.enteredFrames(ctx) {
+		out = append(out, FrameView{URL: f.URL, Page: browser.InFrame(rt.page, f.Index)})
+	}
+	return out
 }
 
 // frameElements snapshots every entered iframe, each element tagged with its
@@ -2694,17 +2754,30 @@ func verifyRankedCandidateAcceptable(state string, ranked []scorer.RankedCandida
 	}
 }
 
+// checkboxSettle is how long a checkbox is given to show the state it was
+// set to before other boxes are tried.
+const checkboxSettle = 150 * time.Millisecond
+
 func (rt *Runtime) ensureCheckboxTargetState(ctx context.Context, acted dom.ElementSnapshot, target string, desired bool, initialRanked []scorer.RankedCandidate) error {
-	if waitErr := rt.page.Wait(ctx, 150*time.Millisecond); waitErr != nil {
-		return waitErr
-	}
 	// Ask the control that was just acted on before asking the page for one
 	// by name. A box with an unbound caption beside it — <input><label> with
 	// no for= — is reached through the caption but cannot be found by it, so
 	// the by-name check below reported a ticked box as never ticked, and then
 	// went on to try other boxes.
-	if checked, ok := rt.checkedState(ctx, acted); ok && checked == desired {
-		return nil
+	//
+	// It is asked at once, and again for up to checkboxSettle: a control a
+	// framework draws may take a frame to show its new state. A fixed 150 ms
+	// came first, for every box.
+	for end := time.Now().Add(checkboxSettle); ; {
+		if checked, ok := rt.checkedState(ctx, acted); ok && checked == desired {
+			return nil
+		}
+		if !time.Now().Before(end) {
+			break
+		}
+		if waitErr := rt.page.Wait(ctx, gracePollInterval); waitErr != nil {
+			return waitErr
+		}
 	}
 	rt.invalidateSnapshot()
 	matched, err := rt.checkboxTargetHasState(ctx, target, desired)
@@ -2902,6 +2975,30 @@ func (rt *Runtime) captionedBox(ctx context.Context, el dom.ElementSnapshot, tar
 	// Not in the snapshot; the page finds it by its path. An ID of -1 is
 	// in no registry, so the path is what is used.
 	return dom.ElementSnapshot{ID: -1, XPath: pick.XPath, Tag: "input"}, nil
+}
+
+// captionName is text as a caption names something: case, spacing and a
+// trailing ':' or '*' aside — "Price:" names 'price'.
+func captionName(s string) string {
+	return strings.TrimRight(strings.ToLower(strings.Join(strings.Fields(s), " ")), ": *")
+}
+
+// valueBesideCaption reads the value el captions — the cell after a row's
+// <th>, the <dd> after a <dt>, the text after "Shipping:" — or reports false
+// when el is not a caption.
+func (rt *Runtime) valueBesideCaption(ctx context.Context, el dom.ElementSnapshot) (string, bool) {
+	raw, err := rt.pageFor(el).EvalJS(ctx, pagejs.ValueBesideCaption(el.ID, el.XPath))
+	if err != nil {
+		return "", false
+	}
+	var v struct {
+		Found bool   `json:"found"`
+		Text  string `json:"text"`
+	}
+	if json.Unmarshal(raw, &v) != nil || !v.Found {
+		return "", false
+	}
+	return v.Text, true
 }
 
 // checkedState reads the state of the checkbox or radio el stands for, off the
@@ -3185,16 +3282,19 @@ func (rt *Runtime) tryClickVisibleDropdownOption(ctx context.Context, targetPath
 	return strings.TrimSpace(string(raw)) == "true", nil
 }
 
-// settleAfterPointer finishes a double or right click: the page is given a
-// moment to react, and what was known about it is thrown away. Both exist to
-// change the page — a context menu, an inline editor — and the step that
-// follows used to look for what they opened in the snapshot taken before.
+// settleAfterPointer finishes a double or right click: what was known about
+// the page is thrown away, and what the click set off is waited for, as after
+// a CLICK. Both exist to change the page — a context menu, an inline editor —
+// and the step that follows used to look for what they opened in the snapshot
+// taken before. A double click that asked the server waited for nothing: the
+// EXTRACT after it read the old total.
 func (rt *Runtime) settleAfterPointer(ctx context.Context, err error) error {
 	if err != nil {
 		return err
 	}
 	rt.invalidateSnapshot()
-	return rt.page.Wait(ctx, 300*time.Millisecond)
+	rt.settleNavigation(ctx)
+	return nil
 }
 
 func (rt *Runtime) loadSnapshot(ctx context.Context) ([]dom.ElementSnapshot, error) {

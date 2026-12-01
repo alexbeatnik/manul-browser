@@ -165,6 +165,18 @@ func SubscribeEvents(ctx context.Context, c *Conn, events []string, contexts []s
 	return err
 }
 
+// AddPreloadScript has the browser call functionDeclaration in every document
+// the given top-level contexts (and their frames) load from now on, before
+// any script of the document's own.
+func AddPreloadScript(ctx context.Context, c *Conn, functionDeclaration string, contexts []string) error {
+	params := map[string]interface{}{"functionDeclaration": functionDeclaration}
+	if len(contexts) > 0 {
+		params["contexts"] = contexts
+	}
+	_, err := c.Call(ctx, "script.addPreloadScript", params)
+	return err
+}
+
 // UnsubscribeEvents stops the browser sending the named events.
 func UnsubscribeEvents(ctx context.Context, c *Conn, events []string) error {
 	_, err := c.Call(ctx, "session.unsubscribe", map[string]interface{}{"events": events})
@@ -208,6 +220,43 @@ func CreateContext(ctx context.Context, c *Conn) (string, error) {
 	}
 	if res.Context == "" {
 		return "", fmt.Errorf("bidi: browsingContext.create returned no context")
+	}
+	return res.Context, nil
+}
+
+// CreateUserContext makes a user context: a set of tabs with cookies, storage
+// and cache of their own, shared with no other.
+func CreateUserContext(ctx context.Context, c *Conn) (string, error) {
+	raw, err := c.Call(ctx, "browser.createUserContext", map[string]interface{}{})
+	if err != nil {
+		return "", fmt.Errorf("bidi: browser.createUserContext: %w", err)
+	}
+	var res struct {
+		UserContext string `json:"userContext"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil || res.UserContext == "" {
+		return "", fmt.Errorf("bidi: browser.createUserContext: bad response %s", string(raw))
+	}
+	return res.UserContext, nil
+}
+
+// RemoveUserContext closes every tab of a user context and forgets it.
+func RemoveUserContext(ctx context.Context, c *Conn, userContext string) error {
+	_, err := c.Call(ctx, "browser.removeUserContext", map[string]interface{}{"userContext": userContext})
+	return err
+}
+
+// CreateContextIn opens a new tab in userContext.
+func CreateContextIn(ctx context.Context, c *Conn, userContext string) (string, error) {
+	raw, err := c.Call(ctx, "browsingContext.create", map[string]interface{}{"type": "tab", "userContext": userContext})
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Context string `json:"context"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil || res.Context == "" {
+		return "", fmt.Errorf("bidi: browsingContext.create returned no context: %s", string(raw))
 	}
 	return res.Context, nil
 }
@@ -589,6 +638,15 @@ func AddIntercept(ctx context.Context, c *Conn, contextID string) (string, error
 		return "", fmt.Errorf("bidi: network.addIntercept: bad response %s", string(raw))
 	}
 	return res.Intercept, nil
+}
+
+// RemoveIntercept takes away an intercept AddIntercept made. Requests it
+// would have blocked go to the network again.
+func RemoveIntercept(ctx context.Context, c *Conn, intercept string) error {
+	if _, err := c.Call(ctx, "network.removeIntercept", map[string]interface{}{"intercept": intercept}); err != nil {
+		return fmt.Errorf("bidi: network.removeIntercept: %w", err)
+	}
+	return nil
 }
 
 // BypassCache stops the page at contextID being served from the HTTP cache. A

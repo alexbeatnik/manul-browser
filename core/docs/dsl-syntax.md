@@ -259,8 +259,10 @@ Compares how the element looks with a saved baseline image. The first run has
 nothing to compare with: it saves `visual_baselines/<name>_<hash>.png` next to
 the `.hunt` file and passes. Later runs fail if the element changed size or if
 more than 1% of its pixels differ. Commit the baselines — they are the expected
-result — and delete one to accept a new look. Baselines are per browser:
-Chromium and Firefox do not render alike.
+result — and delete one to accept a new look. A baseline is kept per browser,
+since Chromium and Firefox do not render alike: Chromium's is
+`<name>_<hash>.png`, Firefox's `<name>_<hash>_firefox.png`, and each browser's
+first run saves its own.
 
 ### VERIFY FIELD
 

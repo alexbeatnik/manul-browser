@@ -83,6 +83,66 @@ func (b *CDPBrowser) NewPage(ctx context.Context) (Page, error) {
 	return page, err
 }
 
+// IsolatedPage opens a tab in a new browser context (Target.createBrowserContext).
+// The browser-level connection that made the context is kept for the page's
+// life: the context is made to go when that connection does, so an engine
+// that dies takes its contexts with it, and Close disposes of it at once.
+func (b *CDPBrowser) IsolatedPage(ctx context.Context) (Page, error) {
+	browserWS, err := cdp.BrowserWSURL(ctx, b.endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("browser: browser ws: %w", err)
+	}
+	bconn, err := cdp.DialTarget(ctx, browserWS)
+	if err != nil {
+		return nil, fmt.Errorf("browser: dial browser ws: %w", err)
+	}
+	raw, err := bconn.Call(ctx, "Target.createBrowserContext", map[string]any{"disposeOnDetach": true})
+	var made struct {
+		BrowserContextID string `json:"browserContextId"`
+	}
+	if err == nil && (json.Unmarshal(raw, &made) != nil || made.BrowserContextID == "") {
+		err = fmt.Errorf("bad response %s", string(raw))
+	}
+	if err != nil {
+		_ = bconn.Close()
+		return nil, fmt.Errorf("browser: createBrowserContext: %w", err)
+	}
+	release := func() {
+		done, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = bconn.Call(done, "Target.disposeBrowserContext", map[string]any{"browserContextId": made.BrowserContextID})
+		_ = bconn.Close()
+	}
+	raw, err = bconn.Call(ctx, "Target.createTarget", map[string]any{"url": "about:blank", "browserContextId": made.BrowserContextID})
+	var created struct {
+		TargetID string `json:"targetId"`
+	}
+	if err == nil && (json.Unmarshal(raw, &created) != nil || created.TargetID == "") {
+		err = fmt.Errorf("bad response %s", string(raw))
+	}
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("browser: createTarget: %w", err)
+	}
+	wsURL, err := b.targetWSURL(ctx, created.TargetID)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	conn, err := cdp.DialTarget(ctx, wsURL)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("browser: dial new target: %w", err)
+	}
+	page, err := newCDPPage(ctx, conn)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	page.release = release
+	return page, nil
+}
+
 // OpenTarget creates a new page target at url (a background tab — the user's
 // active tab is not switched away from) and returns a connected Page plus the
 // new target's ID. Use CloseTarget(targetID) to reap the tab. This is the
@@ -140,6 +200,9 @@ func newCDPPage(ctx context.Context, conn *cdp.Conn) (*CDPPage, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("browser: emulate focus: %w", err)
 	}
+	// Best effort: without it the count is installed when a step first
+	// arms, and misses only an app that kept its fetch from start-up.
+	_ = cdp.AddScriptOnNewDocument(ctx, conn, "("+pagejs.RequestWatchFunction+")()")
 	return &CDPPage{conn: conn}, nil
 }
 
@@ -191,6 +254,9 @@ type CDPPage struct {
 	id string
 	// mocks is nil until the first MOCK: no request is paused before then.
 	mocks *mockTable
+	// release, when set, disposes of what the page was opened in: the
+	// browser context of an IsolatedPage.
+	release func()
 }
 
 // ensureTracker lazily enables the Page/Runtime domains and starts tracking
@@ -431,24 +497,29 @@ func marshalEvalResult(raw interface{}) ([]byte, error) {
 }
 
 func (p *CDPPage) Navigate(ctx context.Context, url string) error {
+	// The document open now is marked, so the one the navigation leads to
+	// is known by the mark it does not have. A failed mark — no document to
+	// evaluate in yet — leaves readyState alone to go by.
+	_, _ = cdp.Evaluate(ctx, p.conn, pagejs.MarkDocument)
 	if err := cdp.Navigate(ctx, p.conn, url); err != nil {
 		return err
 	}
 
 	// Two-phase wait to avoid the "stale readyState" race condition:
-	// Phase 1 — wait for readyState to leave "complete", indicating
-	//   the browser has begun the new navigation. We cap this at 500ms
-	//   so same-page navigations (anchors, cached pages) don't hang.
+	// Phase 1 — wait for the marked document to be gone. It waited for
+	// readyState to leave "complete", which a page that loads at once never
+	// shows: every NAVIGATE to a fast page sat out the whole 500 ms. The cap
+	// stays for navigations that keep the document (an anchor, a 204).
 	phase1Deadline := time.Now().Add(500 * time.Millisecond)
-	const poll = 50 * time.Millisecond
+	const poll = 10 * time.Millisecond
 	for time.Now().Before(phase1Deadline) {
-		raw, err := cdp.Evaluate(ctx, p.conn, "document.readyState")
+		raw, err := cdp.Evaluate(ctx, p.conn, pagejs.DocumentReplaced)
 		if err != nil {
 			// JS eval can fail briefly during navigation — that itself
 			// means the navigation has started.
 			break
 		}
-		if stateStr, ok := raw.(string); ok && stateStr != "complete" {
+		if replaced, ok := raw.(bool); ok && replaced {
 			break
 		}
 		select {
@@ -808,6 +879,14 @@ func (p *CDPPage) Wait(ctx context.Context, duration time.Duration) error {
 	}
 }
 
+// Engine is the browser this page is in: Chromium, over CDP.
+func (p *CDPPage) Engine() string { return EngineChromium }
+
 func (p *CDPPage) Close() error {
-	return p.conn.Close()
+	err := p.conn.Close()
+	if p.release != nil {
+		p.release()
+		p.release = nil
+	}
+	return err
 }

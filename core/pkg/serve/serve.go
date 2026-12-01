@@ -29,7 +29,7 @@ import (
 // ProtocolVersion is the major.minor of the wire contract. Minor bumps add
 // commands, args or result fields; clients must ignore unknown fields. Major
 // bumps change existing shapes.
-const ProtocolVersion = "1.0"
+const ProtocolVersion = "1.1"
 
 // maxLineBytes caps one request line, matching the extension protocol's 1 MB
 // safety cap. A longer line is refused as a bad request; the session goes on.
@@ -63,6 +63,9 @@ type Request struct {
 type wireError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Outcome is the run a step_failed from `run` stopped in: which steps
+	// passed, which one failed and why.
+	Outcome *agent.RunOutcome `json:"outcome,omitempty"`
 }
 
 type response struct {
@@ -330,6 +333,10 @@ func (s *Server) handleLine(ctx context.Context, line []byte) (bool, error) {
 	}
 
 	result, code, err := s.dispatch(ctx, req)
+	var rf *runFailed
+	if errors.As(err, &rf) {
+		return false, s.out.Encode(response{ID: req.ID, Error: &wireError{Code: code, Message: err.Error(), Outcome: &rf.outcome}})
+	}
 	if err != nil {
 		return false, s.fail(req.ID, code, err.Error())
 	}
@@ -397,6 +404,11 @@ type openArgs struct {
 	// Browser picks the engine for launch: "chromium" (default) or "firefox".
 	// Attach ignores it — the endpoint says which protocol to speak.
 	Browser string `json:"browser"`
+	// Channel, UserDataDir and Locale apply to launch only, as the config
+	// keys channel and locale and `manul run --user-data-dir` do.
+	Channel     string `json:"channel"`
+	UserDataDir string `json:"userDataDir"`
+	Locale      string `json:"locale"`
 }
 
 type openResult struct {
@@ -439,6 +451,12 @@ func (s *Server) cmdOpen(ctx context.Context, raw json.RawMessage) (any, string,
 		}
 		cfg.Browser = a.Browser
 	}
+	if a.Channel != "" {
+		cfg.Channel = &a.Channel
+	}
+	if a.Locale != "" {
+		cfg.Locale = a.Locale
+	}
 
 	mode := cfg.ResolveBrowserMode()
 	if a.Mode != "" && mode != strings.ToLower(a.Mode) {
@@ -453,6 +471,7 @@ func (s *Server) cmdOpen(ctx context.Context, raw json.RawMessage) (any, string,
 		Headless:       cfg.Headless,
 		Port:           a.Port,
 		ExecutablePath: derefOr(cfg.ExecutablePath, ""),
+		UserDataDir:    a.UserDataDir,
 		Browser:        cfg.Browser,
 		Config:         &cfg,
 		Logger:         s.opts.Logger,
@@ -607,7 +626,7 @@ func (s *Server) cmdRun(ctx context.Context, raw json.RawMessage) (any, string, 
 	if a.Source != "" {
 		outcome, err := s.sess.Run(ctx, a.Source)
 		if err != nil {
-			return nil, CodeStepFailed, err
+			return nil, CodeStepFailed, failedRun(err, outcome)
 		}
 		return outcome, "", nil
 	}
@@ -622,9 +641,30 @@ func (s *Server) cmdRun(ctx context.Context, raw json.RawMessage) (any, string, 
 	// and mock files are relative to, as under `manul run <file>`.
 	outcome, err := s.sess.RunFile(ctx, a.Path)
 	if err != nil {
-		return nil, CodeStepFailed, err
+		return nil, CodeStepFailed, failedRun(err, outcome)
 	}
 	return outcome, "", nil
+}
+
+// runFailed is a hunt that stopped at a failed step. The reply is still an
+// error, as bindings expect, and it carries the run's outcome in
+// error.outcome: manul-mcp tells a model which step failed and what passed
+// before it, which the message alone does not say.
+type runFailed struct {
+	err     error
+	outcome agent.RunOutcome
+}
+
+func (r *runFailed) Error() string { return r.err.Error() }
+
+// failedRun keeps the outcome of a run that ran steps. One that ran none — a
+// script that does not parse, an import that is not there — has nothing to
+// add to its message.
+func failedRun(err error, outcome agent.RunOutcome) error {
+	if outcome.TotalSteps == 0 {
+		return err
+	}
+	return &runFailed{err: err, outcome: outcome}
 }
 
 type varsArgs struct {

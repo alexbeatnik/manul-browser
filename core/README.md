@@ -19,21 +19,32 @@ This is the engine itself, and the only implementation of it: the `.hunt` DSL, t
 
 ### Built for agents — and it's measurably cheaper on tokens
 
-An agent has to *see* a page before it can act. Playwright MCP shows it an accessibility snapshot of the whole page, and acts on elements through refs taken from it — refs that every action invalidates, so the next action needs a fresh snapshot. `manul map` emits a compact, landmark-grouped view of the labelled, interactive elements, and `manul run-step` acts on a label, which does not go stale. Measured on the same Chrome tab with `cl100k_base` (2026-11-26, `@playwright/mcp` 0.0.86):
+An agent has to *see* a page before it can act. Playwright MCP shows it an accessibility snapshot of the whole page, and acts on elements through refs taken from it — refs that every action invalidates, so the next action needs a fresh snapshot. `manul map` emits a compact, landmark-grouped view of the labelled, interactive elements, and a step acts on a label, which does not go stale. `manul-mcp` serves the same to Claude Desktop, Claude Code and any MCP client. Measured on the same Chrome with `cl100k_base` (2026-11-28, `@playwright/mcp` 0.0.86):
 
-| | Playwright MCP | Manul | |
+| | Playwright MCP | Manul's MCP server | |
 | --- | ---: | ---: | --- |
-| Seeing a page — 8 pages, from a local fixture to Wikipedia and MDN | 258 – 60,581 | 29 – 3,126 | **2.8–21× fewer** (2.1–8.9× with no budget on `map`) |
-| A whole task — sign in, add to cart, check the cart on Sauce Demo | 4,314 (10 calls) | 916 (9 calls) | **4.7× fewer** |
-| Tool definitions sent with every request | 4,484 | — | |
+| Seeing a page — 8 pages, from a local fixture to Wikipedia and MDN | 258 – 60,593 | 29 – 3,287 | **1.7–18× fewer** (1.7–8.9× with no budget on `map`) |
+| A whole task — sign in, add to cart, check the cart on Sauce Demo | 4,480 (10 calls) | 539 (9 calls) | **8.3× fewer** |
+| Tool definitions and instructions, sent with every request | 4,484 | 1,322 | **3.4× fewer** |
 
 A snapshot and a map do not hold the same thing — the snapshot also carries the page's text — and the method, the caveats and a script to rerun it all are in [Token efficiency](docs/token-efficiency.md).
+
+### And it runs a suite faster than Playwright
+
+The same 26 tests, 185 steps, written as `.hunt` files and as Playwright Test, against a local site in the same Chrome, each test in a browser context of its own on both (2026-11-28, Playwright 1.66):
+
+| | Playwright Test | `manul run` | |
+| --- | ---: | ---: | --- |
+| One worker, median of 5 | 41.1 s | 38.8 s | **0.9×** |
+| Four workers, median of 3 | 16.6 s | 15.4 s | **0.9×** |
+
+On a page that answers at once the two are about even; on one whose content arrives late Manul notices sooner. Until the actions stopped sleeping a fixed 150–500 ms after acting, the same suite took Manul 128 s; with its hunts sharing one context it takes 32 s. The method and the caveats are in [Speed](docs/speed.md).
 
 Authoring is also leaner and far more durable: the same flow written as a `.hunt` file carries **zero CSS/XPath selectors** to break when the markup shifts.
 
 > **Status: Alpha.** Solo-developed, actively battle-tested. Bugs are expected, APIs may evolve, and there are no promises about stability or production readiness. The core claim is transparency: when a step works, you can see exactly why; when it fails, you get the scoring breakdown to diagnose it.
 
-> **📖 Full Documentation:** [Overview](docs/overview.md) · [Installation](docs/installation.md) · [Getting Started](docs/getting-started.md) · [DSL Syntax](docs/dsl-syntax.md) · [DSL for LLMs](docs/dsl-for-llms.md) · [Reports & Explainability](docs/reports.md) · [Integration](docs/integration.md) · [Extensions](docs/extensions.md) · [Loops & Page Objects](docs/loops-and-pages.md) · [Token Efficiency](docs/token-efficiency.md)
+> **📖 Full Documentation:** [Overview](docs/overview.md) · [Installation](docs/installation.md) · [Getting Started](docs/getting-started.md) · [DSL Syntax](docs/dsl-syntax.md) · [DSL for LLMs](docs/dsl-for-llms.md) · [Reports & Explainability](docs/reports.md) · [Integration](docs/integration.md) · [Extensions](docs/extensions.md) · [Loops & Page Objects](docs/loops-and-pages.md) · [Token Efficiency](docs/token-efficiency.md) · [Speed](docs/speed.md)
 
 ---
 
@@ -204,6 +215,18 @@ manul scan https://example.com --full
 
 Designed for LLM-driven authoring — the grouped output is easy for a model (or a human) to read and trim into a real hunt. For live agentic perception, prefer `manul map` (below), which emits the same structure as token-lean JSON without writing a file.
 
+### MCP server — Claude Desktop, Claude Code
+
+```bash
+claude mcp add manul-browser -- manul-mcp  # Claude Code
+```
+
+```json
+{ "mcpServers": { "manul-browser": { "command": "manul-mcp" } } }
+```
+
+The second is Claude Desktop's `claude_desktop_config.json`. `manul-mcp` is a program of its own, in its own release archive: it carries no engine, and for each browser session starts the `manul` beside it (or on `PATH`, or at `--engine`) as `manul serve --stdio`, so a company's policy can allow the engine and block the MCP server, or the other way round. It gives an MCP client six tools over stdio — `step`, `map`, `read`, `read_text`, `run_hunt`, and `suite_guide`, which tells Claude how to build a test suite on Manul — and a `build_test_suite` prompt. It opens the browser with the first call that needs it and closes it when the client goes away. It takes flags such as `--browser firefox`, `--headless`, `--user-data-dir` and `--cdp`, the ones `manul mcp` took before 0.1.7. See [Integration](docs/integration.md#mcp-server-claude-desktop-claude-code) and [`MANUL_MCP_CONTRACT.md`](../spec/contracts/MANUL_MCP_CONTRACT.md).
+
 ### Agent commands — drive the engine from an external LLM
 
 For agentic use, Manul Browser exposes a small set of **JSON-emitting CLI commands** (the CLI face of the embeddable [`pkg/agent`](#embedding-go-api) API). They attach to an **already-running Chrome over CDP**, so an external model keeps one browser open and issues stateless calls against it. The JSON payload goes to **stdout**; all engine logs go to **stderr**, so a driver can pipe the output straight into a prompt.
@@ -316,6 +339,7 @@ The same runtime and the same DSL serve four use cases:
 - **The same page on both engines** — Chrome and Firefox ask for the same language (`locale`, default `en-US`), and every hunt in `e2e/` runs on both in CI.
 - **Explainability** — `--explain` prints top-5 candidate rankings with per-channel score breakdowns, and `explain-next` previews the scoring of a step before it runs.
 - **Interactive debugger** — `--debug` pauses before every step with a browser modal UI; breakpoint lines (`--break-lines`); `explain-next` previews the scoring for the upcoming (or an overridden) step without executing it.
+- **MCP server** — `manul-mcp` serves the engine to Claude Desktop, Claude Code and any MCP client: six tools, plain-language answers, under a third of Playwright MCP's per-request overhead, and a guide that lets Claude build a whole test suite.
 - **Embeddable agent API (`pkg/agent`)** — `agent.Session` owns Chrome and exposes compact, agent-friendly calls: `Read` (zero-scan), `ReadText`, `Step`/`Run` (typed `Reason` + `Near` candidates), `Map` (budgeted scan). CLI `read` / `run-step --compact` are thin wrappers over it.
   ```go
   import "github.com/alexbeatnik/manul-browser/core/pkg/agent"
@@ -339,6 +363,9 @@ The same runtime and the same DSL serve four use cases:
 
 ```
 cmd/manul           CLI entry point → produces `manul` binary
+cmd/manul-mcp       MCP server → produces `manul-mcp`, which carries no engine
+pkg/mcp             MCP over stdio: six tools, the suite guide, and the client of `manul serve` they run on
+pkg/outcome         What a step, run, read and map return, and how a model is told of it (no engine)
 pkg/agent           Embedding facade: agent.Session over runtime/cdp/scorer —
                     Launch/Attach/Connect (owns Chrome), Read/ReadText/Step/Run/Map
 pkg/cdp             Low-level CDP WebSocket transport and domain wrappers (Chromium)
@@ -419,6 +446,7 @@ manul --headless --html-report examples/         # CI mode with reports
 | `channel` | `null` | Chrome/Chromium binary to launch (`chrome`, `msedge`, `chromium`, …). |
 | `executable_path` | `null` | Explicit path to a Chrome/Chromium (or Electron) executable. |
 | `locale` | `"en-US"` | Language the launched browser uses and asks pages for (`navigator.language`, `Accept-Language`), the same on both engines. |
+| `browser_args` | `[]` | Extra flags for the browser, after the engine's own: `["--no-sandbox"]` in a container, `["--window-size=1920,1080"]` for Chrome, `["-width", "1920", "-height", "1080"]` for Firefox. `MANUL_BROWSER_ARGS` takes them separated by spaces. |
 | `retries` | `0` | Run a failed hunt file again, up to N times; one that passes on a retry is reported as flaky. |
 | `screenshot` | `"on-fail"` | `none`, `on-fail`, or `always`. |
 | `html_report` | `false` | Generate an HTML report. |
@@ -562,7 +590,7 @@ Manul Browser is alpha-stage and solo-developed. If deterministic, explainable b
 - Embeddable `pkg/agent` API (`Read`/`ReadText`/`Step`/`Run`/`Map`) with typed failure reasons and plain-language rendering for LLM drivers
 - Strongly-typed extension API (`CALL GO`, `RegisterCustomControl`); race-detector-safe CDP transport
 
-**Version:** `0.1.6` — `manul --version` and the contracts report `0.1.6` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.1.6`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.1.6`, not `v0.1.6` — the plain `v0.1.6` tag belongs to the binary and wheel release.
+**Version:** `0.1.7` — `manul --version` and the contracts report `0.1.7` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.1.7`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.1.7`, not `v0.1.7` — the plain `v0.1.7` tag belongs to the binary and wheel release.
 
 ## License
 

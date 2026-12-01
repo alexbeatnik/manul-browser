@@ -13,6 +13,6 @@
     "demo:all": "node run-all.mjs --all"
   },
   "dependencies": {
-    "manul-browser": "^0.1.6"
+    "manul-browser": "^0.1.7"
   }
 }

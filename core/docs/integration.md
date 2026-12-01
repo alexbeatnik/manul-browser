@@ -1,6 +1,6 @@
 # Integration
 
-> **Manul Browser 0.1.6** — embedding the engine in Go programs, CI/CD pipelines, and agent stacks.
+> **Manul Browser 0.1.7** — embedding the engine in Go programs, CI/CD pipelines, and agent stacks.
 
 ## Go Embedding API (`pkg/agent`)
 
@@ -36,6 +36,43 @@ results, err := worker.RunHuntsInParallel(ctx, cfg, hunts, 4, logger)
 ```
 
 One `Runtime` + `Page` + `ChromeProcess` per worker; register `CALL GO` handlers and custom controls **before** spawning the pool. Verified with `go test -race`.
+
+---
+
+## MCP server (Claude Desktop, Claude Code)
+
+`manul-mcp` serves Manul to any client of the Model Context Protocol over stdio. It is a program of its own, not part of `manul`, so a company's policy can allow the engine and block the MCP server, or the other way round. It carries no engine: for each browser session it starts `manul serve --stdio` and speaks the [session protocol](../../spec/protocol.md) to it, as the Python and Node bindings do. It finds `manul` beside itself — unpack the `manul_*` and `manul-mcp_*` archives of a release into one directory — then on `PATH`; `--engine <path>` or `MANUL_BINARY` names another. The pip and npm packages ship `manul` only.
+
+It gives six tools: `step` (one line of the DSL), `map` (the labelled controls of the page, iframes included), `read` (one labelled value), `read_text` (prose, by CSS region), `run_hunt` (a whole script) and `suite_guide` (how to build a test suite on Manul: layout, configuration, shared blocks, environments and secrets, CI, with an example project the e2e suite runs). The `build_test_suite` prompt starts that work: in Claude Code it is `/mcp__manul-browser__build_test_suite <url>`, in Claude Desktop the connector's entry in the attach menu. The browser starts with the first tool call that needs one and closes when the client goes away; `step` and `run_hunt` are marked destructive, so a client that asks before acting asks before them.
+
+**Claude Desktop** — in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "manul-browser": { "command": "/usr/local/bin/manul-mcp" }
+  }
+}
+```
+
+**Claude Code**:
+
+```bash
+claude mcp add manul-browser -- manul-mcp
+```
+
+Add flags as needed (`"args": [...]` in Claude Desktop, after `manul-mcp` in Claude Code):
+
+| Flag | |
+|---|---|
+| `--browser firefox` | Firefox over WebDriver BiDi instead of Chrome |
+| `--headless` | no window (the default shows the browser, so you can watch it work) |
+| `--user-data-dir <dir>` | a profile kept between sessions, so sign-ins survive |
+| `--cdp http://127.0.0.1:9222` | drive a Chrome you started yourself instead of launching one |
+| `--locale uk-UA` | the language the browser asks pages for |
+| `--engine <path>` | the `manul` binary to start, when it is not beside `manul-mcp` or on `PATH` |
+
+Logs go to stderr, the engine's with them, which Claude Desktop keeps in its MCP log. `manul mcp`, which served this before 0.1.7, now says to run `manul-mcp` and exits. One caution for `--cdp` against your own browser: with its password manager on, a click after a sign-in can be taken by the manager's own UI. The step notices that the page never received the click, tries once more, and then fails saying so rather than passing ([ROADMAP](../../ROADMAP.md) §missing 8); a profile the engine launches has the manager off. What each tool returns is in [`MANUL_MCP_CONTRACT.md`](../../spec/contracts/MANUL_MCP_CONTRACT.md), and what it costs in tokens against Playwright MCP is in [token-efficiency.md](token-efficiency.md).
 
 ---
 

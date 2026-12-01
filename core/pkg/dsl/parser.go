@@ -23,17 +23,20 @@ import (
 type CommandType string
 
 const (
-	CmdNavigate        CommandType = "NAVIGATE"
-	CmdOpenApp         CommandType = "OPEN_APP"
-	CmdClick           CommandType = "CLICK"
-	CmdDoubleClick     CommandType = "DOUBLE_CLICK"
-	CmdRightClick      CommandType = "RIGHT_CLICK"
-	CmdFill            CommandType = "FILL"
-	CmdType            CommandType = "TYPE"
-	CmdSelect          CommandType = "SELECT"
-	CmdCheck           CommandType = "CHECK"
-	CmdUncheck         CommandType = "UNCHECK"
-	CmdVerify          CommandType = "VERIFY"
+	CmdNavigate    CommandType = "NAVIGATE"
+	CmdOpenApp     CommandType = "OPEN_APP"
+	CmdClick       CommandType = "CLICK"
+	CmdDoubleClick CommandType = "DOUBLE_CLICK"
+	CmdRightClick  CommandType = "RIGHT_CLICK"
+	CmdFill        CommandType = "FILL"
+	CmdType        CommandType = "TYPE"
+	CmdSelect      CommandType = "SELECT"
+	CmdCheck       CommandType = "CHECK"
+	CmdUncheck     CommandType = "UNCHECK"
+	CmdVerify      CommandType = "VERIFY"
+	// CmdVerifyPage is VERIFY that the page is [NOT] '<name>': the page's
+	// name in pages/, or its title, is the one given.
+	CmdVerifyPage      CommandType = "VERIFY_PAGE"
 	CmdVerifySoft      CommandType = "VERIFY_SOFT"
 	CmdVerifyField     CommandType = "VERIFY_FIELD"
 	CmdVerifyVisual    CommandType = "VERIFY_VISUAL"
@@ -260,10 +263,20 @@ type Hunt struct {
 	DataFile string
 	// Schedule defines execution frequency (e.g., from @schedule).
 	Schedule string
+	// Page, PageURLs and PageExpect make the file a page: @page: <name>,
+	// @url: <path, pattern or address>, as many as the page has, and
+	// @expect: '<text the page shows>'. See pages.go.
+	Page       string
+	PageURLs   []string
+	PageExpect []string
 	// Exports holds names of variables exported across hunts (e.g., from @export).
 	Exports []string
 	// Vars holds @var declarations and runtime SET values.
 	Vars map[string]string
+	// RunVars are the variables the run gave (`manul run --var`,
+	// MANUL_VAR_*): in Vars from the first line on, and not replaced by a
+	// @var: of the same name.
+	RunVars map[string]string
 	// LazyVars names the @var: declarations that are left as {placeholders}
 	// for the runtime to resolve instead of being written into each line at
 	// parse time: the ones the hunt itself assigns to, and all of them when
@@ -364,11 +377,22 @@ func expandCommands(cmds []Command, blueprints map[string][]Command, visited map
 // Parse reads a .hunt file from r and returns the parsed Hunt.
 // Variable substitution of @var declarations is applied during parsing.
 func Parse(r io.Reader) (*Hunt, error) {
-	return parse(r, false)
+	return parse(r, false, nil)
 }
 
-func parse(r io.Reader, library bool) (*Hunt, error) {
-	hunt := &Hunt{Vars: map[string]string{}}
+// ParseWithVars is Parse with variables given for the whole run — `manul run
+// --var`, MANUL_VAR_*. Each one is the value of its name from the first line
+// on, and a @var: of the same name does not replace it: the file's own value
+// is the default, used when the run gives none.
+func ParseWithVars(r io.Reader, runVars map[string]string) (*Hunt, error) {
+	return parse(r, false, runVars)
+}
+
+func parse(r io.Reader, library bool, runVars map[string]string) (*Hunt, error) {
+	hunt := &Hunt{Vars: map[string]string{}, RunVars: runVars}
+	for k, v := range runVars {
+		hunt.Vars[k] = v
+	}
 	scanner := bufio.NewScanner(r)
 	var lines []string
 	for scanner.Scan() {
@@ -385,7 +409,13 @@ func parse(r io.Reader, library bool) (*Hunt, error) {
 
 // ParseFile reads a .hunt file from the filesystem and returns the parsed Hunt.
 func ParseFile(path string) (*Hunt, error) {
-	return parseFile(path, false)
+	return parseFile(path, false, nil)
+}
+
+// ParseFileWithVars is ParseFile with variables given for the whole run; see
+// ParseWithVars.
+func ParseFileWithVars(path string, runVars map[string]string) (*Hunt, error) {
+	return parseFile(path, false, runVars)
 }
 
 // parseLibrary reads a file another hunt imports. Its @var: values are left
@@ -393,16 +423,16 @@ func ParseFile(path string) (*Hunt, error) {
 // defaults, and written in they could no longer be overridden by the hunt
 // that imports them.
 func parseLibrary(path string) (*Hunt, error) {
-	return parseFile(path, true)
+	return parseFile(path, true, nil)
 }
 
-func parseFile(path string, library bool) (*Hunt, error) {
+func parseFile(path string, library bool, runVars map[string]string) (*Hunt, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("parse %q: %w", path, err)
 	}
 	defer f.Close()
-	hunt, err := parse(f, library)
+	hunt, err := parse(f, library, runVars)
 	if err != nil {
 		return nil, err
 	}
@@ -653,6 +683,17 @@ func parseDirective(hunt *Hunt, line string) error {
 		hunt.DataFile = strings.Trim(value, "'\"")
 	case "schedule":
 		hunt.Schedule = value
+	case "page":
+		hunt.Page = strings.Trim(value, "'\"")
+	case "url":
+		// An address has no spaces, so one line may hold several.
+		for _, u := range strings.Fields(value) {
+			if u = strings.Trim(u, "'\","); u != "" {
+				hunt.PageURLs = append(hunt.PageURLs, u)
+			}
+		}
+	case "expect":
+		hunt.PageExpect = append(hunt.PageExpect, quotedOrWhole(value)...)
 	case "export", "exports":
 		for _, e := range strings.Split(value, ",") {
 			hunt.Exports = append(hunt.Exports, strings.TrimSpace(e))
@@ -664,6 +705,10 @@ func parseDirective(hunt *Hunt, line string) error {
 			return nil
 		}
 		varName := strings.Trim(strings.TrimSpace(value[:eqIdx]), "{}")
+		// A value the run gave is not replaced by the file's default.
+		if _, given := hunt.RunVars[varName]; given {
+			return nil
+		}
 		// A value may be built from variables declared above it. Resolved
 		// here, once and in file order, rather than left for whichever order
 		// a later substitution happened to visit the names in.
@@ -938,6 +983,13 @@ func parseCommandLine(line string) Command {
 		rest := stripPrefix(line, "VERIFY VISUAL ")
 		cmd.Target, cmd.TypeHint, _ = parseTarget(rest)
 		cmd.InteractionMode = ModeNone
+
+	// ── VERIFY that the page is 'X' ──────────────────────────────────────────
+	// Ahead of the text forms, which would look for the name as text.
+	case reVerifyPage.MatchString(maskedUpper):
+		cmd.Type = CmdVerifyPage
+		cmd.VerifyNegated = reVerifyPage.FindStringSubmatch(maskedUpper)[1] != ""
+		cmd.VerifyText = extractFirstQuoted(stripPrefix(line, "VERIFY "))
 
 	// ── VERIFY FIELD (has text/value/placeholder) ─────────────────────────────
 	// Must come BEFORE the general VERIFY cases.
@@ -1448,6 +1500,10 @@ func parseQualifiers(cmd Command, rest string) Command {
 	return cmd
 }
 
+// reVerifyPage matches VERIFY [that] [the] page is [NOT] '…' on the line with
+// its quoted text masked; the group is the NOT.
+var reVerifyPage = regexp.MustCompile(`^VERIFY\s+(?:THAT\s+)?(?:THE\s+)?PAGE\s+IS\s+(NOT\s+)?['"]`)
+
 // extractVerifyText parses "that 'X' is [NOT] present/checked/visible/…".
 func extractVerifyText(rest string, negated *bool, state *string) string {
 	rest = stripPrefix(rest, "THAT ", "that ")
@@ -1518,31 +1574,31 @@ func unquote(s string) string {
 
 // extractFirstQuoted returns the content of the first single- or double-quoted
 // substring in s, or empty string if none.
+//
+// Quotes are found by the rule maskQuoted uses: an opening quote has no letter
+// or digit before it, and a closing one none after it. So the apostrophe in
+// 'It's Only the Himalayas' is part of the label. Taking the first quote
+// character as the end made the target 'It', which matched the link
+// "Spirituality" — CLICK passed on the wrong page, and VERIFY that 'It's …'
+// checked for "It" and passed on almost any page.
 func extractFirstQuoted(s string) string {
-	startSingle := strings.IndexByte(s, '\'')
-	startDouble := strings.IndexByte(s, '"')
-	var start int
-	var q byte
-	if startSingle < 0 && startDouble < 0 {
-		return ""
-	} else if startSingle < 0 {
-		start = startDouble
-		q = '"'
-	} else if startDouble < 0 {
-		start = startSingle
-		q = '\''
-	} else if startSingle < startDouble {
-		start = startSingle
-		q = '\''
-	} else {
-		start = startDouble
-		q = '"'
-	}
-	end := strings.IndexByte(s[start+1:], q)
-	if end < 0 {
+	b := []byte(s)
+	for i := 0; i < len(b); i++ {
+		q := b[i]
+		if q != '\'' && q != '"' {
+			continue
+		}
+		if i > 0 && isWordByte(b[i-1]) {
+			continue
+		}
+		for j := i + 1; j < len(b); j++ {
+			if b[j] == q && (j+1 == len(b) || !isWordByte(b[j+1])) {
+				return s[i+1 : j]
+			}
+		}
 		return ""
 	}
-	return s[start+1 : start+1+end]
+	return ""
 }
 
 func splitShellTokens(s string) []string {

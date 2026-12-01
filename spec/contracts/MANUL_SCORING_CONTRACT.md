@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {
@@ -123,7 +123,7 @@
 
   "targetEvidence": {
     "function": "pkg/scorer :: MatchesQuery(query, element)",
-    "rule": "Before an action command acts on its winner, the winner must match the target in at least one query-dependent signal: text, label, placeholder, aria-label, data-qa, id or class names. A partial match counts: a text signal carries the query if it contains the whole phrase or more than half of its significant words — the bar a label already had. Half is not enough: 'Add to cart' shares one word of two with the paragraph \"Cart: 0\", and CLICK used to click the paragraph. A winner with none fails the step with failure_reason not_found and the ranked candidates attached.",
+    "rule": "Before an action command acts on its winner, the winner must match the target in at least one query-dependent signal: text, label, placeholder, aria-label, data-qa, id or class names. A partial match counts: a text signal carries the query if it contains the whole phrase or more than half of its significant words — the bar a label already had. Half is not enough: 'Add to cart' shares one word of two with the paragraph \"Cart: 0\", and CLICK used to click the paragraph. The phrase, and each word, is found where a word of the signal begins — at its start or after anything that is not a letter or a digit — so 'Product' carries over to \"Products\" and 'товар' to \"товари\", but 'All' is not in \"a small town\": CLICK the 'All' tab on a page with none clicked a search box holding that and passed. It must also end where a word ends, unless the query's last word has four letters or more and so may be the stem of a longer form: 'All' is not in \"Allow cookies\", where it scored 0.21 and tied with \"Allergy info\" above the bar at which a tie is refused, nor 'Log' in \"Login\"; 'Work' is in \"Workshop\". A number is never the start of a longer number: 'Cart: 1' is not in \"Cart: 10\". Scripts written without spaces (Han, Hiragana, Katakana, Thai, Lao, Khmer, Myanmar) may match from any character. The same rule holds for the label, placeholder and aria-label partial scores and for what a wait asks of a target that should disappear; id, data-qa and class names are compared as before. A winner with none fails the step with failure_reason not_found and the ranked candidates attached.",
     "why": "The ranking always has a first place, and tag semantics plus a type hint outscore the confidence threshold by themselves — \"the 'Delete account' button\" scored 0.30 against every button on a page with no such button.",
     "appliesTo": ["click", "double_click", "right_click", "hover", "fill", "type", "check", "uncheck", "select", "upload", "drag (source and destination)", "custom dropdown option", "highlight", "press … on <target>", "verify … has text/value/placeholder", "verify visual"],
     "exempt": "A control found by its position next to a matching label (restrictive pass 3): there the label carries the match and the control is ranked with an empty query, which scores no label, placeholder, aria-label, data-qa or id: those describe the control itself, not the caption it sits beside.",
@@ -174,6 +174,7 @@
       "Exception: hidden input[type='file|checkbox|radio'] are KEPT",
       "Exception: a <select> below opacity 0.01 is KEPT and counted visible: it is the native control laid transparent over a styled facade, and what a click on that facade reaches"
     ],
+    "fieldTypes": "Every field has the type listed, whatever the element holds: a flag is true only for a property that is exactly true (or the ARIA attribute 'true'), value is a string or a non-zero number written as one, and input_type and html_id are strings. A custom element may keep anything in those properties — YouTube's tabs keep the selected tab's index in selected — and one number where a flag belonged failed the snapshot of the whole page. The engine also decodes each element on its own, and drops one that still does not fit rather than the snapshot.",
     "fields": [
       { "key": "id",                  "type": "int",      "description": "Stable runtime ID (manulIdCounter per page load)." },
       { "key": "name",                "type": "string",   "description": "Display name (max 150 chars). Format: 'context -> core_name [METADATA]'." },
@@ -190,6 +191,7 @@
       { "key": "accessible_name",     "type": "string",   "description": "aria-label, the text of every <label for> the field has, title or alt; for a link or button with none of those, the alt text of the images inside it. A text signal like the visible text, so <a><img alt='Cart'></a> is the 'Cart' link." },
       { "key": "aria_label",          "type": "string",   "description": "aria-label, title, or aria-labelledby resolved text." },
       { "key": "placeholder",         "type": "string",   "description": "placeholder / data-placeholder / aria-placeholder (lowercased)." },
+      { "key": "placeholders_seen",   "type": "[]string", "description": "Every placeholder a probe has seen the element show — the snapshot probe's and the map's scan, which record into the same expando on the element (at most 32) — the current one included, sent when there has been more than one. The placeholder signals match any of them: a page that animates its placeholder (Comfy types example searches into its search box) has changed it between the map that named the field and the step that uses the name." },
       { "key": "role",                "type": "string",   "description": "ARIA role attribute." },
       { "key": "disabled",            "type": "boolean",  "description": "True if @disabled or .disabled." },
       { "key": "aria_disabled",       "type": "string",   "description": "aria-disabled value ('true' | 'false' | '')." },

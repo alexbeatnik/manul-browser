@@ -55,7 +55,12 @@ def test_future_minor_protocol_is_accepted():
         assert s.protocol == "1.7"
 
 
-def test_missing_binary_names_what_was_searched():
+def test_missing_binary_names_what_was_searched(monkeypatch, tmp_path):
+    # A path that is not there falls through to the next candidates, so a
+    # machine with manul on PATH — or MANUL_BINARY set — found one and the
+    # test failed there; CI has neither.
+    monkeypatch.delenv("MANUL_BINARY", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(EngineNotFound) as exc:
         manul.Session(binary=os.path.join("definitely", "not", "here", "manul"))
     message = str(exc.value)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -529,5 +530,45 @@ func TestLoad_EnvEmptyStringDoesNotOverride(t *testing.T) {
 	}
 	if cfg.Browser != "firefox" {
 		t.Errorf("Browser=%q want firefox (empty env should not override JSON)", cfg.Browser)
+	}
+}
+
+// MANUL_BROWSER_ARGS was split at every comma, so the contract's own example,
+// --window-size=1920,1080, reached the browser in two pieces.
+func TestSplitArgs_ACommaInsideAValueStays(t *testing.T) {
+	for in, want := range map[string][]string{
+		"--window-size=1920,1080": {"--window-size=1920,1080"},
+		"--a,--b":                 {"--a", "--b"},
+		"--a --b":                 {"--a", "--b"},
+		"--disable-features=A,B --window-size=1,2": {"--disable-features=A,B", "--window-size=1,2"},
+		"-width 1000 -height 700":                  {"-width", "1000", "-height", "700"},
+		"  ":                                       nil,
+	} {
+		if got := splitArgs(in); strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("splitArgs(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Each run of a hunt starts in a browser context of its own unless a run
+// asks to share one: from the JSON file or from MANUL_ISOLATE.
+func TestIsolate_IsOnByDefaultAndCanBeTurnedOff(t *testing.T) {
+	if !Default().Isolate {
+		t.Fatal("isolate is off by default")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeJSON(t, dir, map[string]any{"isolate": false})
+	cfg := Default()
+	if err := applyJSONFile(&cfg); err != nil || cfg.Isolate {
+		t.Errorf(`"isolate": false: isolate=%v err=%v`, cfg.Isolate, err)
+	}
+	t.Setenv("MANUL_ISOLATE", "true")
+	if overrideFromEnv(&cfg); !cfg.Isolate {
+		t.Error("MANUL_ISOLATE=true left isolate off")
+	}
+	t.Setenv("MANUL_ISOLATE", "false")
+	if overrideFromEnv(&cfg); cfg.Isolate {
+		t.Error("MANUL_ISOLATE=false left isolate on")
 	}
 }

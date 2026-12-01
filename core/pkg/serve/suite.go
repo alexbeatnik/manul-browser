@@ -106,12 +106,10 @@ func (s *Server) cmdRunSuite(ctx context.Context, raw json.RawMessage) (any, str
 		}
 
 		// Whatever before-all and the group hooks published is visible to this
-		// hunt at global scope, so its own values still win.
-		if err := s.sess.SetGlobalVars(gctx.Vars()); err != nil {
-			return nil, CodeInternal, err
-		}
-
-		outcome, err := s.sess.RunFile(ctx, h.path)
+		// hunt at global scope, so its own values still win. Each hunt starts
+		// clean, in a browser context of its own, when the session launched
+		// its browser (config.Isolate).
+		outcome, err := s.sess.RunSuiteFile(ctx, h.path, gctx.Vars())
 		entry.OK = err == nil && outcome.OK
 		entry.Steps = outcome.TotalSteps
 		entry.Passed = outcome.Passed

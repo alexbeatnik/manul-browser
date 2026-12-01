@@ -588,11 +588,226 @@ func ElementRect(id int, xpath string) string {
 	`, id, xpath)
 }
 
+// ValueBesideCaption reads the value that the element at ID or XPath
+// captions: the cell after a row's <th>, the <dd> after a <dt>, the element
+// after a <label> or after text ending in ':'. Its completion value is a
+// JSON string: {"found":true,"text":"…"}, or {"found":false} when the element
+// is not such a caption.
+//
+// books.toscrape lists a product as rows of <th>Price (incl. tax)</th>
+// <td>£45.17</td>; VERIFY 'Price (incl. tax)' field has text '£45.17' read
+// the header's own text and failed. A header followed by another header is a
+// column's, and captions nothing beside it.
+func ValueBesideCaption(id int, xpath string) string {
+	return fmt.Sprintf(`(() => {
+		var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+		var next = el && el.nextElementSibling;
+		if (!next || next.tagName === 'TH' || next.tagName === 'DT') return JSON.stringify({found: false});
+		var own = (el.innerText || '').trim();
+		if (['TH', 'DT', 'LABEL'].indexOf(el.tagName) < 0 && !/:\s*$/.test(own)) {
+			return JSON.stringify({found: false});
+		}
+		var text = ['INPUT', 'TEXTAREA', 'SELECT'].includes(next.tagName) ?
+			(next.tagName === 'SELECT' ? Array.from(next.selectedOptions).map(function(o) { return o.text; }).join(', ') : next.value) :
+			next.innerText;
+		return JSON.stringify({found: true, text: String(text == null ? '' : text).trim()});
+	})()`, id, xpath)
+}
+
+// ClearSelection removes the document's text selection, if it has one.
+const ClearSelection = `(window.getSelection && window.getSelection().removeAllRanges(), true)`
+
+// MarkDocument marks the document open now, for DocumentReplaced.
+const MarkDocument = `window.__manulNavFrom = true`
+
+// DocumentReplaced is true once the document MarkDocument marked has given
+// way to another, or to one still loading.
+const DocumentReplaced = `(window.__manulNavFrom !== true || document.readyState !== 'complete')`
+
 // CurrentURL is the expression whose value is the page's current URL.
 const CurrentURL = "window.location.href"
 
 // ReadyState is the expression whose value is the document's load state.
 const ReadyState = "document.readyState"
+
+// ArmPointerWatch counts the pointer events the document receives from now on,
+// on window in the capture phase, ahead of any handler of the page's that
+// could stop them, for a press meant for the element at ID or XPath.
+// PointerReceived then says whether any came, and whether they reached it.
+//
+// A click is dispatched at coordinates; whether it arrives is the browser's
+// business. In a browser the engine did not launch, the password manager's
+// prompt after a sign-in took clicks meant for the page, and the step passed
+// with nothing clicked.
+//
+// And what is at those coordinates may have changed since they were measured.
+// The quickstart's slow page drops its "Loading page..." line a second after
+// it loads; a click on 'Save settings' measured just before landed just after,
+// where the button no longer was, and passed. A press whose target is not the
+// element — nor inside it, around it, or its <label>, as CoveredBy counts — is
+// stopped here, every event of it, before the page sees it, so nothing else is
+// clicked; the engine measures again and clicks where the element is now. A
+// press on something the element is inside counts only within the element's
+// own box: the button moved up out of the point, and its section took the
+// press there. An
+// element that is no longer in the document replaced itself under the pointer,
+// as a link that redraws on hover does, and the press is let through.
+func ArmPointerWatch(id int, xpath string) string {
+	return fmt.Sprintf(`(() => {
+	if (!window.__manulPointerHooked) {
+		window.__manulPointerHooked = true;
+		var within = function (outer, node) {
+			for (var n = node; n; n = n.parentNode || n.host) {
+				if (n === outer) return true;
+			}
+			return false;
+		};
+		// Something the element is inside counts only where the element is:
+		// an icon's button takes the press made on the icon, but the section
+		// a button moved out of takes one made where the button was.
+		var reaches = function (el, t, e) {
+			if (!el || !el.isConnected || !t || t.nodeType !== 1) return true;
+			if (within(el, t)) return true;
+			if (within(t, el)) {
+				var r = el.getBoundingClientRect();
+				return e.clientX >= r.left - 1 && e.clientX <= r.right + 1 && e.clientY >= r.top - 1 && e.clientY <= r.bottom + 1;
+			}
+			var label = t.closest && t.closest('label');
+			return !!(label && (label.control === el || within(label, el)));
+		};
+		var name = function (t) {
+			var n = t.tagName.toLowerCase();
+			if (t.id) n += '#' + t.id;
+			if (typeof t.className === 'string' && t.className.trim()) {
+				n += '.' + t.className.trim().split(/\s+/).slice(0, 2).join('.');
+			}
+			var text = (t.innerText || '').trim().replace(/\s+/g, ' ');
+			return '<' + n + '>' + (text ? ' "' + text.slice(0, 40) + '"' : '');
+		};
+		['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu', 'auxclick'].forEach(function (type) {
+			window.addEventListener(type, function (e) {
+				var w = window.__manulPointer;
+				if (!w) return;
+				if (!w.block && (type === 'pointerdown' || type === 'mousedown')) {
+					var t = e.composedPath ? e.composedPath()[0] : e.target;
+					if (!reaches(w.el, t, e)) {
+						w.block = true;
+						window.__manulPointerMiss = name(t);
+					}
+				}
+				if (w.block) {
+					e.preventDefault();
+					e.stopImmediatePropagation();
+					return;
+				}
+				w.n++;
+			}, true);
+		});
+	}
+	var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+	window.__manulPointer = {n: 0, el: el, block: false};
+	return true;
+})()`, id, xpath)
+}
+
+// PointerReceived is 1 when the document received a pointer event since
+// ArmPointerWatch, 0 when it received none, 3 when the press went to another
+// element and was stopped, and 2 when it is another document — the action
+// navigated, which is an answer of its own. It ends the watch: a stopped
+// press stops nothing after it.
+const PointerReceived = `(function () {
+	var w = window.__manulPointer;
+	if (!w) return 2;
+	window.__manulPointer = null;
+	return w.block ? 3 : (w.n > 0 ? 1 : 0);
+})()`
+
+// Hovered reports whether the pointer is over the element at ID or XPath —
+// it or something inside it — as 1, or 0 when it is not. An element no
+// longer in the document answers 1: it replaced itself under the pointer.
+func Hovered(id int, xpath string) string {
+	return fmt.Sprintf(`(() => {
+		var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+		return (!el || !el.isConnected || el.matches(':hover')) ? 1 : 0;
+	})()`, id, xpath)
+}
+
+// PointerMissedBy names what the last stopped press went to.
+const PointerMissedBy = `(window.__manulPointerMiss || 'something else')`
+
+// RequestWatchFunction installs, once per document, what RouteState reads: a
+// count of the fetch and XMLHttpRequest requests an action started that have
+// not come back, and the time the document last changed.
+//
+// A single-page app changes its address without a new document and draws what
+// the address shows when its own request comes back — and Rozetka's search
+// asked the server first and changed the address only when it answered, so
+// for as long as the request took nothing said a step was not done. A request
+// counts when it starts while the action's window is open (from
+// ArmNavigationWatch until CloseActionWindow) or after the address has moved:
+// a page that polls in the background is not the action's business.
+//
+// It is a preload script on every page the engine opens, run before the
+// page's own: an app that keeps the fetch it found at start-up, as ofetch
+// does, never calls one replaced later. ArmNavigationWatch installs it too,
+// for a document that was already there.
+const RequestWatchFunction = `function () {
+	if (window.__manulNet) return;
+	const net = window.__manulNet = {cur: {n: 0, open: false, href: "", done: []}, last: 0};
+	// The address of every counted request that was answered, for
+	// ResponseSeen: an action waits for its requests, so a WAIT FOR RESPONSE
+	// after it listened for an answer that had already come.
+	const answered = (a, url) => { if (url) (a.done || (a.done = [])).push(String(url)); };
+	const urlOf = (input) => {
+		try { return new URL(String(input && input.url !== undefined ? input.url : input), location.href).href; } catch (e) { return ""; }
+	};
+	const touch = () => { net.last = performance.now(); };
+	const counted = () => {
+		const a = net.cur;
+		return (a.open || (a.href !== "" && location.href !== a.href)) ? a : null;
+	};
+	try {
+		new MutationObserver(touch).observe(document, {subtree: true, childList: true, characterData: true});
+	} catch (e) {}
+	const fetch0 = window.fetch;
+	if (typeof fetch0 === "function") {
+		try {
+			window.fetch = function () {
+				const p = fetch0.apply(this, arguments);
+				const a = counted();
+				if (a) {
+					a.n++;
+					const url = urlOf(arguments[0]);
+					const done = () => { a.n--; touch(); };
+					p.then((r) => { answered(a, (r && r.url) || url); done(); }, done);
+				}
+				return p;
+			};
+		} catch (e) {}
+	}
+	const X = window.XMLHttpRequest;
+	if (X && X.prototype && typeof X.prototype.send === "function") {
+		const send0 = X.prototype.send;
+		try {
+			X.prototype.send = function () {
+				const a = counted();
+				let open = !!a;
+				if (a) a.n++;
+				const xhr = this;
+				const done = () => {
+					if (open) {
+						open = false;
+						a.n--;
+						if (xhr.status) answered(a, xhr.responseURL);
+					}
+					touch();
+				};
+				this.addEventListener("loadend", done);
+				try { return send0.apply(this, arguments); } catch (e) { done(); throw e; }
+			};
+		} catch (e) {}
+	}
+}`
 
 // ArmNavigationWatch marks the current document before an action, so that
 // NavigationState can tell afterwards whether the action is replacing it.
@@ -601,6 +816,10 @@ const ReadyState = "document.readyState"
 // one's response arrives, and on a slow server the next step ran on the page
 // that was about to go away. beforeunload fires as the navigation starts,
 // before any request is sent.
+//
+// It also notes the address and opens the action's window for
+// RequestWatchFunction's count, installing the count when the document has
+// none yet.
 const ArmNavigationWatch = `(() => {
 	window.__manulStay = true;
 	window.__manulLeaving = false;
@@ -608,7 +827,41 @@ const ArmNavigationWatch = `(() => {
 		window.__manulWatching = true;
 		window.addEventListener("beforeunload", () => { window.__manulLeaving = true; });
 	}
+	window.__manulHref = location.href;
+	(` + RequestWatchFunction + `)();
+	window.__manulNet.cur = {n: 0, open: true, href: location.href, done: []};
+	window.__manulNet.last = performance.now();
 	return 1;
+})()`
+
+// ResponseSeen is 1 when a request the last action started has been
+// answered from an address ending in pattern — the suffix both backends'
+// WaitForResponse match on — and 0 otherwise.
+func ResponseSeen(pattern string) string {
+	return fmt.Sprintf(`(() => {
+		var net = window.__manulNet, want = %q;
+		var done = (net && net.cur && net.cur.done) || [];
+		for (var i = 0; i < done.length; i++) {
+			if (done[i].length >= want.length && done[i].slice(done[i].length - want.length) === want) return 1;
+		}
+		return 0;
+	})()`, pattern)
+}
+
+// CloseActionWindow ends the time in which a request the page starts counts
+// as the action's, unless the address moves. It is called once the action
+// has been given its moment to start what it starts.
+const CloseActionWindow = `(window.__manulNet ? (window.__manulNet.cur.open = false, 1) : 0)`
+
+// RouteState says, as JSON, whether the armed document's address has changed
+// (moved), how many of the requests RequestWatchFunction counted for the
+// action are still in flight (pending), and for how many milliseconds neither
+// its DOM nor those requests have changed (idle). A document that was never armed has not
+// moved. JSON in a string, because EvalJS hands strings back unquoted.
+const RouteState = `(() => {
+	const net = window.__manulNet;
+	if (!net || window.__manulHref === undefined) return JSON.stringify({moved: false, pending: 0, idle: 0});
+	return JSON.stringify({moved: location.href !== window.__manulHref, pending: net.cur.n, idle: Math.round(performance.now() - net.last)});
 })()`
 
 // NavigationState is 0 when the armed document is still here and nothing is

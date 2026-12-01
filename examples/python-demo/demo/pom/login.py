@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from .base import BasePage
+import manul
 
 
-class LoginPage(BasePage):
+class LoginPage(manul.Page):
+    name = "Login Page"
     path = "/index.html"
-    title = "Login Page"
 
     def login_as(self, username: str, password: str, *, remember: bool = False) -> "DashboardPage":
         from .dashboard import DashboardPage

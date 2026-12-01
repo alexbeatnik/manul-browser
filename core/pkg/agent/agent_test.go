@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dom"
+	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 	"github.com/alexbeatnik/manul-browser/core/pkg/runtime"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
@@ -435,52 +435,6 @@ func TestClose_Idempotent(t *testing.T) {
 	}
 }
 
-func TestTruncateText_CountsRunesNotBytes(t *testing.T) {
-	// Cyrillic is two bytes per character in UTF-8. Slicing the string directly
-	// would give roughly half the requested characters, and could cut the last
-	// rune in half.
-	s := "Найдешевша газонокосарка коштує"
-	got := TruncateText(s, 10)
-
-	head, _, _ := strings.Cut(got, "\n")
-	if n := utf8.RuneCountInString(head); n != 10 {
-		t.Errorf("kept %d characters, want 10: %q", n, head)
-	}
-	if !utf8.ValidString(got) {
-		t.Errorf("truncation produced invalid UTF-8: %q", got)
-	}
-	if !strings.HasPrefix(got, "Найдешевша") {
-		t.Errorf("kept the wrong characters: %q", got)
-	}
-}
-
-func TestTruncateText_LeavesShortTextAlone(t *testing.T) {
-	s := "Короткий текст"
-	if got := TruncateText(s, 100); got != s {
-		t.Errorf("text within budget was altered: %q", got)
-	}
-	if got := TruncateText(s, 0); got != s {
-		t.Errorf("a budget of 0 means no limit: %q", got)
-	}
-	if got := TruncateText(s, -1); got != s {
-		t.Errorf("a negative budget means no limit: %q", got)
-	}
-}
-
-func TestTruncateText_SaysHowMuchWasDropped(t *testing.T) {
-	got := TruncateText(strings.Repeat("я", 30), 10)
-	if !strings.Contains(got, "[+20 chars truncated]") {
-		t.Errorf("marker missing or miscounted: %q", got)
-	}
-}
-
-func TestTruncateText_BoundaryIsExact(t *testing.T) {
-	s := strings.Repeat("ї", 5)
-	if got := TruncateText(s, 5); got != s {
-		t.Errorf("text of exactly the budget was truncated: %q", got)
-	}
-}
-
 // A hunt run by path keeps its location, so `@import: … from 'auth.hunt'`
 // means the file next to it. Run on the file's text has no location to give,
 // which is how the session protocol's `run {path}` used to lose it.
@@ -533,5 +487,67 @@ func TestRunFile_DataDrivenHuntRunsOncePerRow(t *testing.T) {
 	}
 	if out.Results[0].Value != "hello ann" || out.Results[1].Value != "hello bob" {
 		t.Errorf("rows printed %q, %q", out.Results[0].Value, out.Results[1].Value)
+	}
+}
+
+// Three "Add to basket" buttons named three times told an agent nothing, and
+// pushed out the labels it might have used instead.
+func TestTopCandidates_OneLabelOnce(t *testing.T) {
+	c := func(text string, score float64) explain.Candidate {
+		var x explain.Candidate
+		x.VisibleText = text
+		x.Score.Total = score
+		return x
+	}
+	got := topCandidates([]explain.Candidate{
+		c("Add to basket", 0.3), c("Add to basket", 0.3), c("add to basket ", 0.3), c("Basket", 0.2), c("Checkout", 0.1),
+	}, 3)
+	var labels []string
+	for _, g := range got {
+		labels = append(labels, g.Text)
+	}
+	if strings.Join(labels, "|") != "Add to basket|Basket|Checkout" {
+		t.Errorf("near = %v", labels)
+	}
+}
+
+// USE <block> as one step runs the block. It needs the hunt's imports
+// resolved and its blocks expanded, which run_hunt did and a single step did
+// not: USE Login.SignIn through the MCP step tool found no block, though the
+// same line passed in a hunt.
+func TestStep_UseRunsAPagesBlock(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll(filepath.Join(dir, "pages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := "@page: Login\n@var: {greeting} = hello\n@export: SignIn, Broken\n\n" +
+		"STEP SignIn:\n    SET {seen} = {greeting} {user}\n    CLICK the 'Login' button\n\n" +
+		"STEP Broken:\n    CLICK the 'Logout' button\n"
+	if err := os.WriteFile(filepath.Join(dir, "pages", "login.hunt"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mock := &runtime.MockPage{URL: "https://example.com", Elements: []dom.ElementSnapshot{{Tag: "button", VisibleText: "Login", IsVisible: true}}}
+	sess := newTestSession(mock)
+	ctx := context.Background()
+	if _, err := sess.Step(ctx, "SET {user} = ada"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := sess.Step(ctx, "USE Login.SignIn")
+	if err != nil || !out.OK || out.Action != "use" {
+		t.Fatalf("USE Login.SignIn: %+v %v", out, err)
+	}
+	if len(mock.Clicks) != 1 {
+		t.Errorf("the block clicked %d times, want 1", len(mock.Clicks))
+	}
+	if got, _ := sess.rt.ResolveVariable("seen"); got != "hello ada" {
+		t.Errorf("{seen} = %q: the page's default and the session's variable reach the block", got)
+	}
+	out, err = sess.Step(ctx, "USE Login.Broken")
+	if err == nil || out.OK || !strings.Contains(out.Step, "USE Login.Broken: CLICK the 'Logout' button") {
+		t.Errorf("a failing line of the block is named: %+v %v", out, err)
+	}
+	if _, err := sess.Step(ctx, "USE Login.Nowhere"); err == nil {
+		t.Error("a block the page does not have passed")
 	}
 }

@@ -37,8 +37,7 @@ type LaunchOptions struct {
 	// Browser selects the engine: "chromium" (default) or "firefox".
 	Browser string
 	// Port for the browser's remote debugging protocol. 0 (the default) lets
-	// Chromium pick a free port, reported by Process.Endpoint; Firefox uses
-	// 9222.
+	// the browser pick a free port, reported by Process.Endpoint.
 	Port int
 	// UserDataDir is the browser profile directory.
 	// If empty, a unique temp directory is created per run and cleaned up on Close.
@@ -54,6 +53,10 @@ type LaunchOptions struct {
 	// firefox-esr, firefox-dev, firefox-nightly). Empty = platform defaults.
 	// Set by `--channel` / MANUL_CHANNEL.
 	Channel string
+	// Args are extra command-line flags for the browser, after the engine's
+	// own: `browser_args` / MANUL_BROWSER_ARGS. They are read and used to be
+	// dropped, so the contract's --window-size example did nothing.
+	Args []string
 	// Locale is the language the browser asks pages for (Accept-Language,
 	// navigator.language) and uses itself, as a BCP 47 tag: "en-US",
 	// "uk-UA". Empty is DefaultLocale. Set by `locale` / MANUL_LOCALE /
@@ -142,6 +145,11 @@ type Backend interface {
 
 	// CloseTarget closes a tab by the id OpenTarget returned.
 	CloseTarget(ctx context.Context, targetID string) error
+
+	// IsolatedPage opens a tab in a browser context of its own: cookies,
+	// storage and cache that no other page shares. Its Close disposes of the
+	// context with the tab. It is what makes each run of a hunt start clean.
+	IsolatedPage(ctx context.Context) (Page, error)
 }
 
 // Connect returns the backend that speaks the protocol behind endpoint.

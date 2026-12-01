@@ -24,13 +24,14 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
@@ -38,6 +39,7 @@ import (
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 	"github.com/alexbeatnik/manul-browser/core/pkg/heuristics"
+	"github.com/alexbeatnik/manul-browser/core/pkg/outcome"
 	"github.com/alexbeatnik/manul-browser/core/pkg/runtime"
 	"github.com/alexbeatnik/manul-browser/core/pkg/scan"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
@@ -47,8 +49,8 @@ import (
 type Options struct {
 	// Headless runs the browser without a visible window. Default: false.
 	Headless bool
-	// Port is the debug port for a Launch-managed browser. 0 → Chromium picks
-	// a free port; Firefox uses 9222.
+	// Port is the debug port for a Launch-managed browser. 0 → the browser
+	// picks a free port.
 	// Ignored by Attach. Connect uses it to both probe for an existing Chrome
 	// (0 → probes 9222) and, failing that, to Launch one.
 	Port int
@@ -82,6 +84,13 @@ type Session struct {
 	proc     browser.Process // non-nil only when this Session launched the browser
 	endpoint string          // protocol endpoint, for opening background tabs
 	closed   bool
+	// cfg and logger are what the session's runtime was made with, for the
+	// runtimes RunSuiteFile makes. isolate is whether a suite's hunts each
+	// get a browser context of their own: config.Isolate, in a browser this
+	// session launched on a profile of its own.
+	cfg     config.Config
+	logger  *utils.Logger
+	isolate bool
 }
 
 // Launch spawns a browser process owned by Manul Browser, attaches to its
@@ -103,6 +112,16 @@ func Launch(ctx context.Context, opts Options) (*Session, error) {
 	if opts.UserDataDir != "" {
 		launchOpts.UserDataDir = opts.UserDataDir
 	}
+	// The language and the binary come from the engine configuration, as
+	// they do for `manul run`; Launch used to drop both, so a session asked
+	// for en-US whatever `locale` said.
+	if opts.Config != nil {
+		launchOpts.Locale = opts.Config.Locale
+		launchOpts.Args = opts.Config.BrowserArgs
+		if opts.Config.Channel != nil {
+			launchOpts.Channel = *opts.Config.Channel
+		}
+	}
 
 	proc, err := browser.Launch(ctx, launchOpts)
 	if err != nil {
@@ -117,7 +136,9 @@ func Launch(ctx context.Context, opts Options) (*Session, error) {
 		return nil, fmt.Errorf("agent: attach to launched browser: %w", err)
 	}
 
-	return newSession(opts, page, proc, proc.Endpoint()), nil
+	sess := newSession(opts, page, proc, proc.Endpoint())
+	sess.isolate = sess.cfg.Isolate && opts.UserDataDir == ""
+	return sess, nil
 }
 
 // browserName resolves the engine to launch: the explicit option first, then
@@ -201,6 +222,8 @@ func newSession(opts Options, page browser.Page, proc browser.Process, endpoint 
 		page:     page,
 		proc:     proc,
 		endpoint: endpoint,
+		cfg:      cfg,
+		logger:   logger,
 	}
 }
 
@@ -229,20 +252,38 @@ func (s *Session) Close() error {
 	return firstErr
 }
 
-// Value is the result of a Read.
-type Value struct {
-	// Text is the extracted, trimmed text. Empty when Found is false, and
-	// when the target is a form control that holds nothing.
-	Text string
-	// Found reports whether the target resolved: to non-empty text, or to a
-	// form control, whose current value Text then carries even if empty.
-	Found bool
-	// Reason classifies the outcome — ReasonOK when Found, ReasonNotFound
-	// otherwise. Lets a caller branch without string-matching. (Read uses the
-	// dedicated extraction probe, not the scorer pipeline, so it cannot offer
-	// Near candidates — use Step/Map to retarget after a miss.)
-	Reason Reason
-}
+// The outcome types live in pkg/outcome, which carries no engine, so that
+// manul-mcp can decode and render them without one. They are aliased here so
+// the API of this package is what it was.
+type (
+	Value       = outcome.Value
+	Reason      = outcome.Reason
+	Cand        = outcome.Cand
+	StepOutcome = outcome.StepOutcome
+	RunOutcome  = outcome.RunOutcome
+	MapBudget   = outcome.MapBudget
+	MapElement  = outcome.MapElement
+	MapGroup    = outcome.MapGroup
+	PageMap     = outcome.PageMap
+)
+
+const (
+	ReasonOK           = outcome.ReasonOK
+	ReasonNotFound     = outcome.ReasonNotFound
+	ReasonAmbiguous    = outcome.ReasonAmbiguous
+	ReasonTimeout      = outcome.ReasonTimeout
+	ReasonVerifyFailed = outcome.ReasonVerifyFailed
+	ReasonActionFailed = outcome.ReasonActionFailed
+
+	// DefaultMaxPerGroup is the per-group cap when MapBudget.MaxPerGroup is 0.
+	DefaultMaxPerGroup = outcome.DefaultMaxPerGroup
+)
+
+// ErrBadSelector is returned by ReadText for a selector that is not valid CSS.
+var ErrBadSelector = outcome.ErrBadSelector
+
+// TruncateText caps text to maxChars, counted by rune; see outcome.TruncateText.
+func TruncateText(s string, maxChars int) string { return outcome.TruncateText(s, maxChars) }
 
 // Read extracts the text of the element matching target, using only the
 // dedicated extraction probe — a single CDP round-trip with no full-DOM
@@ -288,9 +329,6 @@ func (s *Session) Read(ctx context.Context, target string) (Value, error) {
 	}
 	return Value{Text: res.ActionValue, Found: found, Reason: reason}, nil
 }
-
-// ErrBadSelector is returned by ReadText for a selector that is not valid CSS.
-var ErrBadSelector = errors.New("not a valid CSS selector")
 
 // ReadText returns the case-preserved, shadow-DOM-aware visible text of the
 // page, sanitized of markup noise (base64 blobs, data-* attributes, SVG path
@@ -369,37 +407,6 @@ func sanitizeText(raw string) string {
 	return strings.Join(cleaned, "\n")
 }
 
-// TruncateText caps text to maxChars (counted by rune), appending a short
-// "[+N chars truncated]" marker so a consumer knows the read was budgeted.
-// maxChars <= 0 returns s unchanged. This is the cheap way for an LLM caller
-// to bound how much page prose lands in a prompt.
-func TruncateText(s string, maxChars int) string {
-	if maxChars <= 0 {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) <= maxChars {
-		return s
-	}
-	dropped := len(runes) - maxChars
-	return strings.TrimRight(string(runes[:maxChars]), " \n") +
-		fmt.Sprintf("\n[+%d chars truncated]", dropped)
-}
-
-// Reason is the agent-facing, machine-readable classification of a step's
-// outcome. It mirrors explain.FailureReason but is owned by the agent API so
-// callers depend on a stable surface, not on internal runtime types.
-type Reason string
-
-const (
-	ReasonOK           Reason = "ok"
-	ReasonNotFound     Reason = "not_found"
-	ReasonAmbiguous    Reason = "ambiguous"
-	ReasonTimeout      Reason = "timeout"
-	ReasonVerifyFailed Reason = "verify_failed"
-	ReasonActionFailed Reason = "action_failed"
-)
-
 func reasonFrom(fr explain.FailureReason) Reason {
 	switch fr {
 	case explain.ReasonNotFound:
@@ -415,39 +422,6 @@ func reasonFrom(fr explain.FailureReason) Reason {
 	default:
 		return ReasonActionFailed
 	}
-}
-
-// Cand is a compact candidate: just the human-visible label and its score.
-// Surfaced on a failed/low-confidence Step so an agent can retarget ("you
-// almost matched 'Log In' at 0.18") without a follow-up page scan.
-type Cand struct {
-	Text  string  `json:"text"`
-	Score float64 `json:"score"`
-}
-
-// StepOutcome is the compact result of one Step — the agent-facing subset of
-// explain.ExecutionResult, with the full scorer breakdown deliberately dropped.
-type StepOutcome struct {
-	// OK is true when the step succeeded.
-	OK bool `json:"ok"`
-	// Step is the raw DSL line that was executed (e.g. "CLICK 'Login'").
-	// Carried so DescribeForLLM can echo the exact command back to a model.
-	Step string `json:"step,omitempty"`
-	// Action is the lowercase command kind (click, fill, navigate, …).
-	Action string `json:"action"`
-	// Value is the value used/extracted (fill value, extracted text, URL).
-	Value string `json:"value,omitempty"`
-	// URL is the page URL after the step ran.
-	URL string `json:"url,omitempty"`
-	// Reason classifies the outcome — ReasonOK on success.
-	Reason Reason `json:"reason"`
-	// Error is the raw error message when OK is false (for logs/diagnostics).
-	Error string `json:"error,omitempty"`
-	// Score is the winning candidate's score (0 when no target was resolved).
-	Score float64 `json:"score,omitempty"`
-	// Near lists the top candidates, populated only when the step failed to
-	// resolve a target or matched with low confidence. Empty otherwise.
-	Near []Cand `json:"near,omitempty"`
 }
 
 // lowConfidence is the score below which a "successful" target match is worth
@@ -473,19 +447,46 @@ func (s *Session) Step(ctx context.Context, instruction string) (StepOutcome, er
 		return StepOutcome{OK: true, Reason: ReasonOK}, nil
 	}
 
+	if c := hunt.Commands[0]; c.Type == dsl.CmdUse || c.Type == dsl.CmdCallStep {
+		return s.useBlock(ctx, instruction, hunt)
+	}
 	res, execErr := s.rt.RunCommand(ctx, hunt.Commands[0])
 	return outcomeFrom(res, execErr), execErr
 }
 
-// RunOutcome is the compact aggregate of running a whole hunt script.
-type RunOutcome struct {
-	OK         bool          `json:"ok"`
-	URL        string        `json:"url,omitempty"`
-	TotalSteps int           `json:"total_steps"`
-	Passed     int           `json:"passed"`
-	Failed     int           `json:"failed"`
-	Results    []StepOutcome `json:"results,omitempty"`
-	Duration   int64         `json:"duration_ms"`
+// useBlock runs a step that is USE <block>: the block's commands, one after
+// another, on the session's runtime, stopping at the first that fails.
+//
+// A block exists only once a hunt's imports are resolved and its blocks
+// expanded, which run_hunt does and a single step did not: USE Login.SignIn
+// through the MCP step tool found no block, though the same line passed in a
+// hunt. A page file's block is found in pages/ as a hunt finds it, and its
+// @var: defaults are set at import scope, below what the session has set.
+func (s *Session) useBlock(ctx context.Context, instruction string, hunt *dsl.Hunt) (StepOutcome, error) {
+	fail := func(err error) (StepOutcome, error) {
+		return StepOutcome{OK: false, Step: instruction, Action: "use", Reason: ReasonActionFailed, Error: err.Error()}, err
+	}
+	if err := dsl.ResolveImports(hunt); err != nil {
+		return fail(err)
+	}
+	if err := hunt.Expand(); err != nil {
+		return fail(err)
+	}
+	s.rt.SetImportVars(hunt.ImportVars)
+	out := StepOutcome{OK: true, Step: instruction, Action: "use", Reason: ReasonOK}
+	for _, c := range hunt.Commands {
+		res, err := s.rt.RunCommand(ctx, c)
+		step := outcomeFrom(res, err)
+		if err != nil {
+			// What failed is a line of the block: say which.
+			step.Step = instruction + ": " + strings.TrimSpace(c.Raw)
+			return step, err
+		}
+		if step.URL != "" {
+			out.URL, out.Page = step.URL, step.Page
+		}
+	}
+	return out, nil
 }
 
 // Run executes a full .hunt script (multiple lines, STEP blocks, loops, etc.)
@@ -513,6 +514,47 @@ func (s *Session) run(ctx context.Context, huntScript, sourcePath string) (RunOu
 	if s.closed {
 		return RunOutcome{}, fmt.Errorf("agent: session closed")
 	}
+	return s.runWith(ctx, huntScript, sourcePath, func() (*runtime.Runtime, func(), error) {
+		return s.rt, func() {}, nil
+	})
+}
+
+// RunSuiteFile runs one hunt of a suite, with the variables the suite's hooks
+// published at global scope. In a browser this session launched on a profile
+// of its own (config.Isolate), each @data: row runs in a browser context of
+// its own on a fresh Runtime, as a hunt of `manul run` does: a suite's hunts
+// shared the session's tab, and the cookies and storage one left were there
+// for the next. Otherwise it runs on the session's own page, as RunFile does.
+func (s *Session) RunSuiteFile(ctx context.Context, path string, globals map[string]string) (RunOutcome, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return RunOutcome{}, fmt.Errorf("agent: read hunt: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return RunOutcome{}, fmt.Errorf("agent: session closed")
+	}
+	if !s.isolate {
+		s.rt.SetGlobalVars(globals)
+		return s.runWith(ctx, string(src), path, func() (*runtime.Runtime, func(), error) {
+			return s.rt, func() {}, nil
+		})
+	}
+	return s.runWith(ctx, string(src), path, func() (*runtime.Runtime, func(), error) {
+		page, err := browser.Connect(s.endpoint).IsolatedPage(ctx)
+		if err != nil {
+			return nil, nil, fmt.Errorf("agent: open a browser context for the hunt: %w", err)
+		}
+		rt := runtime.New(s.cfg, page, s.logger)
+		rt.SetGlobalVars(globals)
+		return rt, func() { _ = page.Close() }, nil
+	})
+}
+
+// runWith runs a hunt once per @data: row, each row on the Runtime rowRuntime
+// gives it, released when the row is done. The caller holds s.mu.
+func (s *Session) runWith(ctx context.Context, huntScript, sourcePath string, rowRuntime func() (*runtime.Runtime, func(), error)) (RunOutcome, error) {
 
 	hunt, perr := dsl.Parse(strings.NewReader(huntScript))
 	if perr != nil {
@@ -540,7 +582,16 @@ func (s *Session) run(ctx context.Context, huntScript, sourcePath string) (RunOu
 	// page doesn't repeat the same URL on every StepOutcome.
 	prevURL := ""
 	for _, row := range rows {
-		hr, err := s.rt.RunHunt(ctx, hunt, row)
+		rt, release, rerr := rowRuntime()
+		if rerr != nil {
+			return out, rerr
+		}
+		hr, err := rt.RunHunt(ctx, hunt, row)
+		if url := lastURL(hrResults(hr)); url != "" {
+			out.URL = url
+			out.Page = rt.PageName(url)
+		}
+		release()
 		if err != nil && runErr == nil {
 			runErr = err
 		}
@@ -556,17 +607,21 @@ func (s *Session) run(ctx context.Context, huntScript, sourcePath string) (RunOu
 		for _, r := range hr.Results {
 			so := outcomeFrom(r, errFromResult(r))
 			if so.URL == prevURL {
-				so.URL = ""
+				so.URL, so.Page = "", ""
 			} else if so.URL != "" {
 				prevURL = so.URL
 			}
 			out.Results = append(out.Results, so)
 		}
-		if url := lastURL(hr.Results); url != "" {
-			out.URL = url
-		}
 	}
 	return out, runErr
+}
+
+func hrResults(hr *explain.HuntResult) []explain.ExecutionResult {
+	if hr == nil {
+		return nil
+	}
+	return hr.Results
 }
 
 // errFromResult reconstructs a non-nil error for a recorded failed step so
@@ -600,6 +655,7 @@ func outcomeFrom(res explain.ExecutionResult, execErr error) StepOutcome {
 		Action: res.ActionPerformed,
 		Value:  res.ActionValue,
 		URL:    res.PageURL,
+		Page:   res.PageName,
 		Score:  res.WinnerScore,
 		Error:  res.Error,
 	}
@@ -620,14 +676,19 @@ func outcomeFrom(res explain.ExecutionResult, execErr error) StepOutcome {
 // topCandidates trims the ranked list to the n most descriptive labels.
 func topCandidates(cands []explain.Candidate, n int) []Cand {
 	out := make([]Cand, 0, n)
+	// One label once: three "Add to basket" buttons told an agent nothing it
+	// could act on, and took the places of the labels that might have.
+	seen := map[string]bool{}
 	for _, c := range cands {
 		if len(out) >= n {
 			break
 		}
 		label := candidateLabel(c)
-		if label == "" {
+		key := strings.ToLower(strings.TrimSpace(label))
+		if label == "" || seen[key] {
 			continue
 		}
+		seen[key] = true
 		out = append(out, Cand{Text: label, Score: c.Score.Total})
 	}
 	if len(out) == 0 {
@@ -645,45 +706,6 @@ func candidateLabel(c explain.Candidate) string {
 		}
 	}
 	return ""
-}
-
-// MapBudget bounds a Map call so the result stays cheap for an LLM prompt.
-type MapBudget struct {
-	// MaxPerGroup caps how many elements are returned per landmark group.
-	// 0 → DefaultMaxPerGroup.
-	MaxPerGroup int
-	// IncludeUnlabeled keeps elements with no human-visible label. Off by
-	// default — unlabeled controls are rarely useful targets for an agent.
-	IncludeUnlabeled bool
-}
-
-// DefaultMaxPerGroup is the per-group cap when MapBudget.MaxPerGroup is 0.
-const DefaultMaxPerGroup = 8
-
-// MapElement is one interactive element in a PageMap group.
-type MapElement struct {
-	Label string `json:"label"`
-	Role  string `json:"role"`
-	// Editable marks inputs an agent can FILL (omitted when false).
-	Editable bool `json:"editable,omitempty"`
-}
-
-// MapGroup is a landmark region and its (budgeted) elements.
-type MapGroup struct {
-	// Name is the landmark label ("Page", "Main", "Nav: …", "… [shadow]").
-	Name string `json:"name"`
-	// Elements are the kept, deduped, capped elements in this group.
-	Elements []MapElement `json:"elements"`
-	// Truncated is how many elements were dropped by the per-group cap.
-	Truncated int `json:"truncated,omitempty"`
-}
-
-// PageMap is the landmark-grouped, budgeted view of the current page. Groups
-// are ordered for an agent: Page first, then useful landmarks (Main / forms /
-// results), then chrome (header / nav / footer), then the rest alphabetically.
-type PageMap struct {
-	URL    string     `json:"url,omitempty"`
-	Groups []MapGroup `json:"groups"`
 }
 
 // Map returns a landmark-grouped, budgeted scan of the page currently loaded
@@ -705,6 +727,24 @@ func (s *Session) Map(ctx context.Context, budget MapBudget) (PageMap, error) {
 	if err != nil {
 		return PageMap{}, fmt.Errorf("agent: map: %w", err)
 	}
+	// Every iframe the engine enters, as steps reach into them: a payment
+	// form or a widget in a frame used to be missing from the map while
+	// CLICK and FILL found it, so an agent was never shown what it could
+	// act on there. A frame's groups are named after the frame; one that
+	// cannot be scanned is left out, as the snapshot leaves it out.
+	for _, f := range s.rt.Frames(ctx) {
+		fctx, cancel := context.WithTimeout(ctx, frameScanTimeout)
+		fg, ferr := scan.ScanCurrentPageFull(fctx, f.Page)
+		cancel()
+		if ferr != nil {
+			continue
+		}
+		where := frameName(f.URL)
+		for name, els := range fg {
+			key := name + " (in frame " + where + ")"
+			groups[key] = append(groups[key], els...)
+		}
+	}
 
 	max := budget.MaxPerGroup
 	if max <= 0 {
@@ -712,7 +752,7 @@ func (s *Session) Map(ctx context.Context, budget MapBudget) (PageMap, error) {
 	}
 
 	url, _ := s.rt.Page().CurrentURL(ctx)
-	pm := PageMap{URL: url}
+	pm := PageMap{URL: url, Page: s.rt.PageName(url)}
 
 	names := make([]string, 0, len(groups))
 	for name := range groups {
@@ -740,6 +780,22 @@ func (s *Session) Map(ctx context.Context, budget MapBudget) (PageMap, error) {
 		pm.Groups = append(pm.Groups, g)
 	}
 	return pm, nil
+}
+
+// frameScanTimeout bounds the scan of one iframe, so an ad frame that hangs
+// does not stall the map.
+const frameScanTimeout = 2 * time.Second
+
+// frameName is how a frame's groups are told apart in the map: its host, or
+// its URL when it has none (about:blank, a data: URL).
+func frameName(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return u.Host
+	}
+	if raw == "" {
+		return "about:blank"
+	}
+	return raw
 }
 
 // dedupeUseful drops unlabeled (unless allowed) and duplicate-label elements,

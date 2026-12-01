@@ -13,16 +13,18 @@ the working tree.
 
 ## Needs verifying
 
-### 1. Only Windows, only launch mode
+### 1. ~~Only Windows, only launch mode~~ — mostly done
 
-Everything was exercised on one Windows machine against one Chrome.
-
-- **Linux and macOS**: never run. The engine cross-compiles, but Chrome
-  discovery, temp profiles and path handling are the usual places this bites.
-- **`attach` mode**: never driven end-to-end against a real running Chrome. The
-  config resolution is unit-tested; the actual attach path is not. Specifically
-  unverified: that the browser is genuinely *left open* on close, which is the
-  behaviour documented in three places.
+- **Linux and macOS: done.** CI runs the unit tests and the whole e2e suite on
+  Linux with Chrome and Firefox. On macOS (Apple M1, Chrome 157–158, the
+  installed Firefox) the whole e2e suite, the quickstart hunts, both demos,
+  `manul mcp` against live sites and both benchmarks ran through November.
+- **`attach` mode: driven, not the whole of it.** `examples/token-bench`
+  attaches `manul map`, `manul run-step` and `manul-mcp --cdp` to a Chrome it
+  launched itself, and each call left that Chrome open for the next. Not
+  driven: `browser_mode: attach` from `manul.config.json` under `manul run`
+  (only `--cdp` is), and attaching to a person's everyday browser, where §8
+  applies.
 - **The What-If REPL**: implemented and unit-tested, never driven interactively.
   It needs a TTY, so it has to be tried by hand: `manul <file> --debug`, then
   `w`, then `!execute`.
@@ -44,11 +46,16 @@ several goroutines at once. The code is written for that and the pool wiring
 compiles, but no test runs hooks under real parallelism. Race detector on a
 multi-hunt tagged run would settle it.
 
-### 4. `run-suite` session semantics
+### 4. ~~`run-suite` session semantics~~ — done
 
-All hunts in a suite share one browser session, so state can leak between them.
-Nobody has decided whether that is correct or whether each hunt should get a
-fresh page. Decide, then write it into the contract either way.
+Decided: every run of a hunt starts in a browser context of its own — each
+`@data:` row, each retry — under `manul run` with any number of workers, the
+daemon, and a session's `run-suite`, on Chromium and Firefox (config
+`isolate`, default true; `--isolate=false` shares one tab as before). Measured
+first: with one worker a cookie and localStorage passed to the next hunt on
+both browsers, and on Firefox with two workers as well. A browser the run
+attached to, or launched on a profile it was given, is the person's and is
+shared. The config, CLI and protocol contracts say so.
 
 ### 5. Reverse-call nesting depth
 
@@ -244,17 +251,119 @@ with `credentials_enable_service`, `password_manager_enabled` and
 `password_manager_leak_detection` off in `Default/Preferences` it did not. An
 attached browser's profile is not the engine's to rewrite.
 
-What would close it, roughly in order of cost:
+Done:
 
-- **Say so.** The contract and the attach docs should warn that a browser with
-  its password manager on can swallow clicks after a login.
-- **Detect it.** A click whose target received no `click` event is a click that
-  went somewhere else. `clickPoint` already asks the page what is on top before
-  clicking (`pagejs.CoveredBy`); asking afterwards whether the element saw the
-  event would turn this, and any other lost click, into a failed step instead
-  of a passing one.
-- **Avoid it.** Find a CDP way to dismiss or suppress the bubble for the
-  session without touching the profile.
+- **Said so**, in the DSL contract's CLICK and in the integration guide.
+- **Detected.** CLICK, DOUBLE CLICK and RIGHT CLICK count the pointer events
+  the element's document receives (`pagejs.ArmPointerWatch`,
+  `runtime.pointerAction`). None means the click went elsewhere: it is made
+  once more — the page saw nothing, so that cannot act twice — and a second
+  miss fails the step instead of passing it. A window listener in the capture
+  phase rather than one on the element, because an element may replace itself
+  under the pointer (the hover fixture).
+
+Still open:
+
+- **Intermittent, and not yet seen caught.** A local login form over http
+  never brought the trap back: Chrome's "Save password?" bubble takes no
+  clicks, in a window or headless, and the page got every event. On Sauce Demo
+  the likely culprit is the warning that the password was found in a
+  data breach (`secret_sauce` is in the breach lists), which needs a known
+  leaked password on a real site and a hash prefix of it sent to Google, so it
+  was checked by hand on 2026-11-26: it bit in the morning runs and once in
+  the evening, with the engine from before the click check, and not in ten
+  other runs — in a window and headless, with and without `--no-first-run`
+  and `--lang`, old engine and new alike. It depends, most likely, on whether
+  the breach check answers before the next click. The click check fired in
+  none of those runs, falsely or otherwise, and the e2e suite is green with
+  it; whether the second click gets through when the trap does bite, or only
+  the clear failure, is still unknown. The recipe that reproduced it: a fresh
+  headless Chrome profile with nothing written to it (password manager on),
+  the Sauce Demo sign-in and an Add to cart through `manul run --cdp`, run
+  several times with the old engine and the new in turn.
+- **Avoid it.** A CDP way to dismiss or suppress the prompt for the session,
+  without touching a profile that is not the engine's.
+- DRAG's press and HOVER are checked where they land (a press that reaches
+  another element is stopped and made again; a hover is asked `:hover`), but
+  neither is counted the way a click is, so a drag or hover that reaches no
+  element of the page at all passes. The custom-dropdown clicks inside SELECT
+  are not checked either.
+
+### 9. Manul as a Claude app extension
+
+`manul-mcp` exists (`MANUL_MCP_CONTRACT.md`): six tools and a prompt over stdio, tested by
+unit tests against a fake backend and a fake `manul serve`, and end to end on
+Chrome and Firefox. It is a program of its own, not `manul mcp` as it was
+until 0.1.7: it carries no engine and drives `manul serve --stdio`, so an
+organisation's policy can block the MCP server without blocking the engine,
+or the other way round, and the release ships it in archives of its own.
+What is missing is everything between it and a person installing it:
+
+- **An MCP Bundle (`.mcpb`) for Claude Desktop** — a `manifest.json` and the
+  platform binaries, with the browser, headless, profile directory, `--cdp`
+  endpoint and locale as user settings. The release workflow already builds
+  both programs for six targets; the bundle would carry `manul-mcp` and the
+  `manul` it starts, and be one more artifact on the release.
+  Check the current MCPB manifest format and the extension directory's
+  submission requirements first: they have changed before (Desktop
+  Extensions `.dxt` became MCPB).
+- **A Claude Code plugin** — the MCP server configuration. What a skill would
+  have carried, how to build a test suite, the server serves itself
+  (`suite_guide`, the `build_test_suite` prompt), so it reaches Claude Desktop
+  too and cannot fall behind the engine: its example project runs in e2e.
+- **The suite guide has not built a suite for a real app yet.** It was
+  written against the quickstart site and checked there; the first project a
+  person builds with it will show what it leaves out.
+- **Driven by real Claude apps, by hand only.** Claude Desktop started it
+  from `claude_desktop_config.json` and a Claude Code session used its tools
+  on live sites (books.toscrape, YouTube on Firefox); what that found is
+  fixed and has fixtures. No ordinary chat in Claude Desktop has been tried.
+- **§missing 8 first.** An extension will usually be pointed at a person's
+  own browser, which is exactly where the password manager swallows clicks.
+
+### 10. Single-page apps the route wait does not see
+
+A CLICK, PRESS or SELECT waits for the fetch and XHR requests it started,
+for an address change they lead to, and for the page to draw the answer
+(`runtime.settleNavigation`, the `spa` and `spa_late` hunts): a route that
+changes at once (YouTube), one that changes when the server answers
+(Rozetka), and a click that only asks the server (Add to cart). The count is
+a preload script, so an app's own saved `fetch` is counted too. What it does
+not cover:
+
+- **Requests through a service worker's own fetch, WebSocket or
+  EventSource.** The DOM wait still applies; the request is not seen.
+- **The first document of a page the engine did not open**: a tab a click
+  opened, or the tab of a browser it attached to, gets the preload only from
+  its next navigation, and before that the count is installed at the first
+  step, after an app may have kept its `fetch`.
+- **A request held open** — a long poll that starts inside the action's
+  window — costs the action the 5s cap. A page that polls on its own is not
+  counted unless a poll starts in that window.
+- **A frame's own route.** Only the top document is watched; a single-page
+  app inside an iframe is waited for as before.
+
+DOUBLE CLICK and RIGHT CLICK wait for what they set off as CLICK does
+(`dblclick.hunt`); they waited for nothing.
+
+### 11. Page objects
+
+Done: page names in the DSL (`NAVIGATE to 'Shop'`, `VERIFY that the page is`,
+`IF the page is`, `page_name` in every result); page files in `pages/`
+(`@page`, `@url`, `@expect`, actions used as `USE Login.SignIn` with no
+`@import`, and views of a single-page app told apart by `@expect`), with
+several addresses and `*` patterns in `@url` (`/catalogue/*/index.html`); custom
+controls found by a page's name before its title; and `manul.Page` / `Page`
+in the Python and Node bindings, which ask the engine whether their page is
+open. The suite guide's example project is built from page files and runs in
+e2e. The demos' page objects are the bindings' `Page`; a single `step` of
+`USE Login.SignIn`, and so the MCP `step` tool, runs the block; and a page
+file's paths name their pages on a site with a JSON fragment of its own too.
+What is left:
+
+- **The Python `Page` tests, and the Python demo's, ran without pytest** here
+  (there was none to run them under); they are plain functions pytest
+  collects, and CI runs them. The demo's page-object script passes.
 
 ---
 
@@ -264,7 +373,8 @@ What would close it, roughly in order of cost:
    what that left behind.
 2. ~~Decide the CLI extension story.~~ **Done** — `--hooks`, see §missing 1.
 3. Verify `attach` end-to-end, and on one non-Windows platform. (§verify 1)
-4. Settle `run-suite` session semantics and write it into the contract. (§verify 4)
+4. ~~Settle `run-suite` session semantics and write it into the contract.~~
+   **Done** — each hunt starts in a browser context of its own. (§verify 4)
 5. Conformance suite. (§missing 2)
 6. ~~Set the two registries up, push a version bump, and watch `publish.yml`
    run.~~ **Done** for 0.1.2 — see §missing 4 for the one job that has yet to

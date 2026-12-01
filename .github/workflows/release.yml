@@ -1,7 +1,11 @@
 name: Release
 
-# Cross-compiles the engine for every target and publishes the binaries as a
-# GitHub Release whenever the engine version changes on main. Safe to run on
+# Cross-compiles the engine and the MCP server for every target and publishes
+# the binaries as a GitHub Release whenever the engine version changes on main.
+# They are two archives per target, manul_* and manul-mcp_*, because they are
+# two programs: an organisation's policy may allow one and block the other.
+# manul-mcp finds the engine beside it, so the two unpacked into one directory
+# work together. Safe to run on
 # every push: it no-ops when a release for the current version already exists,
 # and can be started by hand to (re)build the current one.
 #
@@ -81,6 +85,9 @@ jobs:
           compare node \
             "$(node -p "require('./bindings/node/package.json').version")" \
             bindings/node/package.json
+          compare manul-mcp \
+            "$(sed -n 's/^const version = "\(.*\)"$/\1/p' core/cmd/manul-mcp/main.go)" \
+            core/cmd/manul-mcp/main.go
 
           # Contracts describe shipped behaviour, so they name the version that
           # ships. MANUL_DEBUG_CONTRACT is the exception: it carries its own
@@ -152,24 +159,26 @@ jobs:
           mkdir -p ../dist
           for target in $TARGETS; do
             goos="${target%/*}"; goarch="${target#*/}"
-            name="manul"
-            if [ "$goos" = "windows" ]; then name="manul.exe"; fi
             echo "::group::$target"
-            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-              go build -trimpath -o "../dist/$name" ./cmd/manul
+            for program in manul manul-mcp; do
+              name="$program"
+              if [ "$goos" = "windows" ]; then name="$program.exe"; fi
+              CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+                go build -trimpath -o "../dist/$name" "./cmd/$program"
 
-            stage="../dist/stage"
-            mkdir -p "$stage"
-            mv "../dist/$name" "$stage/"
-            cp ../LICENSE ../README.md "$stage/"
+              stage="../dist/stage"
+              mkdir -p "$stage"
+              mv "../dist/$name" "$stage/"
+              cp ../LICENSE ../README.md "$stage/"
 
-            base="manul_${{ needs.check.outputs.version }}_${goos}_${goarch}"
-            if [ "$goos" = "windows" ]; then
-              ( cd "$stage" && zip -q -r "../$base.zip" . )
-            else
-              tar -czf "../dist/$base.tar.gz" -C "$stage" .
-            fi
-            rm -rf "$stage"
+              base="${program}_${{ needs.check.outputs.version }}_${goos}_${goarch}"
+              if [ "$goos" = "windows" ]; then
+                ( cd "$stage" && zip -q -r "../$base.zip" . )
+              else
+                tar -czf "../dist/$base.tar.gz" -C "$stage" .
+              fi
+              rm -rf "$stage"
+            done
             echo "::endgroup::"
           done
           ls -lh ../dist
@@ -177,20 +186,22 @@ jobs:
       # The version constant is compiled in, so this is the only check that the
       # thing being uploaded reports what the release claims. It runs on the
       # linux/amd64 build because that is the one this runner can execute.
-      - name: The binary must report the released version
+      - name: The binaries must report the released version
         run: |
           set -euo pipefail
-          mkdir -p smoke && tar -xzf "dist/manul_${{ needs.check.outputs.version }}_linux_amd64.tar.gz" -C smoke
-          got=$(./smoke/manul --version)
-          want="manul ${{ needs.check.outputs.version }}"
-          echo "$got"
-          [ "$got" = "$want" ] || { echo "::error::binary says '$got', release is '$want'"; exit 1; }
+          for program in manul manul-mcp; do
+            mkdir -p "smoke/$program" && tar -xzf "dist/${program}_${{ needs.check.outputs.version }}_linux_amd64.tar.gz" -C "smoke/$program"
+            got=$("./smoke/$program/$program" --version)
+            want="$program ${{ needs.check.outputs.version }}"
+            echo "$got"
+            [ "$got" = "$want" ] || { echo "::error::$program says '$got', release is '$want'"; exit 1; }
+          done
 
       - name: Checksums
         working-directory: dist
         run: |
           set -euo pipefail
-          sha256sum manul_* > SHA256SUMS.txt
+          sha256sum manul_* manul-mcp_* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload artifacts to the run
@@ -206,7 +217,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "${{ needs.check.outputs.tag }}" dist/manul_* dist/SHA256SUMS.txt \
+          gh release create "${{ needs.check.outputs.tag }}" dist/manul_* dist/manul-mcp_* dist/SHA256SUMS.txt \
             --title "${{ needs.check.outputs.tag }}" \
             --generate-notes
 

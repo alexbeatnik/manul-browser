@@ -53,10 +53,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.6"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.1.6`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.7"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.1.7`). Bump this
 // together with the tag.
-const version = "0.1.6"
+const version = "0.1.7"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -113,6 +113,11 @@ func main() {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
+	case "mcp":
+		// The MCP server is a program of its own, so that a policy can allow
+		// one and block the other. It takes the same flags.
+		fmt.Fprintf(os.Stderr, "error: the MCP server is no longer part of manul: run manul-mcp, which ships beside it, with the same flags\n")
+		os.Exit(2)
 	case "scan":
 		if err := cmdScan(os.Args[2:]); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -154,7 +159,7 @@ func main() {
 // `manul ./pages` still runs such a directory.
 var subcommands = map[string]bool{
 	"run": true, "run-step": true, "read": true, "map": true, "schema": true,
-	"serve": true, "scan": true, "record": true, "daemon": true, "pages": true,
+	"serve": true, "mcp": true, "scan": true, "record": true, "daemon": true, "pages": true,
 	"controls": true, "help": true,
 }
 
@@ -193,6 +198,7 @@ func cmdRun(args []string) error {
 	timeout := fs.Duration("timeout", 0, "per-command timeout, e.g. 10s (default: the configured value, 5s)")
 	userDataDir := fs.String("user-data-dir", "", "browser profile directory (empty = unique temp dir per run)")
 	headless := fs.Bool("headless", false, "run the browser in headless mode")
+	isolate := fs.Bool("isolate", true, "give every run of a hunt a browser context of its own; --isolate=false shares one tab and its cookies across the run")
 	debug := fs.Bool("debug", false, "enable debug mode (pause on each step)")
 	explainMode := fs.Bool("explain", false, "enable explain mode (show targeting candidates)")
 	screenshot := fs.String("screenshot", "on-fail", "screenshot mode: none, on-fail, always")
@@ -208,10 +214,14 @@ func cmdRun(args []string) error {
 	breakLinesStr := fs.String("break-lines", "", "comma-separated line numbers to pause on (debugging)")
 	hooksScript := fs.String("hooks", "", "path to a hook script (.py, .js, or an executable) providing custom controls, CALL HOST handlers and suite hooks")
 	showVersion := fs.Bool("version", false, "show engine version and exit")
+	var flagVars runVarFlag
+	fs.Var(&flagVars, "var", "set a variable for every hunt, replacing a hunt's @var of that name: --var site=https://staging.example.com (repeatable; MANUL_VAR_<name> does the same from the environment)")
 
-	var target string
+	// Every positional is a target. Only the first used to count, so
+	// `manul run tests/*.hunt` ran one file and said nothing of the rest.
+	var targets []string
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: manul <hunt-file|directory|-> [flags]\n\n  Use '-' as target to read the hunt script from stdin.\n\nFlags:\n")
+		fmt.Fprintf(os.Stderr, "usage: manul <hunt-file|directory|-> [more files or directories] [flags]\n\n  Use '-' as target to read the hunt script from stdin.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 
@@ -221,9 +231,7 @@ func cmdRun(args []string) error {
 			return err
 		}
 		if fs.NArg() > 0 {
-			if target == "" {
-				target = fs.Arg(0)
-			}
+			targets = append(targets, fs.Arg(0))
 			remaining = fs.Args()[1:]
 		} else {
 			remaining = nil
@@ -236,9 +244,18 @@ func cmdRun(args []string) error {
 		return nil
 	}
 
-	if target == "" {
+	if len(targets) == 0 {
 		fs.Usage()
 		return fmt.Errorf("hunt file or directory path is required")
+	}
+	for _, t := range targets {
+		if t == "-" && len(targets) > 1 {
+			return fmt.Errorf("'-' reads one hunt from stdin and cannot be combined with other targets")
+		}
+	}
+	runVars, err := collectRunVars(flagVars, os.Environ())
+	if err != nil {
+		return err
 	}
 
 	// stdinHunt is populated when target is "-": read the .hunt script from
@@ -246,22 +263,30 @@ func cmdRun(args []string) error {
 	// working directory in that mode (no source path to anchor against).
 	var stdinHunt *dsl.Hunt
 	var huntFiles []string
-	if target == "-" {
-		h, perr := dsl.Parse(os.Stdin)
+	if targets[0] == "-" {
+		h, perr := dsl.ParseWithVars(os.Stdin, runVars)
 		if perr != nil {
 			return fmt.Errorf("parse stdin: %w", perr)
 		}
 		h.SourcePath = "<stdin>"
 		stdinHunt = h
 	} else {
-		// Collect .hunt files from target.
-		var err error
-		huntFiles, err = collectHuntFiles(target)
-		if err != nil {
-			return err
-		}
-		if len(huntFiles) == 0 {
-			return fmt.Errorf("no .hunt files found in %q", target)
+		// Collect .hunt files from every target, each file once.
+		seenFile := map[string]bool{}
+		for _, t := range targets {
+			files, err := collectHuntFiles(t)
+			if err != nil {
+				return err
+			}
+			if len(files) == 0 {
+				return fmt.Errorf("no .hunt files found in %q", t)
+			}
+			for _, f := range files {
+				if !seenFile[f] {
+					seenFile[f] = true
+					huntFiles = append(huntFiles, f)
+				}
+			}
 		}
 	}
 
@@ -339,6 +364,9 @@ func cmdRun(args []string) error {
 	if *headless {
 		cfg.Headless = true
 	}
+	if passed["isolate"] {
+		cfg.Isolate = *isolate
+	}
 	if *executablePath != "" {
 		cfg.ExecutablePath = executablePath
 	}
@@ -407,7 +435,7 @@ func cmdRun(args []string) error {
 		fmt.Fprintf(os.Stderr, "🐾 Manul: found %d hunt file(s)\n", len(huntFiles))
 		// Pre-parse all hunts so we can decide between sequential and parallel modes.
 		for _, huntFile := range huntFiles {
-			hunt, err := dsl.ParseFile(huntFile)
+			hunt, err := dsl.ParseFileWithVars(huntFile, runVars)
 			if err != nil {
 				logger.Error("parse %q: %v", huntFile, err)
 				parseFailed++
@@ -598,6 +626,13 @@ func newRuntimeWithStreaming(cfg config.Config, page browser.Page, logger *utils
 // "first available page", which matches Chrome's most-recently-active
 // tab in practice.
 func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts outputOpts, cdpEndpoint, userDataDir, tabURLSubstr string, logger *utils.Logger, gctx *lifecycle.GlobalContext) int {
+	// Every run of a hunt — each @data: row, each retry — gets a browser
+	// context of its own. The hunts of a run shared one tab and one profile,
+	// so a cookie or a sign-in one left behind was there for the next, and
+	// a test passed or failed by the order it ran in. A browser the run
+	// attached to, a profile it was given and a tab it was pointed at are the
+	// person's, and are used as they are.
+	isolated := cfg.Isolate && cdpEndpoint == "" && userDataDir == "" && tabURLSubstr == ""
 	if cdpEndpoint == "" {
 		opts := browser.DefaultLaunchOptions()
 		opts.Browser = cfg.Browser
@@ -610,6 +645,7 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			opts.Channel = *cfg.Channel
 		}
 		opts.Locale = cfg.Locale
+		opts.Args = cfg.BrowserArgs
 		engine, err := browser.NormalizeEngine(opts.Browser)
 		if err != nil {
 			logger.Error("%v", err)
@@ -667,9 +703,12 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 		b := browser.Connect(cfg.CDPEndpoint)
 		var page browser.Page
 		var err error
-		if tabURLSubstr != "" {
+		switch {
+		case isolated:
+			// Each attempt opens a page of its own, below.
+		case tabURLSubstr != "":
 			page, err = b.PageMatching(ctx, tabURLSubstr)
-		} else {
+		default:
 			page, err = b.FirstPage(ctx)
 		}
 		if err != nil {
@@ -678,7 +717,9 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			continue
 		}
 		func() {
-			defer page.Close()
+			if page != nil {
+				defer page.Close()
+			}
 
 			// One pass per @data: row; a hunt without a data file is a single
 			// row with nothing in it.
@@ -708,7 +749,16 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 					if attempt > 1 {
 						fmt.Fprintf(os.Stderr, "\n🔄 RETRY %d/%d for %s\n", attempt-1, cfg.Retries, filename)
 					}
-					rt := newRuntimeWithStreaming(cfg, page, logger, opts, gctx)
+					on := page
+					if isolated {
+						fresh, err := b.IsolatedPage(ctx)
+						if err != nil {
+							return nil, fmt.Errorf("open a browser context for the hunt: %w", err)
+						}
+						defer fresh.Close()
+						on = fresh
+					}
+					rt := newRuntimeWithStreaming(cfg, on, logger, opts, gctx)
 					return rt.RunHunt(ctx, hunt, row)
 				})
 				if runErr != nil {
@@ -1067,13 +1117,20 @@ func printResult(result any, opts outputOpts, logger *utils.Logger) {
 func cmdDaemon(args []string) error {
 	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
 	headless := fs.Bool("headless", false, "run browser in headless mode")
+	isolate := fs.Bool("isolate", true, "give every run of a hunt a browser context of its own")
 	verbose := fs.Bool("verbose", false, "enable verbose logging")
 	browserType := fs.String("browser", "chromium", "browser engine: chromium (CDP) or firefox (WebDriver BiDi)")
 	screenshot := fs.String("screenshot", "on-fail", "screenshot mode: none, on-fail, always")
 	htmlReport := fs.Bool("html-report", false, "generate HTML report after each run")
+	var flagVars runVarFlag
+	fs.Var(&flagVars, "var", "set a variable for every hunt, replacing a hunt's @var of that name (repeatable; MANUL_VAR_<name> does the same from the environment)")
 	positionals, perr := parseInterleaved(fs, args)
 	if perr != nil {
 		return perr
+	}
+	runVars, err := collectRunVars(flagVars, os.Environ())
+	if err != nil {
+		return err
 	}
 	var dir string
 	if len(positionals) > 0 {
@@ -1087,13 +1144,31 @@ func cmdDaemon(args []string) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	cfg.Headless = *headless
-	cfg.Verbose = *verbose
-	cfg.Browser = *browserType
-	cfg.Screenshot = *screenshot
-	cfg.HTMLReport = *htmlReport
+	// A flag overrides config and env only when it was passed, as for `manul
+	// run`: copying every default across undid "headless": true and
+	// "browser": "firefox" from manul.config.json and MANUL_*.
+	passed := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { passed[f.Name] = true })
+	if passed["headless"] {
+		cfg.Headless = *headless
+	}
+	if passed["isolate"] {
+		cfg.Isolate = *isolate
+	}
+	if passed["verbose"] {
+		cfg.Verbose = *verbose
+	}
+	if passed["browser"] {
+		cfg.Browser = *browserType
+	}
+	if passed["screenshot"] {
+		cfg.Screenshot = *screenshot
+	}
+	if passed["html-report"] {
+		cfg.HTMLReport = *htmlReport
+	}
 	logLevel := utils.LogLevelInfo
-	if *verbose {
+	if cfg.Verbose {
 		logLevel = utils.LogLevelDebug
 	}
 	logger := utils.NewLogger(nil).WithLevel(logLevel)
@@ -1106,7 +1181,7 @@ func cmdDaemon(args []string) error {
 		<-sigCh
 		cancel()
 	}()
-	return daemon.Run(ctx, dir, cfg, logger)
+	return daemon.RunWithVars(ctx, dir, cfg, logger, runVars)
 }
 
 // cmdRecord handles the `record` subcommand.
@@ -1264,7 +1339,7 @@ func printUsage() {
 	fmt.Fprintf(os.Stderr, `Manul — deterministic DSL-first browser automation
 
 Usage:
-  manul <target> [flags]               Run .hunt files in target (file or directory)
+  manul <target>... [flags]            Run .hunt files in each target (file or directory)
   manul - [flags]                      Read a single hunt script from stdin
   manul run <target> [flags]           Explicit run subcommand
   manul run-step '<command>' [flags]   Execute a single DSL command (--compact for agent StepOutcome)
@@ -1284,10 +1359,14 @@ Core Flags:
                       for CDP, ws://host:port/session for WebDriver BiDi
   --user-data-dir DIR Browser profile directory (default: unique temp dir per run)
   --headless          Run the browser in headless mode
+  --isolate=false     Share one tab, its cookies and storage across the run's hunts
+                      (default: each run of a hunt gets a browser context of its own)
   --verbose           Enable verbose debug logging
   --json              Output structured JSON result to stdout
   --timeout DURATION  Per-command timeout (default: 5s)
   --tags TAGS         Filter hunt files by tags (comma-separated)
+  --var NAME=VALUE    Set {NAME} for every hunt, over its @var (repeatable;
+                      MANUL_VAR_NAME in the environment does the same)
   --retries N         Retry failed hunt files up to N times (pass on retry = flaky)
   --screenshot MODE   Save a page screenshot under screenshots/ per step:
                       on-fail (default), always, none
@@ -1315,6 +1394,7 @@ Examples:
   manul .
   manul --workers 4 tests/
   manul --tags smoke tests/
+  manul tests/ --var site=https://staging.example.com
   manul run-step "Click the 'Login' button" --cdp http://127.0.0.1:9222
   manul run-step "Click 'Checkout'" --compact --cdp http://127.0.0.1:9222
   manul read "Order total" --cdp http://127.0.0.1:9222

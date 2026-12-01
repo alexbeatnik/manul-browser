@@ -76,6 +76,8 @@ func newBiDiPage(ctx context.Context, conn *bidi.Conn, contextID string) (*BiDiP
 	if err := bidi.SubscribeEvents(ctx, conn, []string{bidi.ResponseCompleted}, []string{contextID}); err != nil {
 		return nil, fmt.Errorf("browser: subscribe %s: %w", bidi.ResponseCompleted, err)
 	}
+	// Best effort, as on CDP: see pagejs.RequestWatchFunction.
+	_ = bidi.AddPreloadScript(ctx, conn, pagejs.RequestWatchFunction, []string{contextID})
 	return &BiDiPage{conn: conn, contextID: contextID}, nil
 }
 
@@ -123,6 +125,36 @@ func (b *BiDiBrowser) PageMatching(ctx context.Context, urlSubstr string) (Page,
 func (b *BiDiBrowser) NewPage(ctx context.Context) (Page, error) {
 	page, _, err := b.OpenTarget(ctx, "about:blank")
 	return page, err
+}
+
+// IsolatedPage opens a tab in a new user context (browser.createUserContext),
+// which Close removes with the tab.
+func (b *BiDiBrowser) IsolatedPage(ctx context.Context) (Page, error) {
+	conn, err := sharedConn(ctx, b.endpoint)
+	if err != nil {
+		return nil, err
+	}
+	user, err := bidi.CreateUserContext(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("browser: %w", err)
+	}
+	release := func() {
+		done, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = bidi.RemoveUserContext(done, conn, user)
+	}
+	contextID, err := bidi.CreateContextIn(ctx, conn, user)
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("browser: create context: %w", err)
+	}
+	page, err := newBiDiPage(ctx, conn, contextID)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	page.release = release
+	return page, nil
 }
 
 // OpenTarget creates a new tab at url and returns it with its context id, for
@@ -173,7 +205,17 @@ type BiDiPage struct {
 	contextID string
 	// mocks is nil until the first MOCK: no request is blocked before then.
 	mocks *mockTable
+	// intercept and mockSub are what the first MOCK set up, for Close to
+	// take away again.
+	intercept string
+	mockSub   *bidi.Subscription
+	// release, when set, disposes of what the page was opened in: the user
+	// context of an IsolatedPage, with its tab.
+	release func()
 }
+
+// Engine is the browser this page is in: Firefox, over WebDriver BiDi.
+func (p *BiDiPage) Engine() string { return EngineFirefox }
 
 // ContextID exposes the browsing-context id this page drives.
 func (p *BiDiPage) ContextID() string { return p.contextID }
@@ -343,6 +385,7 @@ func (p *BiDiPage) Mock(ctx context.Context, rule MockRule) error {
 		// for everything not already cached.
 		_ = bidi.BypassCache(ctx, p.conn, p.contextID)
 		p.mocks = &mockTable{}
+		p.intercept, p.mockSub = intercept, sub
 		go p.answerBlocked(sub, intercept)
 	}
 	p.mocks.set(rule)
@@ -598,4 +641,29 @@ func (p *BiDiPage) frameContextID(ctx context.Context, frameIndex int) (string, 
 // Close releases the page handle. The connection stays open because it is
 // shared with every other page of this browser; the tab itself is closed by
 // CloseTarget, and the browser by Process.Close.
-func (p *BiDiPage) Close() error { return nil }
+// Close ends what this page set up on the browser. It leaves the connection
+// open: every page of this Firefox shares it.
+//
+// A run gives each hunt a page of its own on the same tab. The intercept the
+// last one's MOCK made stayed on the tab, and its rules went on answering:
+// a hunt that mocked the quotes API made every hunt after it, in the same
+// Firefox, read the mocked quotes. Over CDP each page has a connection of its
+// own, and closing it ends its interception.
+func (p *BiDiPage) Close() error {
+	if p.release != nil {
+		defer func() {
+			p.release()
+			p.release = nil
+		}()
+	}
+	if p.mockSub == nil {
+		return nil
+	}
+	p.mocks.clear()
+	p.mockSub.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), mockAnswerTimeout)
+	defer cancel()
+	err := bidi.RemoveIntercept(ctx, p.conn, p.intercept)
+	p.mockSub, p.intercept = nil, ""
+	return err
+}

@@ -1,0 +1,7 @@
+@title: A drag from an element that moves as the pointer reaches it
+STEP 1: The press that went to the notice is stopped, and the drag made from where the tile is now
+    NAVIGATE to @SITE@/moved_drag.html
+    DRAG 'Write tests' and drop it into 'Done'
+    VERIFY that 'Write tests moved to Done' is present
+    VERIFY that 'Pressed' is NOT present
+DONE.

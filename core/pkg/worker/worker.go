@@ -30,6 +30,13 @@ type Worker struct {
 	page    browser.Page
 	runtime *runtime.Runtime
 
+	// isolate gives every attempt a browser context of its own
+	// (config.Isolate); first is the page the browser started with, and
+	// isolated the context page the last attempt ran on.
+	isolate  bool
+	first    browser.Page
+	isolated browser.Page
+
 	allocator *PortAllocator
 	port      int
 
@@ -111,6 +118,8 @@ func NewWorker(ctx context.Context, opts Options) (*Worker, error) {
 		browser:   br,
 		page:      page,
 		runtime:   runtime.New(cfg, page, logger),
+		isolate:   cfg.Isolate,
+		first:     page,
 		allocator: opts.Allocator,
 		port:      port,
 	}, nil
@@ -187,11 +196,31 @@ func (w *Worker) Page() browser.Page { return w.page }
 // The mocks are the one part of that the Runtime does not hold: a rule lives
 // on the page, which the worker keeps for every hunt it runs. They are dropped
 // here by hand, or a hunt answers requests from the file before it.
-func (w *Worker) resetRuntime() {
+//
+// With isolation, the page is not kept either: each attempt gets a browser
+// context of its own, so cookies and storage do not pass from one hunt to the
+// next — or to whichever hunt the scheduler gave this worker after it.
+func (w *Worker) resetRuntime(ctx context.Context) error {
 	if p, ok := w.page.(interface{ ClearMocks() }); ok {
 		p.ClearMocks()
 	}
+	if w.isolate {
+		b, ok := w.browser.(interface {
+			IsolatedPage(context.Context) (browser.Page, error)
+		})
+		if ok {
+			fresh, err := b.IsolatedPage(ctx)
+			if err != nil {
+				return fmt.Errorf("open a browser context for the hunt: %w", err)
+			}
+			if w.isolated != nil {
+				_ = w.isolated.Close()
+			}
+			w.isolated, w.page = fresh, fresh
+		}
+	}
 	w.runtime = runtime.New(w.cfg, w.page, w.logger)
+	return nil
 }
 
 // Run executes a parsed hunt against the worker's page.
@@ -215,8 +244,13 @@ func (w *Worker) Close() error {
 	}
 	var firstErr error
 	w.closeOnce.Do(func() {
-		if w.page != nil {
-			if err := w.page.Close(); err != nil && firstErr == nil {
+		closed := map[browser.Page]bool{}
+		for _, p := range []browser.Page{w.isolated, w.page, w.first} {
+			if p == nil || closed[p] {
+				continue
+			}
+			closed[p] = true
+			if err := p.Close(); err != nil && firstErr == nil {
 				firstErr = err
 			}
 		}
