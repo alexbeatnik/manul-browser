@@ -13,16 +13,18 @@ the working tree.
 
 ## Needs verifying
 
-### 1. Only Windows, only launch mode
+### 1. ~~Only Windows, only launch mode~~ — mostly done
 
-Everything was exercised on one Windows machine against one Chrome.
-
-- **Linux and macOS**: never run. The engine cross-compiles, but Chrome
-  discovery, temp profiles and path handling are the usual places this bites.
-- **`attach` mode**: never driven end-to-end against a real running Chrome. The
-  config resolution is unit-tested; the actual attach path is not. Specifically
-  unverified: that the browser is genuinely *left open* on close, which is the
-  behaviour documented in three places.
+- **Linux and macOS: done.** CI runs the unit tests and the whole e2e suite on
+  Linux with Chrome and Firefox. On macOS (Apple M1, Chrome 157–158, the
+  installed Firefox) the whole e2e suite, the quickstart hunts, both demos,
+  `manul mcp` against live sites and both benchmarks ran through November.
+- **`attach` mode: driven, not the whole of it.** `examples/token-bench`
+  attaches `manul map`, `manul run-step` and `manul mcp --cdp` to a Chrome it
+  launched itself, and each call left that Chrome open for the next. Not
+  driven: `browser_mode: attach` from `manul.config.json` under `manul run`
+  (only `--cdp` is), and attaching to a person's everyday browser, where §8
+  applies.
 - **The What-If REPL**: implemented and unit-tested, never driven interactively.
   It needs a TTY, so it has to be tried by hand: `manul <file> --debug`, then
   `w`, then `!execute`.
@@ -281,7 +283,11 @@ Still open:
   several times with the old engine and the new in turn.
 - **Avoid it.** A CDP way to dismiss or suppress the prompt for the session,
   without touching a profile that is not the engine's.
-- DRAG, HOVER and the custom-dropdown clicks inside SELECT are not counted.
+- DRAG's press and HOVER are checked where they land (a press that reaches
+  another element is stopped and made again; a hover is asked `:hover`), but
+  neither is counted the way a click is, so a drag or hover that reaches no
+  element of the page at all passes. The custom-dropdown clicks inside SELECT
+  are not checked either.
 
 ### 9. Manul as a Claude app extension
 
@@ -331,7 +337,9 @@ not cover:
   counted unless a poll starts in that window.
 - **A frame's own route.** Only the top document is watched; a single-page
   app inside an iframe is waited for as before.
-- **DOUBLE CLICK and RIGHT CLICK** do not wait for requests at all.
+
+DOUBLE CLICK and RIGHT CLICK wait for what they set off as CLICK does
+(`dblclick.hunt`); they waited for nothing.
 
 ### 11. Page objects
 

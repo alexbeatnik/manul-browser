@@ -1,0 +1,10 @@
+@title: DOUBLE and RIGHT CLICK wait for what they ask the server
+# expect-output: after-double=[1] after-right=[2]
+STEP 1: Each click's request is back before the next step reads
+    NAVIGATE to @SITE@/dblclick.html
+    DOUBLE CLICK the 'Add one' button
+    EXTRACT the 'Count' into {a}
+    RIGHT CLICK the 'Add one' button
+    EXTRACT the 'Count' into {b}
+    PRINT "after-double=[{a}] after-right=[{b}]"
+DONE.

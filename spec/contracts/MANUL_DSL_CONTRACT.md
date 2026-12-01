@@ -121,7 +121,7 @@
       "uiText": "DOUBLE CLICK the ''",
       "snippet": "DOUBLE CLICK the '${1:target}'",
       "regex": null,
-      "description": "Double-clicks a resolved element. Detected by the 'double' + 'click' verbs (case-insensitive). A covered target fails the step, as for CLICK, and so does a double click the page never receives. The snapshot cache is dropped afterwards, so the next step sees what the double click opened. Interaction mode: clickable.",
+      "description": "Double-clicks a resolved element. Detected by the 'double' + 'click' verbs (case-insensitive). A covered target fails the step, as for CLICK, and so does a double click the page never receives. The snapshot cache is dropped afterwards, so the next step sees what the double click opened, and what it set off — a navigation, the fetch and XMLHttpRequest requests it started — is waited for as after a CLICK; it waited for nothing, and an EXTRACT after a double click that asked the server read the old value. Interaction mode: clickable.",
       "category": "interaction",
       "interactionMode": "clickable"
     },
@@ -340,7 +340,7 @@
       "uiText": "RIGHT CLICK ''",
       "snippet": "RIGHT CLICK '${1:target}'",
       "regex": "\\bRIGHT\\s+CLICK\\b",
-      "description": "Right-clicks a resolved element to open a context menu. A covered target fails the step, as for CLICK, and so does a right click the page never receives. The snapshot cache is dropped afterwards, so the next step can target an item of the menu it opened.",
+      "description": "Right-clicks a resolved element to open a context menu. A covered target fails the step, as for CLICK, and so does a right click the page never receives. The snapshot cache is dropped afterwards, so the next step can target an item of the menu it opened, and what it set off is waited for as after a CLICK.",
       "category": "interaction"
     },
     {

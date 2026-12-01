@@ -989,6 +989,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if e != nil {
 				err = e
 			} else {
+				rt.armNavigationWatch(ctx)
 				rt.acted = true
 				err = rt.pointerAction(ctx, winner, targetPath, x, y, func(x, y float64) error { return rt.page.DoubleClick(ctx, x, y) })
 				err = rt.settleAfterPointer(ctx, err)
@@ -998,6 +999,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if e != nil {
 				err = e
 			} else {
+				rt.armNavigationWatch(ctx)
 				rt.acted = true
 				err = rt.pointerAction(ctx, winner, targetPath, x, y, func(x, y float64) error { return rt.page.RightClick(ctx, x, y) })
 				err = rt.settleAfterPointer(ctx, err)
@@ -3281,15 +3283,17 @@ func (rt *Runtime) tryClickVisibleDropdownOption(ctx context.Context, targetPath
 }
 
 // settleAfterPointer finishes a double or right click: what was known about
-// the page is thrown away. Both exist to change the page — a context menu, an
-// inline editor — and the step that follows used to look for what they opened
-// in the snapshot taken before. That step waits for its target as any step
-// does; a fixed 300 ms here was paid whether the page did anything or not.
+// the page is thrown away, and what the click set off is waited for, as after
+// a CLICK. Both exist to change the page — a context menu, an inline editor —
+// and the step that follows used to look for what they opened in the snapshot
+// taken before. A double click that asked the server waited for nothing: the
+// EXTRACT after it read the old total.
 func (rt *Runtime) settleAfterPointer(ctx context.Context, err error) error {
 	if err != nil {
 		return err
 	}
 	rt.invalidateSnapshot()
+	rt.settleNavigation(ctx)
 	return nil
 }
 
