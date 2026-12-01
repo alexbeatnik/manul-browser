@@ -19,9 +19,9 @@ This is the engine itself, and the only implementation of it: the `.hunt` DSL, t
 
 ### Built for agents — and it's measurably cheaper on tokens
 
-An agent has to *see* a page before it can act. Playwright MCP shows it an accessibility snapshot of the whole page, and acts on elements through refs taken from it — refs that every action invalidates, so the next action needs a fresh snapshot. `manul map` emits a compact, landmark-grouped view of the labelled, interactive elements, and a step acts on a label, which does not go stale. `manul mcp` serves the same to Claude Desktop, Claude Code and any MCP client. Measured on the same Chrome with `cl100k_base` (2026-11-28, `@playwright/mcp` 0.0.86):
+An agent has to *see* a page before it can act. Playwright MCP shows it an accessibility snapshot of the whole page, and acts on elements through refs taken from it — refs that every action invalidates, so the next action needs a fresh snapshot. `manul map` emits a compact, landmark-grouped view of the labelled, interactive elements, and a step acts on a label, which does not go stale. `manul-mcp` serves the same to Claude Desktop, Claude Code and any MCP client. Measured on the same Chrome with `cl100k_base` (2026-11-28, `@playwright/mcp` 0.0.86):
 
-| | Playwright MCP | `manul mcp` | |
+| | Playwright MCP | Manul's MCP server | |
 | --- | ---: | ---: | --- |
 | Seeing a page — 8 pages, from a local fixture to Wikipedia and MDN | 258 – 60,593 | 29 – 3,287 | **1.7–18× fewer** (1.7–8.9× with no budget on `map`) |
 | A whole task — sign in, add to cart, check the cart on Sauce Demo | 4,480 (10 calls) | 539 (9 calls) | **8.3× fewer** |
@@ -218,14 +218,14 @@ Designed for LLM-driven authoring — the grouped output is easy for a model (or
 ### MCP server — Claude Desktop, Claude Code
 
 ```bash
-claude mcp add manul-browser -- manul mcp  # Claude Code
+claude mcp add manul-browser -- manul-mcp  # Claude Code
 ```
 
 ```json
-{ "mcpServers": { "manul-browser": { "command": "manul", "args": ["mcp"] } } }
+{ "mcpServers": { "manul-browser": { "command": "manul-mcp" } } }
 ```
 
-The second is Claude Desktop's `claude_desktop_config.json`. `manul mcp` gives an MCP client six tools over stdio — `step`, `map`, `read`, `read_text`, `run_hunt`, and `suite_guide`, which tells Claude how to build a test suite on Manul — and a `build_test_suite` prompt. It opens the browser with the first call that needs it and closes it when the client goes away. Flags such as `--browser firefox`, `--headless`, `--user-data-dir` and `--cdp` go after `mcp`. See [Integration](docs/integration.md#mcp-server-claude-desktop-claude-code) and [`MANUL_MCP_CONTRACT.md`](../spec/contracts/MANUL_MCP_CONTRACT.md).
+The second is Claude Desktop's `claude_desktop_config.json`. `manul-mcp` is a program of its own, in its own release archive: it carries no engine, and for each browser session starts the `manul` beside it (or on `PATH`, or at `--engine`) as `manul serve --stdio`, so a company's policy can allow the engine and block the MCP server, or the other way round. It gives an MCP client six tools over stdio — `step`, `map`, `read`, `read_text`, `run_hunt`, and `suite_guide`, which tells Claude how to build a test suite on Manul — and a `build_test_suite` prompt. It opens the browser with the first call that needs it and closes it when the client goes away. It takes flags such as `--browser firefox`, `--headless`, `--user-data-dir` and `--cdp`, the ones `manul mcp` took before 0.1.7. See [Integration](docs/integration.md#mcp-server-claude-desktop-claude-code) and [`MANUL_MCP_CONTRACT.md`](../spec/contracts/MANUL_MCP_CONTRACT.md).
 
 ### Agent commands — drive the engine from an external LLM
 
@@ -339,7 +339,7 @@ The same runtime and the same DSL serve four use cases:
 - **The same page on both engines** — Chrome and Firefox ask for the same language (`locale`, default `en-US`), and every hunt in `e2e/` runs on both in CI.
 - **Explainability** — `--explain` prints top-5 candidate rankings with per-channel score breakdowns, and `explain-next` previews the scoring of a step before it runs.
 - **Interactive debugger** — `--debug` pauses before every step with a browser modal UI; breakpoint lines (`--break-lines`); `explain-next` previews the scoring for the upcoming (or an overridden) step without executing it.
-- **MCP server** — `manul mcp` serves the engine to Claude Desktop, Claude Code and any MCP client: six tools, plain-language answers, under a third of Playwright MCP's per-request overhead, and a guide that lets Claude build a whole test suite.
+- **MCP server** — `manul-mcp` serves the engine to Claude Desktop, Claude Code and any MCP client: six tools, plain-language answers, under a third of Playwright MCP's per-request overhead, and a guide that lets Claude build a whole test suite.
 - **Embeddable agent API (`pkg/agent`)** — `agent.Session` owns Chrome and exposes compact, agent-friendly calls: `Read` (zero-scan), `ReadText`, `Step`/`Run` (typed `Reason` + `Near` candidates), `Map` (budgeted scan). CLI `read` / `run-step --compact` are thin wrappers over it.
   ```go
   import "github.com/alexbeatnik/manul-browser/core/pkg/agent"
@@ -363,7 +363,9 @@ The same runtime and the same DSL serve four use cases:
 
 ```
 cmd/manul           CLI entry point → produces `manul` binary
-pkg/mcp             MCP server over stdio (`manul mcp`): six tools over pkg/agent, the suite guide
+cmd/manul-mcp       MCP server → produces `manul-mcp`, which carries no engine
+pkg/mcp             MCP over stdio: six tools, the suite guide, and the client of `manul serve` they run on
+pkg/outcome         What a step, run, read and map return, and how a model is told of it (no engine)
 pkg/agent           Embedding facade: agent.Session over runtime/cdp/scorer —
                     Launch/Attach/Connect (owns Chrome), Read/ReadText/Step/Run/Map
 pkg/cdp             Low-level CDP WebSocket transport and domain wrappers (Chromium)

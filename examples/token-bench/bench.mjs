@@ -4,8 +4,9 @@
 //   npm install
 //   node bench.mjs [pages.json] > results.json
 //
-// MANUL is the manul binary (default: `manul` on PATH); CHROME the Chrome
-// binary (default: the macOS install). See README.md and
+// MANUL is the manul binary (default: `manul` on PATH); MANUL_MCP the MCP
+// server (default: manul-mcp beside MANUL, or on PATH), which is told to drive
+// that same manul; CHROME the Chrome binary (default: the macOS install). See README.md and
 // core/docs/token-efficiency.md for what is measured and what is not.
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -18,6 +19,7 @@ import { getEncoding } from 'js-tiktoken';
 const here = dirname(fileURLToPath(import.meta.url));
 const pagesFile = process.argv[2] || join(here, 'pages.json');
 const manul = process.env.MANUL || 'manul';
+const manulMcpBin = process.env.MANUL_MCP || (/[\\/]/.test(manul) ? join(dirname(manul), 'manul-mcp') : 'manul-mcp');
 const chromePath = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 // cl100k_base: the tokenizer the engine's README has always quoted. Claude's
@@ -230,7 +232,7 @@ async function taskManul() {
   return { calls, done: calls.every((c) => c.ok !== false) && /cart\.html 1/.test(check) };
 }
 
-// ── Manul as an MCP server: `manul mcp`, attached to the same Chrome ────────
+// ── Manul as an MCP server: manul-mcp, attached to the same Chrome ──────────
 // What a Claude app sees: the same five tools in every request, and replies
 // in plain language rather than the CLI's JSON.
 function mcpClient(command, args) {
@@ -257,7 +259,7 @@ function mcpClient(command, args) {
   return { proc, call };
 }
 
-const manulMCP = mcpClient(manul, ['mcp', '--cdp', CDP]);
+const manulMCP = mcpClient(manulMcpBin, ['--engine', manul, '--cdp', CDP]);
 const manulInit = await manulMCP.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'token-bench', version: '1' } });
 manulMCP.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 const manulDefs = await manulMCP.call('tools/list', {});
@@ -282,7 +284,7 @@ async function taskManulMCP() {
   await callTool('step', { step: "CLICK the 'Add to cart' button" });
   const cart = await callTool('step', { step: "CLICK the 'Cart' button" });
   await callTool('step', { step: "VERIFY that 'Sauce Labs Backpack' is present" });
-  // manul mcp drives a tab of its own, so the check is its own: every step
+  // manul-mcp drives a tab of its own, so the check is its own: every step
   // passed, and the cart click landed on the cart page.
   return { calls, done: calls.every((c) => c.ok) && /cart\.html/.test(cart) };
 }

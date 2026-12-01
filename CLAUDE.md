@@ -69,9 +69,18 @@ JavaScript lives in `pkg/pagejs` precisely so the two backends cannot grow
 their own dialects of FILL or CHECK. A behaviour that belongs to the page goes
 there; only framing belongs in `pkg/cdp` or `pkg/bidi`.
 
-**MCP is a protocol front too.** `manul mcp` (`pkg/mcp`) serves six tools over
-`agent.Session` and the `pkg/agent` renderers; like `serve` it decides nothing
-about scoring, the DSL or the browser, and stdout is its protocol. Its tests
+**MCP is a protocol front too, and a program of its own.** `manul-mcp`
+(`cmd/manul-mcp`, `pkg/mcp`) serves six tools; like `serve` it decides nothing
+about scoring, the DSL or the browser, and stdout is its protocol. It carries
+no engine: each browser session is a `manul serve --stdio` child that it
+speaks the session protocol to (`pkg/mcp/engine.go`), as the bindings do, and
+it renders the answers with `pkg/outcome`, a leaf that `pkg/agent` aliases.
+That is the point of it — an organisation's policy may block an MCP server,
+and it took the engine built into it along — so `cmd/manul-mcp`'s tests fail
+when it is built with any package of the repository but `pkg/mcp`,
+`pkg/outcome` and `pkg/utils`, and when `manul` is built with `pkg/mcp`.
+What the MCP server needs from the engine is a protocol command or argument,
+never an import; `manul mcp` only says where the server went. Its tests
 hold `tools/list` to the tools block of `MANUL_MCP_CONTRACT.md`, so a tool
 changed in one and not the other fails `go test`. `suite_guide` returns
 `pkg/mcp/suite_guide.md`, compiled in: how to build a test suite, with a

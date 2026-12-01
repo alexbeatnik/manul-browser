@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// The guide manul mcp gives Claude for building a test suite carries a whole
+// The guide manul-mcp gives Claude for building a test suite carries a whole
 // example project. A guide is believed, so this runs that project as the
 // guide prints it — the layout, the imports, the data, --var for the site and
 // MANUL_VAR_password for the secret — against the quickstart site it was

@@ -13,6 +13,7 @@ MANUL=/path/to/manul node bench.mjs > results/$(date +%F).json
 | Variable | Default |
 |---|---|
 | `MANUL` | `manul` on `PATH` |
+| `MANUL_MCP` | `manul-mcp` beside `MANUL`, or on `PATH`; it is told to start `MANUL` |
 | `CHROME` | `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` |
 | `TASK` | `0` leaves out the Sauce Demo task, which signs in |
 

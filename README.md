@@ -50,7 +50,7 @@ existed — it just needed a session that outlives a single command.
 | `core/e2e` | Every hunt in it run against real Chrome and Firefox, in CI, on a local site — iframes of any origin, new tabs, drag and drop, late-loading content |
 | `spec/contracts/` | Current, describes shipped behaviour |
 | `spec/protocol.md` | Implemented as `manul serve --stdio` |
-| MCP server | `manul mcp` — six tools and a prompt for Claude Desktop, Claude Code and any MCP client, including a guide to building a test suite; packaging as a Claude extension is next (ROADMAP §missing 9) |
+| MCP server | `manul-mcp` — six tools and a prompt for Claude Desktop, Claude Code and any MCP client, including a guide to building a test suite. A program of its own that carries no engine and drives `manul serve`, so a policy can allow one and block the other; packaging as a Claude extension is next (ROADMAP §missing 9) |
 | `bindings/python` | Working — `manul-browser` on PyPI |
 | `bindings/node` | Working — `manul-browser` on npm |
 | `conformance/` | Not started |
@@ -67,7 +67,7 @@ Measured against Playwright on the same Chrome. Both benchmarks are in
 | | Manul | Playwright |
 |---|---:|---:|
 | Seeing a page: `map` against a snapshot, 8 pages | 1.7–18× fewer tokens | |
-| One task end to end: sign in, add to cart, check the cart | 539 tokens (`manul mcp`) | 4,480 (Playwright MCP) |
+| One task end to end: sign in, add to cart, check the cart | 539 tokens (MCP server) | 4,480 (Playwright MCP) |
 | Sent with every request: tool definitions and instructions | 1,322 tokens, 6 tools | 4,484, 25 tools |
 | 26 tests, 185 steps, each in a context of its own, one worker | 38.8 s | 41.1 s (Playwright Test) |
 | The same, four workers | 15.4 s | 16.6 s |
@@ -133,7 +133,10 @@ manul checkout.hunt
 manul checkout.hunt --browser firefox --locale uk-UA
 manul run-step "CLICK the 'Login' button" --cdp http://127.0.0.1:9222
 manul run hunts/ --hooks manul_hooks.py
-manul mcp                                   # an MCP server for Claude Desktop, Claude Code
+```
+
+```bash
+manul-mcp                                   # the MCP server for Claude Desktop, Claude Code
 ```
 
 `--hooks` points the engine at a script that supplies custom controls, `CALL
@@ -183,7 +186,7 @@ is one static binary with `gorilla/websocket` as its only dependency.
 - [`examples/quickstart/`](examples/quickstart/) — the language one idea at a time, offline
 - [`examples/python-demo/`](examples/python-demo/) — every feature in one project
 - [`examples/node-demo/`](examples/node-demo/) — the same, from Node
-- [`core/docs/integration.md`](core/docs/integration.md#mcp-server-claude-desktop-claude-code) — `manul mcp` in Claude Desktop and Claude Code
+- [`core/docs/integration.md`](core/docs/integration.md#mcp-server-claude-desktop-claude-code) — `manul-mcp` in Claude Desktop and Claude Code
 - [`core/docs/token-efficiency.md`](core/docs/token-efficiency.md) — tokens an agent spends, against Playwright MCP; rerun it with [`examples/token-bench/`](examples/token-bench/)
 - [`core/docs/speed.md`](core/docs/speed.md) — how long the same suite takes, against Playwright Test; rerun it with [`examples/speed-bench/`](examples/speed-bench/)
 - [`core/examples/`](core/examples/) — sample `.hunt` files

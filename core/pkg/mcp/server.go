@@ -1,9 +1,12 @@
 // Package mcp serves the engine to MCP clients — Claude Desktop, Claude Code
 // and anything else that speaks the Model Context Protocol — over stdio.
 //
-// It is a protocol front, like pkg/serve: every tool is a thin call into
-// agent.Session, and nothing about scoring, the DSL or the browser is decided
-// here. Messages are JSON-RPC 2.0, one per line; stdout carries them and
+// It is a protocol front, like pkg/serve: every tool is a thin call into a
+// session of the engine, and nothing about scoring, the DSL or the browser is
+// decided here. The engine is not in this package at all: manul-mcp starts
+// `manul serve --stdio` and speaks the session protocol to it (engine.go), so
+// what this package imports is pkg/outcome and pkg/utils, and nothing else of
+// the repository. Messages are JSON-RPC 2.0, one per line; stdout carries them and
 // nothing else, and every log goes to stderr.
 //
 // The browser is opened by the first tool call, not at start-up, so a client
@@ -23,7 +26,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/alexbeatnik/manul-browser/core/pkg/agent"
+	"github.com/alexbeatnik/manul-browser/core/pkg/outcome"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
@@ -45,13 +48,16 @@ const (
 	codeInternalError  = -32603
 )
 
-// Backend is what the tools drive: an agent.Session, or a fake in tests.
+// Backend is what the tools drive: an engine process (EngineOpener), or a
+// fake in tests.
 type Backend interface {
-	Step(ctx context.Context, instruction string) (agent.StepOutcome, error)
-	Run(ctx context.Context, huntScript string) (agent.RunOutcome, error)
-	Map(ctx context.Context, budget agent.MapBudget) (agent.PageMap, error)
-	Read(ctx context.Context, target string) (agent.Value, error)
-	ReadText(ctx context.Context, selector string) (string, error)
+	Step(ctx context.Context, instruction string) (outcome.StepOutcome, error)
+	Run(ctx context.Context, huntScript string) (outcome.RunOutcome, error)
+	Map(ctx context.Context, budget outcome.MapBudget) (outcome.PageMap, error)
+	Read(ctx context.Context, target string) (outcome.Value, error)
+	// ReadText reads the visible text of the page, or of the region the
+	// selector names, cut at maxChars characters (0: no limit).
+	ReadText(ctx context.Context, selector string, maxChars int) (string, error)
 	Close() error
 }
 
@@ -61,8 +67,9 @@ type Opener func(ctx context.Context) (Backend, error)
 
 // Options configures Serve.
 type Options struct {
-	// EngineVersion is reported as serverInfo.version.
-	EngineVersion string
+	// Version is reported as serverInfo.version: manul-mcp's own, which is
+	// the release it shipped in.
+	Version string
 	// Open starts or attaches to the browser.
 	Open Opener
 	// Logger sinks diagnostics; it must not write to stdout.
@@ -279,7 +286,7 @@ func (s *server) initialize(raw json.RawMessage) map[string]any {
 		"serverInfo": map[string]any{
 			"name":       "manul-browser",
 			"title":      "Manul Browser",
-			"version":    s.opts.EngineVersion,
+			"version":    s.opts.Version,
 			"websiteUrl": "https://github.com/alexbeatnik/manul-browser",
 		},
 		"instructions": instructions,
@@ -416,6 +423,9 @@ func (s *server) drop(b Backend) {
 // browserGone reports whether err is the transport telling that the browser
 // is no longer there, rather than a step that failed on a live page.
 func browserGone(err error) bool {
+	if errors.Is(err, errEngineGone) {
+		return true
+	}
 	msg := err.Error()
 	return strings.Contains(msg, "cdp connection closed") || strings.Contains(msg, "bidi connection closed")
 }

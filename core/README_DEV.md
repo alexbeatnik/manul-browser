@@ -17,8 +17,10 @@ No stability promises; the core claim is transparency — every resolution is ex
 
 ```
 cmd/manul           CLI entry point → produces the `manul` binary
+cmd/manul-mcp       MCP server → `manul-mcp`, built without the engine; runs `manul serve`
 pkg/agent           Embedding facade: agent.Session (Launch/Attach/Connect,
-                    Read/ReadText/Step/Run/Map, Lookup, PageState) + LLM renderers
+                    Read/ReadText/Step/Run/Map, Lookup, PageState)
+pkg/outcome         Step/run/read/map results + LLM renderers (aliased by pkg/agent)
 pkg/cdp             CDP WebSocket transport + domain wrappers (per-frame contexts)
 pkg/browser         Browser/Page interfaces, CDP backend, Chrome process lifecycle
 pkg/runtime         DSL execution: probe → filter → score → resolve → act;
@@ -183,6 +185,7 @@ make install-system   # → /usr/local/bin/manul
 
 ```bash
 go install github.com/alexbeatnik/manul-browser/core/cmd/manul@latest
+go install github.com/alexbeatnik/manul-browser/core/cmd/manul-mcp@latest   # the MCP server, if you want it
 ```
 
 ---
@@ -269,7 +272,8 @@ the DSL contract + `manul schema` verbs list.
 `manul --version` and the agent schema, **no `v` prefix**). Bump it together with:
 the git tag (`v0.1.7` — Go needs the prefix), README badges/notes, and the
 `"version"` field in every `contracts/MANUL_*_CONTRACT.md`. Keep it in lockstep with the
-binding versions in `bindings/python/manul/__init__.py` and `bindings/node/package.json`.
+binding versions in `bindings/python/manul/__init__.py` and `bindings/node/package.json`,
+and with `const version` in `cmd/manul-mcp/main.go`, which ships in the same release.
 
 Pushing the bump to `main` releases everything. `release.yml` builds the binaries,
 creates the GitHub Release and tags `core/vX.Y.Z`; `publish.yml` builds the PyPI and npm
@@ -289,8 +293,9 @@ test suite on Manul and on Playwright side by side
 
 **New**
 
-- **`manul mcp`** serves the engine to Claude Desktop, Claude Code and any MCP
-  client: six tools (`step`, `map`, `read`, `read_text`, `run_hunt`,
+- **`manul-mcp`** serves the engine to Claude Desktop, Claude Code and any MCP
+  client — a program of its own, which carries no engine and drives `manul
+  serve`: six tools (`step`, `map`, `read`, `read_text`, `run_hunt`,
   `suite_guide`) and the `build_test_suite` prompt, which teaches how to build a
   suite that lives in a repository and runs in CI.
 - **Run variables:** `--var name=value` and `MANUL_VAR_<name>`, for `manul run`

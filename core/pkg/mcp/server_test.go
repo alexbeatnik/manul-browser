@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alexbeatnik/manul-browser/core/pkg/agent"
+	"github.com/alexbeatnik/manul-browser/core/pkg/outcome"
 )
 
 // fakeBackend answers the tools without a browser.
@@ -19,12 +19,12 @@ type fakeBackend struct {
 	mu      sync.Mutex
 	steps   []string
 	closed  bool
-	stepErr error              // returned by every Step while set
-	block   chan struct{}      // Step waits on it, when set
-	outcome *agent.StepOutcome // returned by Step, when set
+	stepErr error                // returned by every Step while set
+	block   chan struct{}        // Step waits on it, when set
+	outcome *outcome.StepOutcome // returned by Step, when set
 }
 
-func (f *fakeBackend) Step(ctx context.Context, instruction string) (agent.StepOutcome, error) {
+func (f *fakeBackend) Step(ctx context.Context, instruction string) (outcome.StepOutcome, error) {
 	f.mu.Lock()
 	f.steps = append(f.steps, instruction)
 	block, err, out := f.block, f.stepErr, f.outcome
@@ -33,43 +33,43 @@ func (f *fakeBackend) Step(ctx context.Context, instruction string) (agent.StepO
 		select {
 		case <-block:
 		case <-ctx.Done():
-			return agent.StepOutcome{Step: instruction, Reason: agent.ReasonTimeout}, ctx.Err()
+			return outcome.StepOutcome{Step: instruction, Reason: outcome.ReasonTimeout}, ctx.Err()
 		}
 	}
 	if err != nil {
-		return agent.StepOutcome{Step: instruction, Reason: agent.ReasonActionFailed, Error: err.Error()}, err
+		return outcome.StepOutcome{Step: instruction, Reason: outcome.ReasonActionFailed, Error: err.Error()}, err
 	}
 	if out != nil {
 		return *out, nil
 	}
-	return agent.StepOutcome{OK: true, Step: instruction, Action: "click", URL: "https://shop.test/", Reason: agent.ReasonOK, Score: 1}, nil
+	return outcome.StepOutcome{OK: true, Step: instruction, Action: "click", URL: "https://shop.test/", Reason: outcome.ReasonOK, Score: 1}, nil
 }
 
-func (f *fakeBackend) Run(ctx context.Context, script string) (agent.RunOutcome, error) {
-	return agent.RunOutcome{OK: true, TotalSteps: 2, Passed: 2, URL: "https://shop.test/"}, nil
+func (f *fakeBackend) Run(ctx context.Context, script string) (outcome.RunOutcome, error) {
+	return outcome.RunOutcome{OK: true, TotalSteps: 2, Passed: 2, URL: "https://shop.test/"}, nil
 }
 
-func (f *fakeBackend) Map(ctx context.Context, b agent.MapBudget) (agent.PageMap, error) {
-	return agent.PageMap{URL: "https://shop.test/", Groups: []agent.MapGroup{
-		{Name: "Main", Elements: []agent.MapElement{{Label: "Add to cart", Role: "button"}, {Label: "Email", Role: "textbox", Editable: true}}},
+func (f *fakeBackend) Map(ctx context.Context, b outcome.MapBudget) (outcome.PageMap, error) {
+	return outcome.PageMap{URL: "https://shop.test/", Groups: []outcome.MapGroup{
+		{Name: "Main", Elements: []outcome.MapElement{{Label: "Add to cart", Role: "button"}, {Label: "Email", Role: "textbox", Editable: true}}},
 	}}, nil
 }
 
-func (f *fakeBackend) Read(ctx context.Context, target string) (agent.Value, error) {
+func (f *fakeBackend) Read(ctx context.Context, target string) (outcome.Value, error) {
 	if target == "Order total" {
-		return agent.Value{Text: "$61.20", Found: true, Reason: agent.ReasonOK}, nil
+		return outcome.Value{Text: "$61.20", Found: true, Reason: outcome.ReasonOK}, nil
 	}
-	return agent.Value{Reason: agent.ReasonNotFound}, nil
+	return outcome.Value{Reason: outcome.ReasonNotFound}, nil
 }
 
-func (f *fakeBackend) ReadText(ctx context.Context, selector string) (string, error) {
+func (f *fakeBackend) ReadText(ctx context.Context, selector string, maxChars int) (string, error) {
 	switch selector {
 	case "#bad[":
-		return "", agent.ErrBadSelector
+		return "", outcome.ErrBadSelector
 	case "#none":
 		return "", nil
 	}
-	return strings.Repeat("word ", 10), nil
+	return outcome.TruncateText(strings.Repeat("word ", 10), maxChars), nil
 }
 
 func (f *fakeBackend) Close() error {
@@ -102,7 +102,7 @@ func start(t *testing.T, open Opener) *client {
 		return open(ctx)
 	}
 	go func() {
-		c.done <- Serve(context.Background(), inR, outW, Options{EngineVersion: "9.9.9", Open: counted})
+		c.done <- Serve(context.Background(), inR, outW, Options{Version: "9.9.9", Open: counted})
 		_ = outW.Close()
 	}()
 	go func() {
@@ -286,9 +286,9 @@ func TestToolsCall_TheBrowserOpensOnceOnFirstUse(t *testing.T) {
 // A step that fails is the tool's answer, with what the model needs to correct
 // it — not a protocol error the model never sees.
 func TestToolsCall_AFailedStepIsAToolError(t *testing.T) {
-	f := &fakeBackend{outcome: &agent.StepOutcome{
-		Step: "CLICK the 'Buy' button", Action: "click", Reason: agent.ReasonNotFound,
-		Near: []agent.Cand{{Text: "Buy now", Score: 0.4}},
+	f := &fakeBackend{outcome: &outcome.StepOutcome{
+		Step: "CLICK the 'Buy' button", Action: "click", Reason: outcome.ReasonNotFound,
+		Near: []outcome.Cand{{Text: "Buy now", Score: 0.4}},
 	}}
 	c := start(t, openFake(f))
 	out, isErr := c.call("step", map[string]any{"step": "CLICK the 'Buy' button"})

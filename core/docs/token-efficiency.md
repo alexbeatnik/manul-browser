@@ -3,6 +3,10 @@
 > **Manul Browser 0.1.7** — what it costs an LLM agent, in tokens, to see a
 > page and act on it, measured against Playwright MCP on the same Chrome tab.
 > Reproduce it with [`examples/token-bench`](../../examples/token-bench).
+>
+> This run went through `manul mcp`, the MCP server's name until it became
+> `manul-mcp`, a program of its own that starts `manul serve`. It serves the
+> same tools with the same replies, and the bench now starts it.
 
 ## In short
 

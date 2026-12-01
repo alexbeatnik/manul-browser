@@ -83,7 +83,7 @@
       "envVar": "MANUL_BROWSER_ARGS",
       "type": "string[]",
       "default": [],
-      "description": "Extra launch flags passed to the browser, after the engine's own, so a later flag of the same name wins: every browser `manul run`, its --workers, `manul serve`, `manul mcp` and the Go API launch gets them. They were read and passed to no browser. Each engine has its own flags: headless Firefox ignores --window-size and takes -width and -height. JSON: native array. Env: flags separated by spaces or commas, where a comma separates two flags only if the next starts with '-', so --window-size=1920,1080 stays one flag (it used to be split at the comma).",
+      "description": "Extra launch flags passed to the browser, after the engine's own, so a later flag of the same name wins: every browser `manul run`, its --workers, `manul serve` (and so `manul-mcp`, which starts it) and the Go API launch gets them. They were read and passed to no browser. Each engine has its own flags: headless Firefox ignores --window-size and takes -width and -height. JSON: native array. Env: flags separated by spaces or commas, where a comma separates two flags only if the next starts with '-', so --window-size=1920,1080 stays one flag (it used to be split at the comma).",
       "examples": [["--disable-gpu"], ["--window-size=1920,1080"], ["-width", "1920", "-height", "1080"]],
       "specialHandling": "Env: split on whitespace, and on a comma followed by '-'. A flag whose value has a space in it needs the JSON array."
     },

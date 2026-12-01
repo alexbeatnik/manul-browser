@@ -114,10 +114,10 @@ func main() {
 			os.Exit(1)
 		}
 	case "mcp":
-		if err := cmdMCP(os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "error: %v\n", err)
-			os.Exit(1)
-		}
+		// The MCP server is a program of its own, so that a policy can allow
+		// one and block the other. It takes the same flags.
+		fmt.Fprintf(os.Stderr, "error: the MCP server is no longer part of manul: run manul-mcp, which ships beside it, with the same flags\n")
+		os.Exit(2)
 	case "scan":
 		if err := cmdScan(os.Args[2:]); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -1346,7 +1346,6 @@ Usage:
   manul read '<target>' [flags]        Read one value off an open page (zero-scan; --selector for region text)
   manul map [flags]                    Compact landmark-grouped JSON map of the open page (for LLM agents)
   manul schema [--json]                Emit the DSL grammar + agent JSON shapes as an LLM contract
-  manul mcp [flags]                    Serve the engine to MCP clients (Claude Desktop, Claude Code) over stdio
   manul scan <URL> [flags]             Scan a URL and generate a draft .hunt file (--full for grouped scan)
   manul record <URL> [flags]           Record interactions and generate a .hunt file
   manul daemon <directory> [flags]     Run scheduled .hunt files continuously

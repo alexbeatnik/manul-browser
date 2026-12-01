@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// mcpClient drives `manul mcp` over its stdio, as Claude Desktop does.
+// mcpClient drives manul-mcp over its stdio, as Claude Desktop does.
 type mcpClient struct {
 	t     *testing.T
 	cmd   *exec.Cmd
@@ -24,8 +24,15 @@ type mcpClient struct {
 
 func startMCP(t *testing.T, browser string) *mcpClient {
 	t.Helper()
-	cmd := exec.Command(binary, "mcp", "--browser", browser, "--headless")
+	cmd := exec.Command(mcpBinary, "--browser", browser, "--headless", "--locale", "uk-UA")
 	cmd.Dir = t.TempDir()
+	// The engine is the manul beside manul-mcp, as in a release archive, not
+	// one this machine names elsewhere.
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "MANUL_BINARY=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +61,7 @@ func startMCP(t *testing.T, browser string) *mcpClient {
 		case <-done:
 		case <-time.After(15 * time.Second):
 			_ = cmd.Process.Kill()
-			t.Error("manul mcp did not exit at end of input")
+			t.Error("manul-mcp did not exit at end of input")
 		}
 	})
 	return c
@@ -71,7 +78,7 @@ func (c *mcpClient) rpc(method string, params any) json.RawMessage {
 		select {
 		case line, ok := <-c.lines:
 			if !ok {
-				c.t.Fatal("manul mcp closed its output")
+				c.t.Fatal("manul-mcp closed its output")
 			}
 			var r struct {
 				ID     int             `json:"id"`
@@ -114,9 +121,10 @@ func (c *mcpClient) call(name string, args map[string]any) (string, bool) {
 	return strings.Join(parts, "\n"), res.IsError
 }
 
-// TestMCP drives `manul mcp` the way an MCP client does, on both engines: the
+// TestMCP drives manul-mcp the way an MCP client does, on both engines: the
 // handshake, then the tools on the e2e site — a payment form in a cross-site
-// frame, a new tab, values and text, a failed step, a whole script.
+// frame, a new tab, values and text, a failed step, a whole script. Every
+// tool goes through the `manul serve` it starts.
 func TestMCP(t *testing.T) {
 	o := &origins{}
 	o.site = serve(t, o)
@@ -260,6 +268,19 @@ func TestMCP(t *testing.T) {
 			if isErr || !strings.HasPrefix(out, "SUCCESS: ran 3 step(s)") {
 				t.Errorf("run_hunt: isError=%v\n%s", isErr, out)
 			}
+			// One that fails says which step, and that the ones before it
+			// passed: `manul serve` answers a failed run with an error that
+			// carries the run's outcome.
+			out, isErr = c.call("run_hunt", map[string]any{"script": "CHECK the checkbox for 'checkbox 1'\nVERIFY that 'Nothing like this' is present\nFILL 'Number' field with '8'"})
+			if !isErr || !strings.HasPrefix(out, "FAILED: ran 2 step(s) — 1 passed, 1 failed.") ||
+				!strings.Contains(out, "OK: CHECK the checkbox for 'checkbox 1'") || !strings.Contains(out, "FAILED: VERIFY that 'Nothing like this' is present") {
+				t.Errorf("run_hunt with a failed step: isError=%v\n%s", isErr, out)
+			}
+
+			// --locale reaches the browser the engine launched.
+			step("NAVIGATE to " + o.site + "/locale.html")
+			step("VERIFY that 'navigator: uk-UA' is present")
+			step("VERIFY that 'header: uk-UA' is present")
 		})
 	}
 }

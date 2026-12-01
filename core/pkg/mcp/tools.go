@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/alexbeatnik/manul-browser/core/pkg/agent"
+	"github.com/alexbeatnik/manul-browser/core/pkg/outcome"
 )
 
 // instructions is what the client is told about the server as a whole. It is
@@ -227,7 +227,7 @@ func runMap(ctx context.Context, b Backend, raw json.RawMessage) (toolResult, er
 	if a.MaxPerGroup < 0 {
 		return errorResult("max_per_group must not be negative."), nil
 	}
-	pm, err := b.Map(ctx, agent.MapBudget{MaxPerGroup: a.MaxPerGroup, IncludeUnlabeled: a.IncludeUnlabeled})
+	pm, err := b.Map(ctx, outcome.MapBudget{MaxPerGroup: a.MaxPerGroup, IncludeUnlabeled: a.IncludeUnlabeled})
 	if err != nil {
 		return errorResult("Could not read the page: " + err.Error()), err
 	}
@@ -287,8 +287,8 @@ func runReadText(ctx context.Context, b Backend, raw json.RawMessage) (toolResul
 	if limit < 0 {
 		return errorResult("max_chars must not be negative."), nil
 	}
-	t, err := b.ReadText(ctx, a.Selector)
-	if errors.Is(err, agent.ErrBadSelector) {
+	t, err := b.ReadText(ctx, a.Selector, limit)
+	if errors.Is(err, outcome.ErrBadSelector) {
 		return errorResult(fmt.Sprintf("%q is not a valid CSS selector.", a.Selector)), nil
 	}
 	if err != nil {
@@ -300,5 +300,5 @@ func runReadText(ctx context.Context, b Backend, raw json.RawMessage) (toolResul
 		}
 		return okResult("(the page has no visible text)"), nil
 	}
-	return okResult(agent.TruncateText(t, limit)), nil
+	return okResult(t), nil
 }

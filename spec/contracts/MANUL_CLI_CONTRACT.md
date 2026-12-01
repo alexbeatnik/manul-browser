@@ -146,8 +146,8 @@
     },
     {
       "id": "mcp",
-      "syntax": "manul mcp [--browser <engine>] [--headless] [--cdp <url> | --attach] [--channel <name>] [--executable-path <path>] [--user-data-dir <dir>] [--locale <tag>] [--verbose]",
-      "description": "Serves the engine to MCP clients (Claude Desktop, Claude Code, any Model Context Protocol client) over stdio: JSON-RPC 2.0 on stdin/stdout, logs on stderr. Six tools — step, map, read, read_text, run_hunt over the pkg/agent API, and suite_guide, how to build a test suite — and the build_test_suite prompt. The browser is opened by the first tool call that drives it (launched, or attached to with --cdp/--attach) and closed at end of input. The protocol, the tools and their annotations are MANUL_MCP_CONTRACT.md.",
+      "syntax": "manul mcp",
+      "description": "Not a server any more: the MCP server is manul-mcp, a program of its own that ships beside manul and takes the flags manul mcp took, so that a policy can allow the engine and block the MCP server, or the other way round (MANUL_MCP_CONTRACT.md). manul mcp writes that to stderr and exits with status 2.",
       "positionalArgs": []
     }
   ],

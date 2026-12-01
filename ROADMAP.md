@@ -291,14 +291,19 @@ Still open:
 
 ### 9. Manul as a Claude app extension
 
-`manul mcp` exists (`MANUL_MCP_CONTRACT.md`): six tools and a prompt over stdio, tested by
-unit tests against a fake backend and end to end on Chrome and Firefox. What
-is missing is everything between it and a person installing it:
+`manul-mcp` exists (`MANUL_MCP_CONTRACT.md`): six tools and a prompt over stdio, tested by
+unit tests against a fake backend and a fake `manul serve`, and end to end on
+Chrome and Firefox. It is a program of its own, not `manul mcp` as it was
+until 0.1.7: it carries no engine and drives `manul serve --stdio`, so an
+organisation's policy can block the MCP server without blocking the engine,
+or the other way round, and the release ships it in archives of its own.
+What is missing is everything between it and a person installing it:
 
 - **An MCP Bundle (`.mcpb`) for Claude Desktop** — a `manifest.json` and the
   platform binaries, with the browser, headless, profile directory, `--cdp`
   endpoint and locale as user settings. The release workflow already builds
-  the six binaries; the bundle would be one more artifact on the release.
+  both programs for six targets; the bundle would carry `manul-mcp` and the
+  `manul` it starts, and be one more artifact on the release.
   Check the current MCPB manifest format and the extension directory's
   submission requirements first: they have changed before (Desktop
   Extensions `.dxt` became MCPB).

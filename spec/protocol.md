@@ -4,7 +4,9 @@ Status: **implemented** — `manul serve --stdio`, in `core/pkg/serve`.
 
 This is the wire contract between the `manul` binary and the language bindings
 in `bindings/`. It is the only thing a binding is allowed to depend on; bindings
-never reimplement scoring, DSL parsing, or CDP.
+never reimplement scoring, DSL parsing, or CDP. `manul-mcp`, the MCP server, is
+a client of it too: it carries no engine, and starts `manul serve --stdio` for
+each browser session (`spec/contracts/MANUL_MCP_CONTRACT.md`).
 
 ## Why this exists
 
@@ -62,7 +64,7 @@ usable. Protocol-level faults (unparseable line, unknown `cmd`) answer with
 **Event** — unsolicited, no `id`:
 
 ```json
-{"event":"ready","protocol":"1.0","engine":"0.1.7"}
+{"event":"ready","protocol":"1.1","engine":"0.1.7"}
 {"event":"log","level":"warn","message":"tab navigated mid-step"}
 ```
 
@@ -110,7 +112,17 @@ the text of the whole page. A selector that is not valid CSS is `bad_request`.
 `run-step`, `run` answers `ok:false` with `code:"step_failed"` and the step's
 error as `message` — so the binding raises, and a `RunOutcome` that comes back
 is one whose steps all passed, `VERIFY SOFTLY` warnings aside. The session
-stays usable. Only `run-suite`
+stays usable. Since 1.1 the error also carries the run as `outcome`, a
+`RunOutcome` with each step's result, when the hunt got as far as running a
+step — which one failed, and what passed before it:
+
+```json
+{"id":4,"ok":false,"error":{"code":"step_failed","message":"verification failed: 'Done' is not present",
+ "outcome":{"ok":false,"total_steps":2,"passed":1,"failed":1,"results":[…],"duration_ms":812}}}
+```
+
+A hunt that ran no step — one that does not parse, an import that is not
+there — has no `outcome`. Only `run-suite`
 reports a failing hunt as data, in its `hunts[]` entry.
 
 **Each hunt of a suite starts clean.** In a session that launched its own
@@ -177,6 +189,13 @@ existing configs do not break, but it is deprecated and the engine emits a
 `open` may override any of these for one session — `{"cmd":"open","args":{"mode":"attach","cdp":"http://127.0.0.1:9333"}}` — which is
 what a binding exposes as constructor arguments. Precedence is the existing
 config chain: `open` args › env › JSON config › defaults.
+
+Its arguments are `mode`, `cdp`, `tab` (attach), and `browser`, `headless`,
+`port`, `executablePath` (launch). Since 1.1, three more apply to a launch:
+`channel` and `locale`, as the config keys of those names, and `userDataDir`,
+a browser profile kept between sessions, as `manul run --user-data-dir`. An
+engine before 1.1 ignores them, as every engine ignores an argument it does
+not know.
 
 ### Which browser, and therefore which protocol
 
@@ -346,6 +365,11 @@ inside it — the engine answers that there is no page rather than inventing one
 
 The engine version is reported separately and is not tied to the protocol
 version.
+
+| protocol | engine | added |
+|----------|--------|-------|
+| 1.0 | 0.1.0 | the commands above |
+| 1.1 | 0.1.7 | `open`'s `channel`, `locale` and `userDataDir`; `error.outcome` on a `run` that failed a step |
 
 ## Conformance
 
