@@ -311,6 +311,12 @@ test suite on Manul and on Playwright side by side
   retry — gets a browser context of its own under `manul run`, its workers, the
   daemon and a session's `run-suite` (`isolate`, default true;
   `--isolate=false` shares one tab as before).
+- **Session protocol 1.1:** `open` takes `channel`, `locale` and
+  `userDataDir`, and a `run` that fails a step carries the run as
+  `error.outcome`.
+- **Release archives for `manul-mcp`**, `manul-mcp_<version>_<os>_<arch>`,
+  beside the `manul_*` ones. Unpacked into one directory, `manul-mcp` finds
+  `manul` beside it. The pip and npm packages ship `manul` only.
 
 **Faster**
 
@@ -343,6 +349,11 @@ test suite on Manul and on Playwright side by side
 
 **Changed behaviour**
 
+- **`manul mcp` is now `manul-mcp`**, a program of its own with the same
+  flags. `manul mcp` says so and exits with status 2. An MCP client configured
+  with `manul mcp` needs `manul-mcp` instead:
+  `claude mcp add manul-browser -- manul-mcp`, or `"command": "manul-mcp"` in
+  `claude_desktop_config.json`.
 - The hunts of a run no longer share cookies, localStorage or cache: a suite
   that signed in once and relied on it in later hunts has to sign in in each,
   or run with `--isolate=false`. A browser the run attaches to, or launches on

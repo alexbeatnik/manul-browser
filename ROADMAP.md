@@ -20,7 +20,7 @@ the working tree.
   installed Firefox) the whole e2e suite, the quickstart hunts, both demos,
   `manul mcp` against live sites and both benchmarks ran through November.
 - **`attach` mode: driven, not the whole of it.** `examples/token-bench`
-  attaches `manul map`, `manul run-step` and `manul mcp --cdp` to a Chrome it
+  attaches `manul map`, `manul run-step` and `manul-mcp --cdp` to a Chrome it
   launched itself, and each call left that Chrome open for the next. Not
   driven: `browser_mode: attach` from `manul.config.json` under `manul run`
   (only `--cdp` is), and attaching to a person's everyday browser, where §8
