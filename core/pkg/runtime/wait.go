@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 )
@@ -50,7 +51,7 @@ func (rt *Runtime) executeCommand(ctx context.Context, cmd dsl.Command) (explain
 	for {
 		rt.acted = false
 		res, err := rt.executeCommandOnce(ctx, cmd)
-		if err == nil || rt.acted || ctx.Err() != nil || !notFound(ctx, cmd, res, err) ||
+		if err == nil || rt.acted || ctx.Err() != nil || browser.Unanswered(err) || !notFound(ctx, cmd, res, err) ||
 			time.Now().Add(targetPollInterval).After(deadline) {
 			if waited {
 				res.Duration = time.Since(start)

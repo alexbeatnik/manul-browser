@@ -64,6 +64,11 @@ type Conn struct {
 	wsURL string
 	ws    *websocket.Conn
 
+	// quiet is set when a call went unanswered (ErrNoAnswer) and cleared by
+	// the next message from the browser; while it is set a call waits only
+	// quietWait.
+	quiet atomic.Bool
+
 	// sessionID is set by NewSession. Firefox does not require it on the wire
 	// (the socket is the session), but it is kept for diagnostics.
 	sessionID string
@@ -203,6 +208,8 @@ func (c *Conn) readLoop() {
 		if err != nil {
 			return
 		}
+		// The browser is talking again: a call need not assume it will not.
+		c.quiet.Store(false)
 		select {
 		case <-c.ctx.Done():
 			return
@@ -299,7 +306,13 @@ func (c *Conn) Call(ctx context.Context, method string, params interface{}) (jso
 		return nil, fmt.Errorf("bidi connection closed: %w", err)
 	}
 
+	noAnswer, waited, stop := answerWait(ctx, c.quiet.Load())
+	defer stop()
 	select {
+	case <-noAnswer:
+		c.deletePending(id)
+		c.quiet.Store(true)
+		return nil, fmt.Errorf("%w %s in %s: it has stopped responding — a page stuck in a script, or the browser hung", ErrNoAnswer, method, waited)
 	case <-ctx.Done():
 		c.deletePending(id)
 		return nil, ctx.Err()

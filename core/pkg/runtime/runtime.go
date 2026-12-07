@@ -108,6 +108,7 @@ type Runtime struct {
 // The returned Runtime is single-goroutine; see the type doc for the
 // concurrency contract. For parallel execution, use pkg/worker.
 func New(cfg config.Config, page browser.Page, logger *utils.Logger) *Runtime {
+	browser.SetResponseTimeout(cfg.ResponseTimeout)
 	rt := &Runtime{
 		cfg:                  cfg,
 		page:                 page,
@@ -1361,6 +1362,10 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				present = pageShows(pageText, target)
 			} else {
 				lastProbeErr = errProbe
+				// A browser that did not answer will not by looking again.
+				if browser.Unanswered(errProbe) {
+					break
+				}
 			}
 			// Satisfied is what ends the wait, and for a negated VERIFY that
 			// is the text being gone. Ending on "present" either way made

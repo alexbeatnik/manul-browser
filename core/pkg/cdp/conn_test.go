@@ -3,6 +3,7 @@ package cdp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -538,5 +539,123 @@ func TestConn_ACallAfterTheBrowserWentAwaySaysTheConnectionClosed(t *testing.T) 
 	_, err = c.Call(ctx, "Runtime.evaluate", nil)
 	if err == nil || !strings.Contains(err.Error(), "cdp connection closed") {
 		t.Fatalf("want a closed connection, got %v", err)
+	}
+}
+
+// A browser that takes commands and never answers — a page stuck in a script,
+// or the browser hung. A call whose context has no deadline of its own waited
+// for ever: manul run sat more than seven minutes on a hung Chrome and wrote
+// nothing (found testing Freetter). It now waits ResponseTimeout and fails
+// saying the browser did not answer; a call with a deadline keeps it.
+func TestConn_ABrowserThatNeverAnswersFailsTheCall(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	url := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+	defer SetResponseTimeout(ResponseTimeout())
+	SetResponseTimeout(150 * time.Millisecond)
+	dialCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ctx := dialCtx
+	c, err := DialTarget(ctx, url)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	start := time.Now()
+	_, err = c.Call(context.Background(), "Runtime.evaluate", nil)
+	if err == nil || !strings.Contains(err.Error(), "the browser did not answer Runtime.evaluate in 150ms") {
+		t.Fatalf("want the browser not answering, got %v", err)
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Errorf("waited %v", waited)
+	}
+
+	// A deadline of the caller's own is the caller's: a NAVIGATE under a
+	// nav_timeout longer than ResponseTimeout waits it out. (On a fresh
+	// connection: c has gone quiet, and a quiet one waits quietWait.)
+	fresh, err := DialTarget(ctx, url)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer fresh.Close()
+	own, cancelOwn := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancelOwn()
+	start = time.Now()
+	_, err = fresh.Call(own, "Runtime.evaluate", nil)
+	if err == nil || time.Since(start) < 350*time.Millisecond {
+		t.Errorf("a call with its own deadline returned after %v: %v", time.Since(start), err)
+	}
+}
+
+// After one call went unanswered, the next waits quietWait, not the whole
+// timeout again: the screenshot and the close after a step failed on a hung
+// page waited it out each. A message from the browser ends that.
+func TestConn_AQuietBrowserIsNotWaitedOutTwice(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	speak := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		go func() {
+			for range speak {
+				_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"method":"Runtime.consoleAPICalled","params":{}}`))
+			}
+		}()
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+	defer close(speak)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http")
+
+	defer SetResponseTimeout(ResponseTimeout())
+	SetResponseTimeout(600 * time.Millisecond)
+	defer func(d time.Duration) { quietWait = d }(quietWait)
+	quietWait = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := DialTarget(ctx, url)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	waited := func() time.Duration {
+		start := time.Now()
+		if _, err := c.Call(context.Background(), "Runtime.evaluate", nil); !errors.Is(err, ErrNoAnswer) {
+			t.Fatalf("want ErrNoAnswer, got %v", err)
+		}
+		return time.Since(start)
+	}
+	if d := waited(); d < 550*time.Millisecond {
+		t.Errorf("the first call waited only %v", d)
+	}
+	if d := waited(); d > 400*time.Millisecond {
+		t.Errorf("the second call waited %v, as long as the first", d)
+	}
+	speak <- struct{}{}
+	time.Sleep(100 * time.Millisecond)
+	if d := waited(); d < 550*time.Millisecond {
+		t.Errorf("after the browser spoke a call waited only %v", d)
 	}
 }

@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "generatedFrom": "pkg/mcp/server.go, pkg/mcp/tools.go, pkg/mcp/engine.go, cmd/manul-mcp/main.go",
 
   "transport": {
@@ -25,7 +25,7 @@
   "connectorName": "manul-browser — the name the server reports, and the one the documentation registers it under (claude mcp add manul-browser, mcpServers.manul-browser). A client shows it, and names the tools after it: mcp__manul-browser__step.",
   "initializeResult": {
     "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
-    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.1.8>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
+    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.1.9>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
     "instructions": "A short paragraph on how the tools fit together: map to see the labelled controls, step with one line naming one of them, map again only on a new page, VERIFY to check, read/read_text to read, run_hunt for several steps; iframes and new tabs need nothing special; suite_guide before building a test suite."
   },
 
@@ -62,7 +62,7 @@
   "session": {
     "opening": "The browser is opened by the first tools/call of a tool that drives it — every tool but suite_guide: manul-mcp starts the engine and sends it open with the flags below as arguments. It launches, or attaches when browser_mode resolves to attach (--cdp, --attach, MANUL_BROWSER_MODE, manul.config.json). A browser that cannot be started fails that call with isError, and its engine is stopped; the next call starts another.",
     "closing": "At end of input, or on SIGINT/SIGTERM, a call still queued is cancelled and the engine's input is closed, which closes its session: a launched browser and its temp profile are removed; an attached browser is left running. An engine that has not exited 10 seconds later is killed.",
-    "browserGone": "When a call fails because the browser's connection closed (its window was closed, the process died) or the engine exited, that engine is stopped and the session opened afresh in a new one once, and the call run again; the answer starts with a note that pages that were open are gone.",
+    "browserGone": "When a call fails because the browser's connection closed (its window was closed, the process died) or the engine exited, that engine is stopped and the session opened afresh in a new one once, and the call run again; the answer starts with a note that pages that were open are gone. Under --cdp or --attach, or browser_mode attach — as the engine's answer to open says — the session is attached to the browser again, not replaced, and the note says so: 'the connection to the browser was lost, so manul reattached to it; if the browser restarted, the pages it had open are gone'. It said a new one was opened (found testing Freetter).",
     "state": "One session per server, in one engine: one runtime, so DSL variables (EXTRACT … into {x}, SET) and the current tab carry from call to call, as in manul serve."
   },
 

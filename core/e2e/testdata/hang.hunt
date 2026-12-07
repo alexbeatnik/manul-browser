@@ -1,0 +1,9 @@
+@title: A browser that stops answering fails the run, and says so
+# Found testing Freetter: with Chrome hung, manul run waited more than seven
+# minutes and wrote nothing, with timeout 8000 in the config.
+STEP 1: Freeze the page, then ask it something
+    NAVIGATE to @SITE@/hang.html
+    CLICK the 'Freeze' button
+    WAIT 1
+    VERIFY that 'never shown' is present
+DONE.

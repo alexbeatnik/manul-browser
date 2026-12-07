@@ -385,7 +385,7 @@ func (s *server) callTool(ctx context.Context, t tool, args json.RawMessage) too
 			return errorResult(err.Error())
 		}
 		if attempt > 0 {
-			res.Content = append([]content{text("Note: the browser had been closed, so a new one was opened; pages that were open are gone.")}, res.Content...)
+			res.Content = append([]content{text(reopenedNote(b))}, res.Content...)
 		}
 		return res
 	}
@@ -446,4 +446,15 @@ func (s *server) send(r response) {
 	s.outMu.Lock()
 	defer s.outMu.Unlock()
 	_, _ = s.out.Write(append(b, '\n'))
+}
+
+// reopenedNote is what a tool's answer starts with when the session had to be
+// opened again. A browser the engine attached to was attached to again, not
+// replaced: "a new one was opened" said otherwise, under --cdp, of the same
+// browser (found testing Freetter).
+func reopenedNote(b Backend) string {
+	if a, ok := b.(interface{ Attached() bool }); ok && a.Attached() {
+		return "Note: the connection to the browser was lost, so manul reattached to it; if the browser restarted, the pages it had open are gone."
+	}
+	return "Note: the browser had been closed, so a new one was opened; pages that were open are gone."
 }

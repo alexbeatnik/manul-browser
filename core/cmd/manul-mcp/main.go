@@ -26,7 +26,7 @@ import (
 
 // version is the release manul-mcp ships in, which is the engine's: the
 // release workflow checks that it matches cmd/manul's.
-const version = "0.1.8"
+const version = "0.1.9"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {

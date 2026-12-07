@@ -350,7 +350,7 @@ func TestMCP_AnAttachedBrowserThatRestartsIsAttachedAgain(t *testing.T) {
 	chrome = launch()
 
 	out, isErr := step("NAVIGATE to " + o.site + "/state.html")
-	if isErr || !strings.Contains(out, "a new one was opened") {
+	if isErr || !strings.Contains(out, "manul reattached to it") {
 		t.Fatalf("a step after the browser restarted:\n%s", out)
 	}
 	if out, isErr := step("VERIFY that 'cookie: none' is present"); isErr {

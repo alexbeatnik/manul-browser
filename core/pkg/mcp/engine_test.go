@@ -57,7 +57,13 @@ func fakeEngine() {
 		_ = json.Unmarshal(req.Args, &a)
 		switch req.Cmd {
 		case "open":
-			ok(map[string]any{"mode": "launch"})
+			var o OpenArgs
+			_ = json.Unmarshal(req.Args, &o)
+			mode := "launch"
+			if o.Mode != "" {
+				mode = o.Mode
+			}
+			ok(map[string]any{"mode": mode})
 		case "run-step":
 			switch a.Step {
 			case "CLICK 'Gone'":
@@ -224,5 +230,24 @@ func TestEngine_AMissingEngineIsToldAtTheFirstCall(t *testing.T) {
 	}
 	if out, isErr := c.call("map", nil); !isErr || !strings.Contains(out, "Could not start the browser") {
 		t.Errorf("%v %q", isErr, out)
+	}
+}
+
+// A browser the engine attached to is attached to again, and the note says
+// so: "a new one was opened" was said, under --cdp, of the same browser
+// (found testing Freetter).
+func TestEngine_AnAttachedBrowserIsReattachedNotReplaced(t *testing.T) {
+	for mode, want := range map[string]string{
+		"attach": "the connection to the browser was lost, so manul reattached to it",
+		"":       "the browser had been closed, so a new one was opened",
+	} {
+		c, _ := startFake(t, OpenArgs{Mode: mode, CDP: "http://127.0.0.1:9222"})
+		if _, isErr := c.call("step", map[string]any{"step": "CLICK 'Sign in'"}); isErr {
+			t.Fatal("first step failed")
+		}
+		out, _ := c.call("step", map[string]any{"step": "CLICK 'Gone'"})
+		if !strings.Contains(out, want) {
+			t.Errorf("mode %q: want %q in\n%s", mode, want, out)
+		}
 	}
 }

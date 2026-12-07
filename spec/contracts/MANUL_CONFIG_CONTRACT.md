@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "generatedFrom": "pkg/config :: Config, jsonConfig, Default(), Load(), applyJSONFile(), overrideFromEnv(); pkg/pages :: Registry.LookupPageName(); pkg/runtime :: ScopedVariables",
 
   "configFile": {
@@ -135,6 +135,15 @@
       "default": 5000,
       "description": "How long a step waits for what it is waiting for. An action whose target is not on the page yet (CLICK, DOUBLE CLICK, RIGHT CLICK, FILL, TYPE, SELECT, CHECK, UNCHECK, HOVER, DRAG, UPLOAD, EXTRACT, PRESS … ON, SCROLL … inside) looks for it again every 250ms for this long before failing not_found; VERIFY polls for this long. 0 turns the waiting for a target off.",
       "minimum": 0
+    },
+    {
+      "key": "response_timeout",
+      "envVar": "MANUL_RESPONSE_TIMEOUT",
+      "type": "integer",
+      "unit": "milliseconds",
+      "default": 30000,
+      "description": "Since 0.1.9. How long the browser may leave one command unanswered before the step fails with 'the browser did not answer <command> in <time>: it has stopped responding — a page stuck in a script, or the browser hung'. It bounds every command whose caller set no deadline of its own, over CDP and BiDi; a command with one (NAVIGATE under nav_timeout) keeps it. With Chrome hung, manul run waited more than seven minutes and wrote nothing, with timeout 8000 in the config: timeout bounds the wait for an element, and no command was bounded at all (found testing Freetter). After one command on a connection goes unanswered, the next ones on it wait one second, whatever their own deadline, until anything comes from the browser again, so the reads, the screenshot and the close after the failed step do not each wait it out; and a step stops looking again (VERIFY's polling, an action waiting for its target) once the browser has not answered. A page that runs a script for ever therefore fails its run in about response_timeout. The setting is the process's: one engine, one configuration.",
+      "minimum": 1
     },
     {
       "key": "nav_timeout",

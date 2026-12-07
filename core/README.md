@@ -443,6 +443,7 @@ manul --headless --html-report examples/         # CI mode with reports
 | `disable_cache` | `false` | Disable the in-session DOM snapshot cache (env: `MANUL_DISABLE_CACHE`, or the inverse `MANUL_SEMANTIC_CACHE_ENABLED`). |
 | `timeout` | `5000` | How long a step waits, milliseconds: for a target that is not on the page yet, and for `VERIFY`. `0` turns waiting for a target off. |
 | `nav_timeout` | `30000` | Navigation timeout, milliseconds. |
+| `response_timeout` | `30000` | How long the browser may leave one command unanswered before the step fails saying it stopped responding, milliseconds. |
 | `workers` | `1` | Max parallel hunt files. |
 | `channel` | `null` | Chrome/Chromium binary to launch (`chrome`, `msedge`, `chromium`, …). |
 | `executable_path` | `null` | Explicit path to a Chrome/Chromium (or Electron) executable. |
@@ -592,7 +593,7 @@ Manul Browser is alpha-stage and solo-developed. If deterministic, explainable b
 - Embeddable `pkg/agent` API (`Read`/`ReadText`/`Step`/`Run`/`Map`) with typed failure reasons and plain-language rendering for LLM drivers
 - Strongly-typed extension API (`CALL GO`, `RegisterCustomControl`); race-detector-safe CDP transport
 
-**Version:** `0.1.8` — `manul --version` and the contracts report `0.1.8` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.1.8`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.1.8`, not `v0.1.8` — the plain `v0.1.8` tag belongs to the binary and wheel release.
+**Version:** `0.1.9` — `manul --version` and the contracts report `0.1.9` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.1.9`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.1.9`, not `v0.1.9` — the plain `v0.1.9` tag belongs to the binary and wheel release.
 
 ## License
 

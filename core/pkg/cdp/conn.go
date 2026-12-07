@@ -51,6 +51,11 @@ type Conn struct {
 	wsURL string
 	ws    *websocket.Conn
 
+	// quiet is set when a call went unanswered (ErrNoAnswer) and cleared by
+	// the next message from the browser; while it is set a call waits only
+	// quietWait.
+	quiet atomic.Bool
+
 	// idSeq is the JSON-RPC request ID counter. Atomic to avoid mutex
 	// contention on the hot Call() path.
 	idSeq atomic.Int64
@@ -201,6 +206,8 @@ func (c *Conn) readLoop() {
 		if err != nil {
 			return
 		}
+		// The browser is talking again: a call need not assume it will not.
+		c.quiet.Store(false)
 		// Bail early if the connection has been closed externally.
 		select {
 		case <-c.ctx.Done():
@@ -319,7 +326,13 @@ func (c *Conn) CallSession(ctx context.Context, sessionID, method string, params
 		return nil, fmt.Errorf("cdp connection closed: %w", err)
 	}
 
+	noAnswer, waited, stop := answerWait(ctx, c.quiet.Load())
+	defer stop()
 	select {
+	case <-noAnswer:
+		c.deletePending(id)
+		c.quiet.Store(true)
+		return nil, fmt.Errorf("%w %s in %s: it has stopped responding — a page stuck in a script, or the browser hung", ErrNoAnswer, method, waited)
 	case <-ctx.Done():
 		c.deletePending(id)
 		return nil, ctx.Err()

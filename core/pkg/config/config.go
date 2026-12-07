@@ -76,6 +76,12 @@ type Config struct {
 	// NavTimeout is the maximum time allowed for page navigation.
 	NavTimeout time.Duration `json:"nav_timeout"`
 
+	// ResponseTimeout is how long the browser may take to answer one command
+	// before the step fails saying it stopped answering. A hung Chrome kept
+	// manul run waiting more than seven minutes, silent: timeout bounds the
+	// wait for an element, not a command the browser never answers.
+	ResponseTimeout time.Duration `json:"response_timeout"`
+
 	// Screenshot controls when screenshots are taken: "none", "on-fail", "always".
 	Screenshot string `json:"screenshot"`
 
@@ -110,31 +116,32 @@ type Config struct {
 // is distinguishable from a missing field (nil pointer = absent).
 // timeout and nav_timeout are stored as integer milliseconds in JSON.
 type jsonConfig struct {
-	CDPEndpoint      string   `json:"cdp_endpoint"`
-	Browser          string   `json:"browser"`
-	BrowserMode      string   `json:"browser_mode"`
-	BrowserArgs      []string `json:"browser_args"`
-	ExecutablePath   *string  `json:"executable_path"`
-	Channel          *string  `json:"channel"`
-	Locale           string   `json:"locale"`
-	Headless         *bool    `json:"headless"`
-	Isolate          *bool    `json:"isolate"`
-	MuteAudio        *bool    `json:"mute_audio"`
-	Verbose          *bool    `json:"verbose"`
-	DebugMode        *bool    `json:"debug_mode"`
-	BreakLines       []int    `json:"break_lines"`
-	ExplainMode      *bool    `json:"explain_mode"`
-	TimeoutMs        *int     `json:"timeout"`
-	NavTimeoutMs     *int     `json:"nav_timeout"`
-	Screenshot       string   `json:"screenshot"`
-	HTMLReport       *bool    `json:"html_report"`
-	Retries          *int     `json:"retries"`
-	VerifyMaxRetries *int     `json:"verify_max_retries"`
-	Workers          *int     `json:"workers"`
-	DisableCache     *bool    `json:"disable_cache"`
-	Tags             []string `json:"tags"`
-	TestsHome        string   `json:"tests_home"`
-	AutoAnnotate     *bool    `json:"auto_annotate"`
+	CDPEndpoint       string   `json:"cdp_endpoint"`
+	Browser           string   `json:"browser"`
+	BrowserMode       string   `json:"browser_mode"`
+	BrowserArgs       []string `json:"browser_args"`
+	ExecutablePath    *string  `json:"executable_path"`
+	Channel           *string  `json:"channel"`
+	Locale            string   `json:"locale"`
+	Headless          *bool    `json:"headless"`
+	Isolate           *bool    `json:"isolate"`
+	MuteAudio         *bool    `json:"mute_audio"`
+	Verbose           *bool    `json:"verbose"`
+	DebugMode         *bool    `json:"debug_mode"`
+	BreakLines        []int    `json:"break_lines"`
+	ExplainMode       *bool    `json:"explain_mode"`
+	TimeoutMs         *int     `json:"timeout"`
+	NavTimeoutMs      *int     `json:"nav_timeout"`
+	ResponseTimeoutMs *int     `json:"response_timeout"`
+	Screenshot        string   `json:"screenshot"`
+	HTMLReport        *bool    `json:"html_report"`
+	Retries           *int     `json:"retries"`
+	VerifyMaxRetries  *int     `json:"verify_max_retries"`
+	Workers           *int     `json:"workers"`
+	DisableCache      *bool    `json:"disable_cache"`
+	Tags              []string `json:"tags"`
+	TestsHome         string   `json:"tests_home"`
+	AutoAnnotate      *bool    `json:"auto_annotate"`
 }
 
 // Default returns a Config with production defaults matching the Python CLI contract.
@@ -146,6 +153,7 @@ func Default() Config {
 		MuteAudio:        true,
 		DefaultTimeout:   5000 * time.Millisecond,
 		NavTimeout:       30000 * time.Millisecond,
+		ResponseTimeout:  30000 * time.Millisecond,
 		Screenshot:       "on-fail",
 		HTMLReport:       false,
 		Retries:          0,
@@ -235,6 +243,9 @@ func applyJSONFile(cfg *Config) error {
 	}
 	if raw.TimeoutMs != nil {
 		cfg.DefaultTimeout = time.Duration(*raw.TimeoutMs) * time.Millisecond
+	}
+	if raw.ResponseTimeoutMs != nil {
+		cfg.ResponseTimeout = time.Duration(*raw.ResponseTimeoutMs) * time.Millisecond
 	}
 	if raw.NavTimeoutMs != nil {
 		cfg.NavTimeout = time.Duration(*raw.NavTimeoutMs) * time.Millisecond
@@ -335,6 +346,13 @@ func overrideFromEnv(cfg *Config) {
 			cfg.NavTimeout = time.Duration(ms) * time.Millisecond
 		} else if d, err := time.ParseDuration(v); err == nil {
 			cfg.NavTimeout = d
+		}
+	}
+	if v := os.Getenv("MANUL_RESPONSE_TIMEOUT"); v != "" {
+		if ms, err := strconv.Atoi(v); err == nil {
+			cfg.ResponseTimeout = time.Duration(ms) * time.Millisecond
+		} else if d, err := time.ParseDuration(v); err == nil {
+			cfg.ResponseTimeout = d
 		}
 	}
 	if v := os.Getenv("MANUL_SCREENSHOT"); v != "" {

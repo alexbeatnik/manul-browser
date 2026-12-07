@@ -283,6 +283,29 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
+## 📜 Release Notes: 0.1.9
+
+Two more things from testing Freetter, and a test file in the README.
+
+**Fixes**
+
+- **A browser that stops answering fails the run, and says so.** With Chrome
+  hung, `manul run` waited more than seven minutes and wrote nothing, with
+  `timeout` 8000 in the config: that bounds the wait for an element, and no
+  command to the browser was bounded. A command now waits `response_timeout`
+  (30 s by default) and the step fails with "the browser did not answer …: it
+  has stopped responding"; the rest of the run does not wait it out again. A
+  page stuck in a script fails its run in about that long.
+- **`manul-mcp` says it reattached** to a browser it was attached to, under
+  `--cdp`, `--attach` or `browser_mode: attach`. It said a new one was opened.
+
+**New**
+
+- **`response_timeout`** (milliseconds, default 30000,
+  `MANUL_RESPONSE_TIMEOUT`).
+- The README starts with a whole `.hunt` file, which runs against the
+  quickstart's site.
+
 ## 📜 Release Notes: 0.1.8
 
 Fixes from testing Freetter, a social network with a Manul suite of twenty

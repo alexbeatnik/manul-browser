@@ -226,6 +226,17 @@ modal is open, anything outside it that something covers — outside a native
 modal `<dialog>` everything. Outside but on top stays: a component's menu
 rendered at the end of `<body>`. `modal.html` has all three kinds of window.
 
+**A command the browser never answers was waited for for ever.** A call
+whose context had no deadline waited as long as the browser took, and a hung
+Chrome kept `manul run` silent for seven minutes with `timeout` 8000 in the
+config — that bounds the wait for an element, not a command. Every CDP and
+BiDi call without a deadline of its own now waits `response_timeout` (30 s)
+and fails with `cdp.ErrNoAnswer` / `bidi.ErrNoAnswer`; once one has, the
+connection is quiet and the next calls on it wait a second until the browser
+says anything, and a step stops polling (`browser.Unanswered`). Without the
+quiet rule, the reads, screenshot and close after the failed step each waited
+the whole timeout again. `hang.html` runs a script for ever.
+
 **A write to a socket the browser closed says nothing about the browser.**
 After an attached Chrome restarted, the next CDP call wrote to the old socket
 and failed with "cdp write: … use of closed network connection", which
