@@ -62,6 +62,10 @@ type LaunchOptions struct {
 	// "uk-UA". Empty is DefaultLocale. Set by `locale` / MANUL_LOCALE /
 	// `--locale`.
 	Locale string
+	// PlayAudio launches the browser with its sound on. The zero value, and
+	// so every launch that does not ask, is muted: `mute_audio` (default
+	// true) / MANUL_MUTE_AUDIO is its inverse.
+	PlayAudio bool
 }
 
 // DefaultLocale is the language both engines ask for unless told otherwise.

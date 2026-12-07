@@ -369,7 +369,7 @@ The JSON is a 10-field `ExplainNextResult` (matches `explainNextPayload` in `pkg
 
 ## Filesystem artifacts (`0.0.1.0`+)
 
-After every hunt run the engine appends one JSONL record to `<cwd>/reports/run_history.json` (directory created automatically):
+After every hunt run the engine appends one JSONL record to `<cwd>/reports/run_history.jsonl` (directory created automatically):
 
 ```json
 {"file":"/abs/path/to/login.hunt","name":"login.hunt","timestamp":"2026-04-21T10:00:00Z","status":"pass","duration_ms":4250}

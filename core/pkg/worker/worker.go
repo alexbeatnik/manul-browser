@@ -140,6 +140,7 @@ func workerLaunchOptions(opts Options, port int) browser.LaunchOptions {
 	if launchOpts.Locale == "" {
 		launchOpts.Locale = opts.Config.Locale
 	}
+	launchOpts.PlayAudio = launchOpts.PlayAudio || !opts.Config.MuteAudio
 	// Chromium is asked for a free port and reports the one it took; only
 	// Firefox has to be told which to listen on.
 	launchOpts.Port = 0

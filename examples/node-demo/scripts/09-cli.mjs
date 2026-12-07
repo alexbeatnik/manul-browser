@@ -50,7 +50,7 @@ try {
   check(r.code === 0, 'every selected hunt passed');
   const reports = readdirSync(join(ROOT, 'reports')).filter((f) => /^report_.*\.html$/.test(f));
   check(reports.length > 0, `${reports.length} HTML report(s), e.g. ${reports.at(-1)}`);
-  check(existsSync(join(ROOT, 'reports', 'run_history.json')), 'reports/run_history.json appended');
+  check(existsSync(join(ROOT, 'reports', 'run_history.jsonl')), 'reports/run_history.jsonl appended');
 
   banner('--tags smoke --jsonl: one JSON object per step, then a result per hunt');
   r = await manul(['run', 'hunts/', ...HOOKS, '--tags', 'smoke', '--jsonl']);

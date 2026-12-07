@@ -2391,7 +2391,7 @@ func (rt *Runtime) applyContextualFilters(cmd dsl.Command, elements []dom.Elemen
 	// of the Users table. Filtering by row first left only that row's cells, among
 	// which the table itself can never be, so the container was never found.
 	if cmd.InsideContainer != "" {
-		containerFiltered, err := rt.resolveContainerDescendants(cmd.InsideContainer, filtered)
+		containerFiltered, err := rt.resolveContainerDescendants(cmd.InsideContainer, cmd.InsideKind, filtered)
 		if err != nil {
 			return nil, "", err
 		}
@@ -2422,10 +2422,24 @@ const containerCandidates = 5
 // resolveContainerDescendants returns the elements inside the container that
 // label names. The container is the best-ranked match that has elements inside
 // it, not the best match outright: a section's heading names it at least as
-// well as the section does, and contains nothing.
-func (rt *Runtime) resolveContainerDescendants(label string, elements []dom.ElementSnapshot) ([]dom.ElementSnapshot, error) {
+// well as the section does, and contains nothing. When the step says what kind
+// of container it is (INSIDE 'Share the post' dialog), a match of that kind
+// comes first: the window's title names it as well as the window does.
+func (rt *Runtime) resolveContainerDescendants(label, kind string, elements []dom.ElementSnapshot) ([]dom.ElementSnapshot, error) {
 	resolved := rt.resolveVariables(label)
 	ranked := scorer.Rank(resolved, "", string(dsl.ModeNone), elements, containerCandidates, nil)
+	if kind != "" {
+		for _, cand := range ranked {
+			if cand.Explain.Score.Total < ThresholdAmbiguous {
+				break
+			}
+			if containerIs(cand.Element, kind) {
+				if inside := descendantsOf(cand.Element, elements); len(inside) > 0 {
+					return inside, nil
+				}
+			}
+		}
+	}
 	found := false
 	for _, cand := range ranked {
 		if cand.Explain.Score.Total < ThresholdAmbiguous {
@@ -2440,6 +2454,18 @@ func (rt *Runtime) resolveContainerDescendants(label string, elements []dom.Elem
 		return nil, fmt.Errorf("inside container not found: %q", label)
 	}
 	return nil, fmt.Errorf("no candidates found inside container %q", label)
+}
+
+// containerIs reports whether el is a container of the kind a step wrote after
+// INSIDE's label: its tag or role, and for a window any of the ways a page
+// makes one.
+func containerIs(el dom.ElementSnapshot, kind string) bool {
+	role := strings.ToLower(el.Role)
+	switch kind {
+	case "dialog", "modal", "window", "popup":
+		return el.Tag == "dialog" || role == "dialog" || role == "alertdialog"
+	}
+	return el.Tag == kind || role == kind
 }
 
 // controlsInside returns the controls of mode that sit inside container.

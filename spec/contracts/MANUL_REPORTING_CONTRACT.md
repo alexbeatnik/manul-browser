@@ -4,14 +4,14 @@
 > Consumed by the HTML report generator, CI/CD integrations, and downstream analytics.
 >
 > **Scope.** The result model (`StepResult`/`BlockResult`/`MissionResult`/`RunSummary`)
-> and especially the cross-consumed **`run_history.json` record** (`{file, name,
+> and especially the cross-consumed **`run_history.jsonl` record** (`{file, name,
 > timestamp, status, duration_ms}`) is fixed: every downstream reader depends on
 > it. It is produced by `pkg/report`; the HTML markup around it is not part of
 > this contract.
 
 ```json
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "generatedFrom": "pkg/report :: AppendRunHistory(), GenerateHTML(), RunSummary; pkg/explain :: HuntResult",
 
   "statusValues": {
@@ -86,8 +86,9 @@
 
   "persistenceLayer": {
     "runHistory": {
-      "file": "reports/run_history.json",
+      "file": "reports/run_history.jsonl",
       "format": "JSON Lines (one JSON object per line, newline-delimited)",
+      "formerName": "reports/run_history.json, until 0.1.8. Before 0.1.8 it was reports/run_history.json, a name that made readers take it for one JSON document; the first record an engine from 0.1.8 on writes moves a run_history.json it finds to this name, when there is no run_history.jsonl yet, and appends after it.",
       "writeMethod": "os.open(..., O_APPEND | O_CREAT | O_WRONLY) for concurrent-safe appends",
       "schema": {
         "file":        "str — absolute path to .hunt file",
@@ -132,7 +133,7 @@
   "functions": {
     "AppendRunHistory": {
       "signature": "AppendRunHistory(reportsDir string, result *explain.HuntResult) error",
-      "description": "Appends one JSON Line to <reportsDir>/run_history.json, creating the directory and the file as needed."
+      "description": "Appends one JSON Line to <reportsDir>/run_history.jsonl, creating the directory and the file as needed, and first moving a run_history.json an older engine left there to that name when run_history.jsonl does not exist yet."
     },
     "GenerateHTML": {
       "signature": "GenerateHTML(result *explain.HuntResult, outDir string) (string, error)",

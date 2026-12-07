@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "generatedFrom": "pkg/mcp/server.go, pkg/mcp/tools.go, pkg/mcp/engine.go, cmd/manul-mcp/main.go",
 
   "transport": {
@@ -25,7 +25,7 @@
   "connectorName": "manul-browser — the name the server reports, and the one the documentation registers it under (claude mcp add manul-browser, mcpServers.manul-browser). A client shows it, and names the tools after it: mcp__manul-browser__step.",
   "initializeResult": {
     "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
-    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.1.7>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
+    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.1.8>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
     "instructions": "A short paragraph on how the tools fit together: map to see the labelled controls, step with one line naming one of them, map again only on a new page, VERIFY to check, read/read_text to read, run_hunt for several steps; iframes and new tabs need nothing special; suite_guide before building a test suite."
   },
 
@@ -103,7 +103,7 @@
       },
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "does": "map, which is agent.Session.Map: the labelled interactive elements, grouped by landmark, the page's own and those of every iframe the engine enters, whose groups are named '<group> (in frame <host>)'.",
-      "result": "PageMap.RenderForLLM, under 'Current page: <url>' ('<page name> (<url>)' when pages/ names it): one line per element, \"'<label>' [<role> — <verb>]\", and '… +N more' for a group cut at max_per_group. Three or more landmarks of one tag and class side by side — a catalogue's product cards — are one group, '<landmark around them> — N cards', in which a label every card has is listed once, and its header says to act on one NEAR its card's title; each card was a group of its own. A landmark is named after a heading of its own, not one inside a card in it. A page with none says so, and how to go on.",
+      "result": "PageMap.RenderForLLM, under 'Current page: <url>' ('<page name> (<url>)' when pages/ names it): one line per element, \"'<label>' [<role> — <verb>]\", and '… +N more' for a group cut at max_per_group. Three or more landmarks of one tag and class side by side — a catalogue's product cards — are one group, '<landmark around them> — N cards', in which a label every card has is listed once, and its header says to act on one NEAR its card's title; each card was a group of its own. A landmark is named after a heading of its own, not one inside a card in it. A landmark made by its role is named by the role, as one made by its tag is by the tag: a <div role=\"dialog\"> is 'Dialog: <its label>', not 'Div: …' (navigation → Nav, banner → Header, contentinfo → Footer, complementary → Aside, region → Section, search → Search). While a modal is open the map holds what a person can reach: the window, and nothing it covers or the page makes inert (MANUL_SCORING_CONTRACT.md visibilityChecks). A page with none says so, and how to go on.",
       "refuses": "A negative max_per_group."
     },
     {
@@ -123,7 +123,7 @@
         "max_chars": { "type": "integer", "required": false, "default": 20000 }
       },
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
-      "does": "read with a selector, which is agent.Session.ReadText: the visible text of the page, or of the region the CSS selector names; transparent text is left out.",
+      "does": "read with a selector, which is agent.Session.ReadText — manul read-text on the command line: the visible text of the page, or of the region the CSS selector names; transparent text is left out.",
       "result": "The text, cut at max_chars by the engine with '[+N chars truncated]'. isError for a selector that is not valid CSS, and for one that matches nothing or nothing visible.",
       "refuses": "A negative max_chars."
     },

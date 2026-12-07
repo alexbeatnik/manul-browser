@@ -241,6 +241,7 @@ manul map --cdp http://127.0.0.1:9222              # compact landmark-grouped pa
 manul run-step "Click the 'Login' button" --compact # run one instruction → step-outcome JSON
 manul read 'Order total' --cdp http://127.0.0.1:9222 # read one labelled value → {value, found, reason}
 manul read --selector '#cart' --cdp ...            # sanitized region text → {text, selector}
+manul read-text --cdp ...                          # the whole page's text (MCP: read_text) → {text, selector}
 ```
 
 Shared flags: `--cdp <url>` (default `http://127.0.0.1:9222`) and `--tab <url-substr>` to pick a tab. `run-step --compact` returns a non-zero exit code when the step fails, and surfaces `near` candidates (with `0.0–1.0` scores) on a failed or low-confidence match so the agent can retarget without a re-scan. `manul schema` is the machine-readable contract a driver pins instead of stuffing full docs into every prompt.
@@ -446,6 +447,7 @@ manul --headless --html-report examples/         # CI mode with reports
 | `channel` | `null` | Chrome/Chromium binary to launch (`chrome`, `msedge`, `chromium`, …). |
 | `executable_path` | `null` | Explicit path to a Chrome/Chromium (or Electron) executable. |
 | `locale` | `"en-US"` | Language the launched browser uses and asks pages for (`navigator.language`, `Accept-Language`), the same on both engines. |
+| `mute_audio` | `true` | A launched browser plays no sound (`--mute-audio`; a volume of 0 on Firefox); `false` turns it back on. An attached browser keeps its sound. |
 | `browser_args` | `[]` | Extra flags for the browser, after the engine's own: `["--no-sandbox"]` in a container, `["--window-size=1920,1080"]` for Chrome, `["-width", "1920", "-height", "1080"]` for Firefox. `MANUL_BROWSER_ARGS` takes them separated by spaces. |
 | `retries` | `0` | Run a failed hunt file again, up to N times; one that passes on a retry is reported as flaky. |
 | `screenshot` | `"on-fail"` | `none`, `on-fail`, or `always`. |
@@ -590,7 +592,7 @@ Manul Browser is alpha-stage and solo-developed. If deterministic, explainable b
 - Embeddable `pkg/agent` API (`Read`/`ReadText`/`Step`/`Run`/`Map`) with typed failure reasons and plain-language rendering for LLM drivers
 - Strongly-typed extension API (`CALL GO`, `RegisterCustomControl`); race-detector-safe CDP transport
 
-**Version:** `0.1.7` — `manul --version` and the contracts report `0.1.7` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.1.7`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.1.7`, not `v0.1.7` — the plain `v0.1.7` tag belongs to the binary and wheel release.
+**Version:** `0.1.8` — `manul --version` and the contracts report `0.1.8` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.1.8`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.1.8`, not `v0.1.8` — the plain `v0.1.8` tag belongs to the binary and wheel release.
 
 ## License
 

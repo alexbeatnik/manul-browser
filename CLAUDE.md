@@ -216,6 +216,23 @@ element no longer in the document goes through: that is the link that
 replaces itself on hover. `moved.html` moves its button as the pointer
 arrives.
 
+**A window covers the page, and the page under it still has buttons.**
+Testing Freetter, a window (`<div role="dialog" aria-modal="true">`) over a
+page made `inert` had a 'Поділитися' button, and so did the page; the step
+chose the page's, and the click was covered by the window's backdrop, NEAR
+text in the window or not. The snapshot probe and the map's scan now leave
+out what a person cannot reach: anything in an `[inert]` subtree, and while a
+modal is open, anything outside it that something covers — outside a native
+modal `<dialog>` everything. Outside but on top stays: a component's menu
+rendered at the end of `<body>`. `modal.html` has all three kinds of window.
+
+**A write to a socket the browser closed says nothing about the browser.**
+After an attached Chrome restarted, the next CDP call wrote to the old socket
+and failed with "cdp write: … use of closed network connection", which
+manul-mcp's recovery did not recognise, so every step after failed the same
+way. A failed write is now "cdp connection closed" (and "bidi …"), the words
+everything that recovers from a lost browser listens for.
+
 **A page that is leaving still says `complete`.** After a click, a sort
 dropdown's change or Enter in a form, the old document keeps
 `readyState === "complete"` until the new one's response arrives, so polling

@@ -236,3 +236,33 @@ func TestNewSession_StoresSessionID(t *testing.T) {
 		t.Fatalf("session.new params missing capabilities: %v", p)
 	}
 }
+
+// As over CDP: a call after the browser closed the socket says the connection
+// closed, not "use of closed network connection".
+func TestConn_ACallAfterTheBrowserWentAwaySaysTheConnectionClosed(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = conn.Close()
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for !c.Closed() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	_, err = c.Call(ctx, "session.status", nil)
+	if err == nil || !strings.Contains(err.Error(), "bidi connection closed") {
+		t.Fatalf("want a closed connection, got %v", err)
+	}
+}

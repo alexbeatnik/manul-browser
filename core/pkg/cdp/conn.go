@@ -311,7 +311,12 @@ func (c *Conn) CallSession(ctx context.Context, sessionID, method string, params
 	c.writeMu.Unlock()
 	if err != nil {
 		c.deletePending(id)
-		return nil, fmt.Errorf("cdp write: %w", err)
+		// A socket that will not take a write is a connection that has
+		// closed — the browser went away, or Close ran when the read loop
+		// saw it go. Said as "cdp write: … use of closed network
+		// connection", it was not recognised as a lost browser, and an
+		// attached session whose browser restarted failed every step after.
+		return nil, fmt.Errorf("cdp connection closed: %w", err)
 	}
 
 	select {

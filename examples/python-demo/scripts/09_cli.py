@@ -43,7 +43,7 @@ with AppServer() as app:
     # One report per hunt (and per @data row): reports/report_<title>_<time>.html.
     reports = sorted((ROOT / "reports").glob("report_*.html"))
     check(reports, f"{len(reports)} HTML report(s), e.g. {reports[-1].name if reports else '-'}")
-    check((ROOT / "reports" / "run_history.json").exists(), "reports/run_history.json appended")
+    check((ROOT / "reports" / "run_history.jsonl").exists(), "reports/run_history.jsonl appended")
 
     banner("--tags smoke --jsonl: one JSON object per step, then a summary")
     r = manul("run", "hunts/", *HOOKS, "--tags", "smoke", "--jsonl")
