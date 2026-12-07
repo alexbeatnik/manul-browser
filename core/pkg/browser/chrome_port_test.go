@@ -179,3 +179,25 @@ func writeDevToolsPort(t *testing.T, dir, content string) {
 		t.Fatalf("write %s: %v", devToolsActivePortFile, err)
 	}
 }
+
+// A launched browser is muted unless asked to play sound: a chat's tests rang
+// the new message sound on every run (found testing Freetter).
+func TestLaunch_IsMutedUnlessAskedToPlayAudio(t *testing.T) {
+	has := func(args []string) bool { return slices.Contains(args, "--mute-audio") }
+	if !has(chromeArgs(DefaultLaunchOptions())) {
+		t.Error("Chrome is launched with sound")
+	}
+	if has(chromeArgs(LaunchOptions{PlayAudio: true})) {
+		t.Error("Chrome is muted though asked to play audio")
+	}
+	for playAudio, want := range map[bool]bool{false: true, true: false} {
+		dir := t.TempDir()
+		if err := writeFirefoxPrefs(dir, "en-US", playAudio); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "user.js"))
+		if got := strings.Contains(string(data), `user_pref("media.volume_scale", "0.0");`); got != want {
+			t.Errorf("play audio %v: Firefox muted=%v\n%s", playAudio, got, data)
+		}
+	}
+}

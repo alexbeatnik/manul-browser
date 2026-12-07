@@ -246,6 +246,7 @@ func executeHunt(ctx context.Context, hunt *dsl.Hunt, cfg config.Config, logger 
 	opts.Browser = cfg.Browser
 	opts.Headless = cfg.Headless
 	opts.Locale = cfg.Locale
+	opts.PlayAudio = !cfg.MuteAudio
 	proc, err := browser.Launch(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("launch browser: %w", err)

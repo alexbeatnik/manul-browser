@@ -1,0 +1,26 @@
+@title: A modal's buttons, not the page's under it
+# Found testing Freetter: with a window open, a button whose label the page
+# under the window also had was looked for on that page, NEAR text in the
+# window or not, and INSIDE the window by its aria-label found no window.
+STEP 1: aria-modal, the page under it inert
+    NAVIGATE to @SITE@/modal.html
+    CLICK the 'Share' button
+    CLICK the 'Share' button
+    VERIFY that 'shared from the dialog' is present
+    CLICK the 'Share' button
+    CLICK the 'Delete' button NEAR 'Share the post?'
+    VERIFY that 'deleted from the dialog' is present
+STEP 2: INSIDE a window by its aria-label
+    CLICK the 'Share' button
+    CLICK the 'Cancel' button INSIDE 'Share the post' dialog
+    VERIFY that 'cancelled' is present
+STEP 3: a native modal dialog
+    CLICK the 'Rename' button
+    FILL 'New name' field with 'Plush'
+    CLICK the 'Save' button
+    VERIFY that 'saved Plush' is present
+STEP 4: aria-modal over the page, nothing inert
+    CLICK the 'Report' button
+    CLICK the 'Send' button
+    VERIFY that 'report sent' is present
+DONE.

@@ -78,7 +78,7 @@ func LaunchFirefox(ctx context.Context, opts LaunchOptions) (*FirefoxProcess, er
 
 	// Firefox takes automation preferences from the profile, not the command
 	// line — there is no flag equivalent of most of these.
-	if err := writeFirefoxPrefs(opts.UserDataDir, localeOf(opts)); err != nil {
+	if err := writeFirefoxPrefs(opts.UserDataDir, localeOf(opts), opts.PlayAudio); err != nil {
 		if ownsDir {
 			_ = os.RemoveAll(opts.UserDataDir)
 		}
@@ -354,7 +354,7 @@ var firefoxPrefs = []string{
 // writeFirefoxPrefs writes a user.js into the profile. Firefox reads user.js on
 // every start and copies it over prefs.js, so these survive a profile that has
 // been used before — which a caller-supplied UserDataDir may well have been.
-func writeFirefoxPrefs(profileDir, locale string) error {
+func writeFirefoxPrefs(profileDir, locale string, playAudio bool) error {
 	if err := os.MkdirAll(profileDir, 0o755); err != nil {
 		return err
 	}
@@ -365,6 +365,10 @@ func writeFirefoxPrefs(profileDir, locale string) error {
 		fmt.Sprintf(`user_pref("intl.accept_languages", %q);`, strings.ReplaceAll(acceptLanguages(locale), ",", ", ")),
 		fmt.Sprintf(`user_pref("intl.locale.requested", %q);`, locale))
 	lines = append(lines, fmt.Sprintf(`user_pref("browser.download.dir", %q);`, filepath.ToSlash(os.TempDir())))
+	if !playAudio {
+		// Firefox has no switch for it; a volume of nothing is silence.
+		lines = append(lines, `user_pref("media.volume_scale", "0.0");`)
+	}
 	content := strings.Join(lines, "\n") + "\n"
 	return os.WriteFile(filepath.Join(profileDir, "user.js"), []byte(content), 0o644)
 }

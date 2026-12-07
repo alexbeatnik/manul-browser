@@ -252,6 +252,43 @@ const FULL_SCAN_JS = `() => {
         } catch (_) {}
         return false;
     }
+    // What a person cannot reach is not on the map, by the snapshot probe's
+    // rule (pkg/heuristics/snapshot_probe.js): an element in an [inert]
+    // subtree, or one outside an open modal that something covers — outside
+    // a native modal <dialog>, everything. Found testing Freetter, whose map
+    // listed the page under a window beside the window's own buttons.
+    function upward(n) { return n.parentElement || (n.getRootNode && n.getRootNode().host) || null; }
+    function within(el, container) {
+        for (let n = el; n; n = upward(n)) if (n === container) return true;
+        return false;
+    }
+    function isInert(el) {
+        for (let n = el; n; n = upward(n)) if (n.hasAttribute && n.hasAttribute('inert')) return true;
+        return false;
+    }
+    const activeModal = (() => {
+        let found = null;
+        for (const d of document.querySelectorAll('dialog, [aria-modal="true"]')) {
+            let modal = false;
+            if (d.tagName === 'DIALOG') {
+                try { modal = d.open && d.matches(':modal'); } catch (_) { modal = false; }
+            }
+            if (!modal && d.getAttribute('aria-modal') === 'true') modal = !isHidden(d);
+            if (modal) found = d;
+        }
+        return found;
+    })();
+    const nativeModal = activeModal && activeModal.tagName === 'DIALOG';
+    function isCovered(el) {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !top || !within(top, el);
+    }
+    function unreachable(el) {
+        if (isInert(el)) return true;
+        if (!activeModal || within(el, activeModal)) return false;
+        return nativeModal || isCovered(el);
+    }
     // The <label> bound to a form control, by for= or by wrapping it: what a
     // person calls the field. Without this a labelled input was listed under
     // its name attribute ("my-text") and a <select> under its own options.
@@ -359,7 +396,13 @@ const FULL_SCAN_JS = `() => {
     }
 
     const LANDMARK_ROLES = new Set(['form','navigation','search','banner','contentinfo',
-                                    'complementary','main','region','dialog']);
+                                    'complementary','main','region','dialog','alertdialog']);
+    // A landmark made by its role is named by the role, as one made by its
+    // tag is by the tag: Freetter's window, a <div role="dialog">, was
+    // "Div: Підтвердження".
+    const ROLE_KIND = { dialog: 'Dialog', alertdialog: 'Dialog', navigation: 'Nav', banner: 'Header',
+                        contentinfo: 'Footer', complementary: 'Aside', main: 'Main', form: 'Form',
+                        search: 'Search', region: 'Section' };
     const LANDMARK_TAGS  = new Set(['FORM','NAV','HEADER','FOOTER','ASIDE','MAIN','DIALOG',
                                     'SECTION','ARTICLE']);
 
@@ -437,8 +480,9 @@ const FULL_SCAN_JS = `() => {
             }
             const tag = (node.tagName || '').toUpperCase();
             const label = groupLabel(node);
-            const tagName = tag.charAt(0) + tag.slice(1).toLowerCase();
-            const name = label ? tagName + ': ' + label : tagName;
+            const kind = ROLE_KIND[(node.getAttribute('role') || '').toLowerCase()] ||
+                         tag.charAt(0) + tag.slice(1).toLowerCase();
+            const name = label ? kind + ': ' + label : kind;
             return cards ? name + ' — ' + cards + ' cards' : name;
         }
         return cards ? 'Page — ' + cards + ' cards' : 'Page';
@@ -455,6 +499,7 @@ const FULL_SCAN_JS = `() => {
     function processElement(el, inShadow) {
         if (seen.has(el) || isHidden(el)) return;
         if (!isInteractive(el)) return;
+        if (unreachable(el)) return;
         seen.add(el);
         const label = bestLabel(el);
         if (!label) return;

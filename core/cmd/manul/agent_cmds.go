@@ -197,6 +197,7 @@ func engineSchema() map[string]any {
 			"run-step --compact": "run one instruction → StepOutcome JSON",
 			"read":               "read one labelled value (zero-scan) → {value, found, reason}",
 			"read --selector":    "read sanitized region text → {text, selector}",
+			"read-text":          "the page's sanitized text, or a CSS region's → {text, selector}",
 			"map":                "compact landmark-grouped page map → page_map JSON",
 			"schema":             "this contract",
 		},

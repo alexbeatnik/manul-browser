@@ -51,6 +51,12 @@ type Config struct {
 	// run names, is the person's, with their sign-ins, and is shared.
 	Isolate bool `json:"isolate"`
 
+	// MuteAudio launches the browser with its sound off, which is the
+	// default: a chat's tests rang the new message sound on every run. It
+	// applies to a browser the engine launched; one it attached to is the
+	// person's, and keeps its sound.
+	MuteAudio bool `json:"mute_audio"`
+
 	// Verbose enables verbose logging.
 	Verbose bool `json:"verbose"`
 
@@ -113,6 +119,7 @@ type jsonConfig struct {
 	Locale           string   `json:"locale"`
 	Headless         *bool    `json:"headless"`
 	Isolate          *bool    `json:"isolate"`
+	MuteAudio        *bool    `json:"mute_audio"`
 	Verbose          *bool    `json:"verbose"`
 	DebugMode        *bool    `json:"debug_mode"`
 	BreakLines       []int    `json:"break_lines"`
@@ -136,6 +143,7 @@ func Default() Config {
 		Browser:          "chromium",
 		Headless:         false,
 		Isolate:          true,
+		MuteAudio:        true,
 		DefaultTimeout:   5000 * time.Millisecond,
 		NavTimeout:       30000 * time.Millisecond,
 		Screenshot:       "on-fail",
@@ -209,6 +217,9 @@ func applyJSONFile(cfg *Config) error {
 	}
 	if raw.Isolate != nil {
 		cfg.Isolate = *raw.Isolate
+	}
+	if raw.MuteAudio != nil {
+		cfg.MuteAudio = *raw.MuteAudio
 	}
 	if raw.Verbose != nil {
 		cfg.Verbose = *raw.Verbose
@@ -290,6 +301,11 @@ func overrideFromEnv(cfg *Config) {
 	if v := os.Getenv("MANUL_ISOLATE"); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.Isolate = b
+		}
+	}
+	if v := os.Getenv("MANUL_MUTE_AUDIO"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.MuteAudio = b
 		}
 	}
 	if v := os.Getenv("MANUL_VERBOSE"); v != "" {

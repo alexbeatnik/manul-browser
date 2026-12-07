@@ -134,6 +134,9 @@ type Command struct {
 	OnRegion string
 	// InsideContainer is the INSIDE qualifier container label.
 	InsideContainer string
+	// InsideKind is the kind of container written after its label, lower
+	// case: "dialog" in INSIDE 'Share the post' dialog. Empty when none is.
+	InsideKind string
 	// InsideRowText is the "with <text>" clarifier for INSIDE.
 	InsideRowText string
 
@@ -1485,15 +1488,15 @@ func parseQualifiers(cmd Command, rest string) Command {
 		after = stripPrefix(after, "THE ")
 		withIdx := keywordIndex(after, " ROW WITH ")
 		if withIdx >= 0 {
-			cmd.InsideContainer = unquote(strings.TrimSpace(after[:withIdx]))
+			cmd.InsideContainer, cmd.InsideKind = insideContainer(after[:withIdx])
 			cmd.InsideRowText = unquote(strings.TrimSpace(after[withIdx+10:]))
 		} else {
 			withIdx = keywordIndex(after, " WITH ")
 			if withIdx >= 0 {
-				cmd.InsideContainer = unquote(strings.TrimSpace(after[:withIdx]))
+				cmd.InsideContainer, cmd.InsideKind = insideContainer(after[:withIdx])
 				cmd.InsideRowText = unquote(strings.TrimSpace(after[withIdx+6:]))
 			} else {
-				cmd.InsideContainer = unquote(after)
+				cmd.InsideContainer, cmd.InsideKind = insideContainer(after)
 			}
 		}
 	}
@@ -1561,6 +1564,24 @@ func stripPrefix(s string, prefixes ...string) string {
 }
 
 // unquote removes surrounding single or double quotes from s.
+// insideContainer splits what INSIDE names into the container's label and the
+// kind of container written after it: 'Share the post' dialog is the label
+// "Share the post" and the kind "dialog". Taken whole, as unquote took it,
+// the quotes and the kind were part of the label, and INSIDE failed with
+// "inside container not found" on every container written that way.
+func insideContainer(s string) (label, kind string) {
+	s = strings.TrimSpace(s)
+	if s == "" || (s[0] != '\'' && s[0] != '"') {
+		return unquote(s), ""
+	}
+	q := extractFirstQuoted(s)
+	end := 1 + len(q)
+	if q == "" || end >= len(s) || s[1:end] != q || s[end] != s[0] {
+		return unquote(s), ""
+	}
+	return q, strings.ToLower(strings.TrimSpace(s[end+1:]))
+}
+
 func unquote(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) >= 2 {

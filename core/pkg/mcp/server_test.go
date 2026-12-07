@@ -363,7 +363,18 @@ func TestToolsCall_ABrowserThatCannotStartIsTriedAgain(t *testing.T) {
 // The user closed the browser's window: the next call reopens it once, and
 // says so, rather than failing every call from then on.
 func TestToolsCall_ABrowserThatWentAwayIsReopened(t *testing.T) {
-	gone := &fakeBackend{stepErr: errors.New("cdp connection closed")}
+	for _, said := range []string{
+		"cdp connection closed",
+		"bidi connection closed: write tcp 127.0.0.1:1->127.0.0.1:2: use of closed network connection",
+		// How an engine before 0.1.8 said it; manul-mcp may drive one.
+		"cdp write: write tcp 127.0.0.1:1->127.0.0.1:2: use of closed network connection",
+	} {
+		t.Run(said, func(t *testing.T) { aBrowserThatWentAwayIsReopened(t, said) })
+	}
+}
+
+func aBrowserThatWentAwayIsReopened(t *testing.T, said string) {
+	gone := &fakeBackend{stepErr: errors.New(said)}
 	fresh := &fakeBackend{}
 	n := 0
 	c := start(t, func(context.Context) (Backend, error) {

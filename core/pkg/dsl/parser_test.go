@@ -565,6 +565,25 @@ func TestParseInsideQualifier(t *testing.T) {
 	}
 }
 
+// The kind of container written after its label is not part of the label.
+// Found testing Freetter: INSIDE 'Поділитися дописом' dialog looked for a
+// container named "'Поділитися дописом' dialog", quotes and all.
+func TestParseInsideQualifier_AKindAfterTheLabel(t *testing.T) {
+	for line, want := range map[string][3]string{
+		"CLICK the 'Cancel' button INSIDE 'Поділитися дописом' dialog":      {"Поділитися дописом", "dialog", ""},
+		`CLICK the 'Cancel' button INSIDE "It's done" Dialog`:               {"It's done", "dialog", ""},
+		"CLICK the 'Delete' button INSIDE 'Users' table row with 'John'":    {"Users", "table", "John"},
+		"CLICK the 'Delete' button INSIDE 'Users' row with 'John'":          {"Users", "", "John"},
+		"CLICK the 'Save' button INSIDE 'Settings'":                         {"Settings", "", ""},
+		"CLICK the 'Save' button INSIDE the 'Settings' section with 'Name'": {"Settings", "section", "Name"},
+	} {
+		cmd := mustParseLine(t, line)
+		if got := [3]string{cmd.InsideContainer, cmd.InsideKind, cmd.InsideRowText}; got != want {
+			t.Errorf("%s:\n got %q\nwant %q", line, got, want)
+		}
+	}
+}
+
 // ── STEP blocks and DONE ─────────────────────────────────────────────────────
 
 func TestParseStepBlocks(t *testing.T) {

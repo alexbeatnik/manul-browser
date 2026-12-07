@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {
@@ -172,7 +172,8 @@
       "element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })",
       "Fallback: offsetWidth > 0 && offsetHeight > 0",
       "Exception: hidden input[type='file|checkbox|radio'] are KEPT",
-      "Exception: a <select> below opacity 0.01 is KEPT and counted visible: it is the native control laid transparent over a styled facade, and what a click on that facade reaches"
+      "Exception: a <select> below opacity 0.01 is KEPT and counted visible: it is the native control laid transparent over a styled facade, and what a click on that facade reaches",
+      "Since 0.1.8, what a person cannot reach is not a candidate: an element in an [inert] subtree (through shadow roots too), and, while a modal is open — the last open <dialog> that matches :modal, or the last visible [aria-modal=\"true\"] — an element outside it that something covers at its centre (document.elementFromPoint); outside a native modal <dialog> every element, covered or not, since the browser makes them inert. An element outside the modal that is on top stays: a menu a component opens at the end of <body>. Found testing Freetter, whose windows are a <div role=\"dialog\" aria-modal=\"true\" aria-label> over an inert page: a button whose label the page under the window also had was looked for on that page, NEAR text in the window or not, and the click was covered by the window's backdrop. The map's scan (pkg/scan) applies the same rule. A <dialog> element is itself in the snapshot, as a container INSIDE can name."
     ],
     "fieldTypes": "Every field has the type listed, whatever the element holds: a flag is true only for a property that is exactly true (or the ARIA attribute 'true'), value is a string or a non-zero number written as one, and input_type and html_id are strings. A custom element may keep anything in those properties — YouTube's tabs keep the selected tab's index in selected — and one number where a flag belonged failed the snapshot of the whole page. The engine also decodes each element on its own, and drops one that still does not fit rather than the snapshot.",
     "fields": [

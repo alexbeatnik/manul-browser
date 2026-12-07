@@ -572,3 +572,22 @@ func TestIsolate_IsOnByDefaultAndCanBeTurnedOff(t *testing.T) {
 		t.Error("MANUL_ISOLATE=false left isolate on")
 	}
 }
+
+// A launched browser plays no sound unless asked: a chat's tests rang the new
+// message sound on every run (found testing Freetter).
+func TestMuteAudio_IsOnByDefaultAndCanBeTurnedOff(t *testing.T) {
+	if !Default().MuteAudio {
+		t.Fatal("mute_audio is off by default")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeJSON(t, dir, map[string]any{"mute_audio": false})
+	cfg := Default()
+	if err := applyJSONFile(&cfg); err != nil || cfg.MuteAudio {
+		t.Errorf(`"mute_audio": false: mute_audio=%v err=%v`, cfg.MuteAudio, err)
+	}
+	t.Setenv("MANUL_MUTE_AUDIO", "true")
+	if overrideFromEnv(&cfg); !cfg.MuteAudio {
+		t.Error("MANUL_MUTE_AUDIO=true left it off")
+	}
+}

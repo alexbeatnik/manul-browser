@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "generatedFrom": "pkg/config :: Config, jsonConfig, Default(), Load(), applyJSONFile(), overrideFromEnv(); pkg/pages :: Registry.LookupPageName(); pkg/runtime :: ScopedVariables",
 
   "configFile": {
@@ -52,6 +52,13 @@
       "default": true,
       "description": "Every run of a hunt \u2014 each @data: row, each retry \u2014 starts in a browser context of its own: no cookies, localStorage or cache from the run before it, with one worker or many, on Chromium (Target.createBrowserContext) and Firefox (browser.createUserContext). The hunts of a run shared one tab and one profile, so a cookie or a sign-in one left was there for the next, and a test passed or failed by the order it ran in. It applies to a browser the engine launched on a profile of its own: with --cdp or browser_mode attach, a --user-data-dir or a --target tab, the browser is the person's, with their sign-ins, and is used as it is. A session's run-suite gives each hunt its own context in the same way; a session's own steps, and run, stay on the session's tab. false shares one tab and its state across the run, as before. A new context costs Chromium about 160 ms and a slower first navigation; Firefox next to nothing.",
       "cliFlag": "--isolate"
+    },
+    {
+      "key": "mute_audio",
+      "envVar": "MANUL_MUTE_AUDIO",
+      "type": "boolean",
+      "default": true,
+      "description": "Since 0.1.8. A browser the engine launches plays no sound: Chromium is started with --mute-audio, Firefox with media.volume_scale 0.0 in its profile's user.js. A chat's tests rang the new message sound on every run. It applies to every launch — manul run and its workers, the daemon, manul serve and so manul-mcp, the Go API; a browser attached to (--cdp, browser_mode attach) is the person's and keeps its sound. false plays sound as before. In the Go API the launch option is browser.LaunchOptions.PlayAudio, false by default, so a launch that does not ask is muted."
     },
     {
       "key": "browser_mode",

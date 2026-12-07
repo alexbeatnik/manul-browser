@@ -427,7 +427,10 @@ func browserGone(err error) bool {
 		return true
 	}
 	msg := err.Error()
-	return strings.Contains(msg, "cdp connection closed") || strings.Contains(msg, "bidi connection closed")
+	// An engine before 0.1.8 said a lost socket in the words of the write
+	// that found it: "cdp write: … use of closed network connection".
+	return strings.Contains(msg, "cdp connection closed") || strings.Contains(msg, "bidi connection closed") ||
+		strings.Contains(msg, "use of closed network connection")
 }
 
 func (s *server) reply(id json.RawMessage, result any) {

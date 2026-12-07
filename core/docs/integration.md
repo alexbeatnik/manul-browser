@@ -1,6 +1,6 @@
 # Integration
 
-> **Manul Browser 0.1.7** — embedding the engine in Go programs, CI/CD pipelines, and agent stacks.
+> **Manul Browser 0.1.8** — embedding the engine in Go programs, CI/CD pipelines, and agent stacks.
 
 ## Go Embedding API (`pkg/agent`)
 
@@ -87,6 +87,7 @@ manul schema                                  # DSL grammar + JSON shapes (no br
 manul map --cdp http://127.0.0.1:9222         # landmark-grouped page map
 manul run-step "Click the 'Login' button" --cdp http://127.0.0.1:9222
 manul read 'Order total' --cdp http://127.0.0.1:9222
+manul read-text --cdp http://127.0.0.1:9222   # the page's text; read-text '#cart' for one region
 ```
 
 JSON payload on **stdout**, logs on **stderr**; non-zero exit when a step fails. Pin `manul schema` in the driver instead of prose docs. See [dsl-for-llms.md](dsl-for-llms.md).
@@ -122,7 +123,7 @@ jobs:
 | exit non-zero | at least one hunt/step failed |
 | `--json` | full `HuntResult` JSON on stdout |
 | `--jsonl` | per-step JSON Lines stream + final result |
-| `reports/run_history.json` | JSONL, one `{file,name,timestamp,status,duration_ms}` entry per run |
+| `reports/run_history.jsonl` | JSONL, one `{file,name,timestamp,status,duration_ms}` entry per run (`run_history.json` before 0.1.8) |
 
 ### Containers
 

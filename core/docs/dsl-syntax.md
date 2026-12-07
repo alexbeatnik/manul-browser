@@ -217,10 +217,14 @@ Restricts candidates to elements geometrically within the header/footer region o
 ```hunt
 Click the 'Delete' button INSIDE 'Actions'
 Click the 'Edit' button INSIDE 'Users' row with 'John Doe'
+Click the 'Cancel' button INSIDE 'Share the post' dialog
 ```
 
 - `INSIDE 'Container'` — restricts to descendants of the container element
 - `INSIDE 'Container' row with 'Text'` — finds the container, then the row containing the text, then descendants of that row
+- `INSIDE 'Container' dialog` — a word after the label says what kind of container it is (`dialog`, `table`, `form`, `section`, …) and a container of that kind is preferred; a window is named by its `aria-label` or its text
+
+A window that is open is where a step looks: while an `aria-modal` window or a modal `<dialog>` is open, the page under it is not searched unless what is there is on top, and nothing in an `inert` part of the page ever is. A step needs no `INSIDE` to tell the window's 'Share' from the page's.
 
 ---
 

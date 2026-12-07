@@ -186,6 +186,9 @@ func chromeArgs(opts LaunchOptions) []string {
 	if opts.DisableGPU {
 		args = append(args, "--disable-gpu")
 	}
+	if !opts.PlayAudio {
+		args = append(args, "--mute-audio")
+	}
 	if opts.Headless {
 		// Headless Chrome's own default is an 800×600 window, small enough
 		// that responsive sites serve their phone layout — a different page

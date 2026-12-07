@@ -23,10 +23,54 @@
             && rect.height > 0;
     };
 
+    // ── What a person cannot reach ─────────────────────────────────────────────
+    //
+    // Found testing Freetter: with a window open, a button whose label the
+    // page under it also had was looked for on that page, and the click was
+    // covered by the window's backdrop. An element is not a candidate when it
+    // is inert — in an [inert] subtree, through shadow roots too — or when a
+    // modal is open, it is outside it and something covers it. Outside and
+    // uncovered stays: a menu a component opens at the end of <body> is
+    // outside the window and on top of it. Outside a native modal <dialog>
+    // everything is inert by the browser, attribute or not.
+
+    const upward = (n) => n.parentElement || (n.getRootNode && n.getRootNode().host) || null;
+    const within = (el, container) => {
+        for (let n = el; n; n = upward(n)) if (n === container) return true;
+        return false;
+    };
+    const isInert = (el) => {
+        for (let n = el; n; n = upward(n)) if (n.hasAttribute && n.hasAttribute('inert')) return true;
+        return false;
+    };
+    const activeModal = (() => {
+        let found = null;
+        for (const d of document.querySelectorAll('dialog, [aria-modal="true"]')) {
+            let modal = false;
+            if (d.tagName === 'DIALOG') {
+                try { modal = d.open && d.matches(':modal'); } catch (_) { modal = false; }
+            }
+            if (!modal && d.getAttribute('aria-modal') === 'true') modal = isVisible(d);
+            if (modal) found = d; // the last in the document is the one on top
+        }
+        return found;
+    })();
+    const nativeModal = activeModal && activeModal.tagName === 'DIALOG';
+    const isCovered = (el) => {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !top || !within(top, el);
+    };
+    const unreachable = (el) => {
+        if (isInert(el)) return true;
+        if (!activeModal || within(el, activeModal)) return false;
+        return nativeModal || isCovered(el);
+    };
+
     const isInteractive = (el) => {
         const tag = el.tagName.toLowerCase();
         if (['button', 'a', 'input', 'select', 'textarea', 'option', 'label',
-             'summary', 'details', 'img'].includes(tag)) return true;
+             'summary', 'details', 'img', 'dialog'].includes(tag)) return true;
         const role = (el.getAttribute('role') || '').toLowerCase();
         if (['button', 'link', 'menuitem', 'tab', 'checkbox', 'radio',
              'switch', 'slider', 'spinbutton', 'textbox', 'combobox',
@@ -255,6 +299,7 @@
         // Special inputs (checkbox, radio, file) collected even when hidden.
         const isSpecial = tag === 'input' && (el.type === 'checkbox' || el.type === 'radio' || el.type === 'file');
         if (!vis && !isSpecial) return;
+        if (unreachable(el)) return;
 
         const rect = el.getBoundingClientRect();
         // Collect all interactive elements, even if small (might be hidden inputs)

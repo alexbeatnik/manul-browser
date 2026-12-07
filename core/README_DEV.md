@@ -31,7 +31,7 @@ pkg/heuristics      In-page JS probes (snapshot, visible-text, xpath, extract, p
 pkg/scorer          Deterministic 4-channel scorer + contextual qualifiers
 pkg/dsl             .hunt parser, imports/@script aliases, command AST
 pkg/explain         ExecutionResult / HuntResult / candidate explainability types
-pkg/report          Per-hunt HTML report + aggregate index.html + run_history.json
+pkg/report          Per-hunt HTML report + aggregate index.html + run_history.jsonl
 pkg/config          Config struct, JSON file + MANUL_* env + defaults
 pkg/pages           Page-name registry (pages/<site>.json, auto-populate)
 pkg/scan            manul scan: flat + --full landmark-grouped drafts
@@ -282,6 +282,48 @@ uploads them. **That upload cannot be undone** — bump the version when the cod
 is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
+
+## 📜 Release Notes: 0.1.8
+
+Fixes from testing Freetter, a social network with a Manul suite of twenty
+hunts: windows, an attached browser that restarts, and names that did not
+say what they were.
+
+**Fixes**
+
+- **A window's buttons, not the page's under it.** While an `aria-modal`
+  window or a modal `<dialog>` is open, a step does not look under it: what
+  is in an `inert` part of the page is never a candidate, and what is outside
+  the window is not while something covers it. With a 'Поділитися' button in
+  the window and one on the page, the page's was chosen and the click was
+  covered by the backdrop, `NEAR` text in the window or not. `map` lists only
+  what can be reached, too.
+- **`INSIDE '<label>' dialog`** finds the window by its `aria-label`. The
+  quotes and the word `dialog` were taken as the label, and the step failed
+  with "inside container not found". A word after the label (`dialog`,
+  `table`, `form`, …) now says what kind of container to prefer.
+- **`map` names a window "Dialog: …"**, not "Div: …", and names every
+  landmark made by its role after the role.
+- **An attached browser that restarts is attached to again.** Every step
+  after the restart failed with "use of closed network connection"; the
+  write to the dead socket now says the connection closed, and `manul-mcp`
+  opens the session afresh, as it does for a closed window.
+
+**New**
+
+- **`manul read-text ['<css>']`**: the MCP tool `read_text` under the CLI,
+  the whole page's text when no selector is given.
+- **`mute_audio`** (default `true`, `MANUL_MUTE_AUDIO`): a launched browser
+  plays no sound. `false` turns it back on.
+
+**Changed behaviour**
+
+- The run history is **`reports/run_history.jsonl`**: it is JSON Lines, and
+  as `run_history.json` a reader took it for one JSON document. The first run
+  moves an existing `run_history.json` to the new name.
+- A launched browser is muted unless `mute_audio` is `false`.
+- `map` groups made by a role are named by it: a `<div role="navigation">` is
+  "Nav: …", a `<div role="region">` "Section: …".
 
 ## 📜 Release Notes: 0.1.7
 

@@ -507,3 +507,36 @@ func TestClicks_MoveThePointerBeforePressing(t *testing.T) {
 		}
 	}
 }
+
+// A browser that goes away — restarted under an attached session — closes the
+// socket from its end. The next call wrote to it and failed with "cdp write:
+// … use of closed network connection", which nothing that recovers from a lost
+// browser recognised: manul-mcp ran every step after that into the same
+// error. It is a closed connection, and says so.
+func TestConn_ACallAfterTheBrowserWentAwaySaysTheConnectionClosed(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = conn.Close()
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := DialTarget(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	for c.ctx.Err() == nil && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	_, err = c.Call(ctx, "Runtime.evaluate", nil)
+	if err == nil || !strings.Contains(err.Error(), "cdp connection closed") {
+		t.Fatalf("want a closed connection, got %v", err)
+	}
+}

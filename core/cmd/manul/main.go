@@ -53,10 +53,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.7"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.1.7`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.8"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.1.8`). Bump this
 // together with the tag.
-const version = "0.1.7"
+const version = "0.1.8"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -95,6 +95,11 @@ func main() {
 		}
 	case "read":
 		if err := cmdRead(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+	case "read-text":
+		if err := cmdReadText(os.Args[2:]); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
@@ -158,7 +163,7 @@ func main() {
 // from exactly the place it is meant to be run. `manul run pages/` or
 // `manul ./pages` still runs such a directory.
 var subcommands = map[string]bool{
-	"run": true, "run-step": true, "read": true, "map": true, "schema": true,
+	"run": true, "run-step": true, "read": true, "read-text": true, "map": true, "schema": true,
 	"serve": true, "mcp": true, "scan": true, "record": true, "daemon": true, "pages": true,
 	"controls": true, "help": true,
 }
@@ -645,6 +650,7 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			opts.Channel = *cfg.Channel
 		}
 		opts.Locale = cfg.Locale
+		opts.PlayAudio = !cfg.MuteAudio
 		opts.Args = cfg.BrowserArgs
 		engine, err := browser.NormalizeEngine(opts.Browser)
 		if err != nil {
@@ -1055,6 +1061,48 @@ func cmdRead(args []string) error {
 	return emitJSON(map[string]any{"value": v.Text, "found": v.Found, "reason": string(v.Reason)})
 }
 
+// cmdReadText reads the visible text of the open page, or of the CSS region a
+// selector names: what the MCP server's read_text tool returns, under its
+// name. The CLI had it only as read --selector, which needed a selector, and
+// someone who knew read_text looked for it and did not find it (found testing
+// Freetter).
+func cmdReadText(args []string) error {
+	fs := flag.NewFlagSet("read-text", flag.ExitOnError)
+	cdpEndpoint := fs.String("cdp", "http://127.0.0.1:9222", "CDP endpoint URL")
+	urlSubstr := fs.String("tab", "", "attach to the page whose URL contains this substring")
+	maxChars := fs.Int("max-chars", 0, "truncate the text to this many characters (0 = no limit)")
+	fs.Usage = func() {
+		fmt.Fprintf(os.Stderr, "usage: manul read-text ['<css selector>'] [flags]\n\n"+
+			"  The visible text of an already-open page, or of the region the selector names\n"+
+			"  (the MCP tool read_text; read --selector is the same with a selector).\n\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	positionals, err := parseInterleaved(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(positionals) > 1 {
+		fs.Usage()
+		return fmt.Errorf("read-text takes one selector at most")
+	}
+	selector := ""
+	if len(positionals) == 1 {
+		selector = positionals[0]
+	}
+
+	ctx := context.Background()
+	sess, err := agent.Attach(ctx, *cdpEndpoint, *urlSubstr, agent.Options{})
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+	text, err := sess.ReadText(ctx, selector)
+	if err != nil {
+		return err
+	}
+	return emitJSON(map[string]any{"text": agent.TruncateText(text, *maxChars), "selector": selector})
+}
+
 // emitJSON writes v as indented JSON to stdout, keeping the payload clean.
 func emitJSON(v any) error {
 	enc := json.NewEncoder(os.Stdout)
@@ -1344,6 +1392,7 @@ Usage:
   manul run <target> [flags]           Explicit run subcommand
   manul run-step '<command>' [flags]   Execute a single DSL command (--compact for agent StepOutcome)
   manul read '<target>' [flags]        Read one value off an open page (zero-scan; --selector for region text)
+  manul read-text ['<css>'] [flags]    The visible text of an open page, or of one CSS region (MCP: read_text)
   manul map [flags]                    Compact landmark-grouped JSON map of the open page (for LLM agents)
   manul schema [--json]                Emit the DSL grammar + agent JSON shapes as an LLM contract
   manul scan <URL> [flags]             Scan a URL and generate a draft .hunt file (--full for grouped scan)

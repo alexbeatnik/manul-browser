@@ -62,7 +62,7 @@
 
 ```json
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "generatedFrom": "pkg/dsl :: classify_step(), detect_mode(), parse_contextual_hint(); pkg/runtime :: run_mission(); cmd/manul :: parse_hunt_file(); pkg/runtime :: _ActionsMixin; pkg/scorer :: DOMScorer contextual proximity rules; pkg/dom :: SNAPSHOT_JS geometry export; pkg/dsl :: parse_import_directive(), resolve_imports(), expand_use_directives()",
   "casePolicy": {
     "canonical": "ALL_UPPERCASE",
@@ -562,9 +562,9 @@
     },
     {
       "id": "inside_row",
-      "syntax": "<action> INSIDE '<container>' row with '<text>'",
+      "syntax": "<action> INSIDE '<container>' [<kind>] [row with '<text>']",
       "regex": "\\bINSIDE\\s+(?P<q1>['\"])(?P<target>.+?)(?P=q1)\\s+row\\s+with\\s+(?P<q2>['\"])(?P<row>.+?)(?P=q2)",
-      "description": "Resolves the container first and keeps only its descendants, then finds the row text among them, climbs to its table row (tr), and restricts candidate scoring to that row before normal action scoring continues. 'INSIDE 'Users' row with 'John'' is therefore the John row of the Users table, even when another table has a John row too. Without 'row with', INSIDE restricts to the container's descendants alone. The container is the best-ranked of the top five matches that has snapshot elements inside it, so a heading that names a section never stands in for the section.",
+      "description": "Resolves the container first and keeps only its descendants, then finds the row text among them, climbs to its table row (tr), and restricts candidate scoring to that row before normal action scoring continues. 'INSIDE 'Users' row with 'John'' is therefore the John row of the Users table, even when another table has a John row too. Without 'row with', INSIDE restricts to the container's descendants alone. The container is the best-ranked of the top five matches that has snapshot elements inside it, so a heading that names a section never stands in for the section. A word after the quoted label says what kind of container it is and is not part of the label: INSIDE 'Share the post' dialog is the container labelled 'Share the post', and among the matches one of that kind comes first — for dialog, modal, window or popup a <dialog> or an element with role dialog or alertdialog, otherwise one whose tag or role is the word. A window is named by its aria-label or its text. Until 0.1.8 the quotes and the word were taken as the label, and INSIDE '<label>' dialog failed with 'inside container not found'.",
       "scoring": {
         "kind": "subtree_membership",
         "proximityWeight": 1.5,

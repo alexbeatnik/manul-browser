@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "generatedFrom": "cmd/manul :: main(), _run_hunt_file(), parse_hunt_file(), sync_main(); pkg/config :: _KEY_MAP, global config constants; pkg/scan :: scan_main(); pkg/record :: record_main(); pkg/daemon :: daemon_main()",
   "entryPoints": {
     "console_script": "manul",
@@ -129,6 +129,18 @@
           "name": "label",
           "required": false,
           "description": "Human-visible label to read; omit when using --selector."
+        }
+      ]
+    },
+    {
+      "id": "read-text",
+      "syntax": "manul read-text ['<css>'] [--cdp <url>] [--tab <url-substr>] [--max-chars <n>]",
+      "description": "Agent command, since 0.1.8: the MCP tool read_text under the CLI, by its name. Attaches over CDP and returns the sanitized visible text of the open page, or of the CSS region the selector names → {text, selector}, optionally truncated to --max-chars (default: no limit). With a selector it is read --selector; without one it reads the whole page, which read could not.",
+      "positionalArgs": [
+        {
+          "name": "selector",
+          "required": false,
+          "description": "CSS selector of the region; omit for the whole page."
         }
       ]
     },
@@ -412,9 +424,9 @@
   "outputArtifacts": [
     {
       "id": "run_history",
-      "path": "reports/run_history.json",
+      "path": "reports/run_history.jsonl",
       "format": "JSON Lines",
-      "description": "Append-only history of all mission results. Each line is a JSON object with file, name, timestamp, status, duration_ms.",
+      "description": "Append-only history of all mission results. Each line is a JSON object with file, name, timestamp, status, duration_ms. Before 0.1.8 it was reports/run_history.json, a name that made readers take it for one JSON document; the first record an engine from 0.1.8 on writes moves a run_history.json it finds to this name, when there is no run_history.jsonl yet, and appends after it.",
       "alwaysGenerated": true
     },
     {

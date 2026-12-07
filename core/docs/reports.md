@@ -1,6 +1,6 @@
 # Reports & Explainability
 
-> **Manul Browser 0.1.7**
+> **Manul Browser 0.1.8**
 
 Manul Browser provides multiple layers of observability: HTML reports with screenshots, per-channel scoring breakdowns, and an interactive debugger with a read-only explain-next preview.
 
@@ -28,7 +28,7 @@ The `SCREENSHOT ["<name>"]` DSL step additionally saves an on-demand PNG under `
 
 ### Run history
 
-Each test run appends a JSON Lines entry to `reports/run_history.json`:
+Each test run appends a JSON Lines entry to `reports/run_history.jsonl`, one JSON object a line — read it line by line, not with one `JSON.parse`. Engines before 0.1.8 called it `run_history.json`; the first run of a newer one moves that file to the new name:
 
 ```json
 {"file": "examples/login.hunt", "name": "login.hunt", "timestamp": "2026-07-02T10:30:00+00:00", "status": "pass", "duration_ms": 3400}

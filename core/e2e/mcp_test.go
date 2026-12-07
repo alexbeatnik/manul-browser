@@ -4,13 +4,18 @@ package e2e
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
 )
 
 // mcpClient drives manul-mcp over its stdio, as Claude Desktop does.
@@ -22,9 +27,9 @@ type mcpClient struct {
 	next  int
 }
 
-func startMCP(t *testing.T, browser string) *mcpClient {
+func startMCP(t *testing.T, args ...string) *mcpClient {
 	t.Helper()
-	cmd := exec.Command(mcpBinary, "--browser", browser, "--headless", "--locale", "uk-UA")
+	cmd := exec.Command(mcpBinary, args...)
 	cmd.Dir = t.TempDir()
 	// The engine is the manul beside manul-mcp, as in a release archive, not
 	// one this machine names elsewhere.
@@ -134,7 +139,7 @@ func TestMCP(t *testing.T) {
 	names, required := browsers()
 	for _, browser := range names {
 		t.Run(browser, func(t *testing.T) {
-			c := startMCP(t, browser)
+			c := startMCP(t, "--browser", browser, "--headless", "--locale", "uk-UA")
 			var init struct {
 				ProtocolVersion string `json:"protocolVersion"`
 			}
@@ -239,6 +244,18 @@ func TestMCP(t *testing.T) {
 			step("CLICK the 'Add to basket' button NEAR 'Sharp Objects'")
 			step("VERIFY that 'Added Sharp Objects' is present")
 
+			// With a window open the map is the window: named as a dialog,
+			// not "Div: …", and without the page under it, which Freetter's
+			// map listed beside the window's own buttons.
+			step("NAVIGATE to " + o.site + "/modal.html")
+			step("CLICK the 'Share' button")
+			m, _ = c.call("map", map[string]any{})
+			if !strings.Contains(m, "[Dialog: Share the post]") || !strings.Contains(m, "'Cancel' [button — CLICK]") ||
+				strings.Contains(m, "'Rename'") || strings.Contains(m, "'Report'") {
+				t.Errorf("map with a window open:\n%s", m)
+			}
+			step("CLICK the 'Cancel' button INSIDE 'Share the post' dialog")
+
 			// Values and prose, on a page pages/ has a name for: the step and
 			// the map say it, and NAVIGATE goes there by it.
 			if err := os.MkdirAll(filepath.Join(c.cmd.Dir, "pages"), 0o755); err != nil {
@@ -282,5 +299,61 @@ func TestMCP(t *testing.T) {
 			step("VERIFY that 'navigator: uk-UA' is present")
 			step("VERIFY that 'header: uk-UA' is present")
 		})
+	}
+}
+
+// An attached browser that restarts is attached to again. Found testing
+// Freetter: after the Chrome manul-mcp was attached to restarted, every step
+// failed with "use of closed network connection", and only the CLI went on.
+// The write to the dead socket said nothing about a closed connection, so the
+// server never learnt the browser was gone.
+func TestMCP_AnAttachedBrowserThatRestartsIsAttachedAgain(t *testing.T) {
+	o := &origins{}
+	o.site = serve(t, o)
+	names, required := browsers()
+	if !slices.Contains(names, "chromium") {
+		t.Skip("attaching is tested on Chromium")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	profile := t.TempDir()
+	launch := func() *browser.ChromeProcess {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		cp, err := browser.LaunchChrome(ctx, browser.LaunchOptions{Port: port, UserDataDir: profile, Headless: true})
+		if err != nil {
+			if !required && strings.Contains(err.Error(), "not found") {
+				t.Skipf("chrome is not installed: %v", err)
+			}
+			t.Fatal(err)
+		}
+		return cp
+	}
+	chrome := launch()
+	t.Cleanup(func() { _ = chrome.Close() })
+
+	c := startMCP(t, "--cdp", chrome.Endpoint())
+	step := func(s string) (string, bool) {
+		t.Helper()
+		return c.call("step", map[string]any{"step": s})
+	}
+	if out, isErr := step("NAVIGATE to " + o.site + "/state.html"); isErr {
+		t.Fatalf("first step:\n%s", out)
+	}
+
+	_ = chrome.Close()
+	chrome = launch()
+
+	out, isErr := step("NAVIGATE to " + o.site + "/state.html")
+	if isErr || !strings.Contains(out, "a new one was opened") {
+		t.Fatalf("a step after the browser restarted:\n%s", out)
+	}
+	if out, isErr := step("VERIFY that 'cookie: none' is present"); isErr {
+		t.Errorf("the step after that:\n%s", out)
 	}
 }
