@@ -19,7 +19,7 @@
     {
       "id": "run",
       "syntax": "manul <path> [more paths]",
-      "description": "Run .hunt files. Accepts .hunt files, directories of .hunt files, or '.' for CWD — as many as are given, each file once, in the order given and sorted within a directory. A directory contributes the .hunt files directly in it, not those of its subdirectories.",
+      "description": "Run .hunt files. Accepts .hunt files, directories of .hunt files, or '.' for CWD — as many as are given, each file once, in the order given and sorted within a directory. A directory contributes the .hunt files directly in it, not those of its subdirectories. It launches a browser or attaches to one as the configuration resolves it: --cdp, then browser_mode / MANUL_BROWSER_MODE and cdp_endpoint / MANUL_CDP_ENDPOINT (MANUL_CONFIG_CONTRACT.md). Until 0.1.9 only --cdp was read, and a configuration that said attach launched a browser of its own. When some files do not parse, the error counts them on both sides: 'N/M hunt file(s) failed' with M the files given.",
       "positionalArgs": [
         {
           "name": "path",
@@ -47,7 +47,7 @@
     {
       "id": "record",
       "syntax": "manul record <URL> [output_file]",
-      "description": "Record browser interactions and generate a .hunt file.",
+      "description": "Record browser interactions and generate a .hunt file. The output file is the second argument or --output (default tests/recorded_mission.hunt); both, naming different files, is an error. Until 0.1.9 the second argument was ignored. The recorder runs in every document the page loads and sends each interaction as it happens, so a link followed, a reload or another site is recorded too; until 0.1.9 only the document open when Enter was pressed was read.",
       "positionalArgs": [
         {
           "name": "url",
@@ -66,7 +66,7 @@
     {
       "id": "daemon",
       "syntax": "manul daemon <directory>",
-      "description": "Run scheduled .hunt files (those with @schedule: headers) as a long-running daemon. --var and MANUL_VAR_* set variables as for run. A flag overrides manul.config.json and MANUL_* only when it is passed: it used to copy every default across, so \"headless\": true and \"browser\": \"firefox\" from the config were undone.",
+      "description": "Run scheduled .hunt files (those with @schedule: headers) as a long-running daemon. --var and MANUL_VAR_* set variables as for run. A flag overrides manul.config.json and MANUL_* only when it is passed: it used to copy every default across, so \"headless\": true and \"browser\": \"firefox\" from the config were undone. A scheduled run launches the browser the configuration describes, channel, executable_path and browser_args included; until 0.1.9 those three were left out.",
       "positionalArgs": [
         {
           "name": "directory",
@@ -117,13 +117,13 @@
     {
       "id": "map",
       "syntax": "manul map [--cdp <url>] [--tab <url-substr>] [--max-per-group <n>] [--include-unlabeled]",
-      "description": "Agent command. Attaches to an already-running Chrome over CDP (default http://127.0.0.1:9222) and emits a compact, landmark-grouped JSON map of the open page ({url, groups:[{name, elements:[{label, role, editable?}], truncated?}]}), deduped and per-group capped (default 8). Groups are ordered Page → content landmarks → chrome. A form control's label is the text of the <label> bound to it when it has one.",
+      "description": "Agent command. Attaches to an already-running Chrome over CDP (default http://127.0.0.1:9222) and emits a compact, landmark-grouped JSON map of the open page ({url, groups:[{name, elements:[{label, role, editable?}], truncated?}]}), deduped and per-group capped (default 8). Groups are ordered Page → content landmarks → chrome. A form control's label is the text of the <label> bound to it when it has one. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
       "positionalArgs": []
     },
     {
       "id": "read",
       "syntax": "manul read '<label>' [--cdp <url>] [--tab <url-substr>] [--selector '<css>'] [--max-chars <n>]",
-      "description": "Agent command. Attaches over CDP and reads off the open page without a full scan. Targeted form resolves a human label and extracts its value → {value, found, reason}; a label that names a form control reads what the control currently holds, and found is true even when that is empty. With --selector, returns the sanitized visible text of that CSS region → {text, selector}, optionally truncated to --max-chars; a selector that matches nothing gives an empty text, and one that is not valid CSS is an error.",
+      "description": "Agent command. Attaches over CDP and reads off the open page without a full scan. Targeted form resolves a human label and extracts its value → {value, found, reason}; a label that names a form control reads what the control currently holds, and found is true even when that is empty. With --selector, returns the sanitized visible text of that CSS region → {text, selector}, optionally truncated to --max-chars; a selector that matches nothing gives an empty text, and one that is not valid CSS is an error. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
       "positionalArgs": [
         {
           "name": "label",
@@ -135,7 +135,7 @@
     {
       "id": "read-text",
       "syntax": "manul read-text ['<css>'] [--cdp <url>] [--tab <url-substr>] [--max-chars <n>]",
-      "description": "Agent command, since 0.1.8: the MCP tool read_text under the CLI, by its name. Attaches over CDP and returns the sanitized visible text of the open page, or of the CSS region the selector names → {text, selector}, optionally truncated to --max-chars (default: no limit). With a selector it is read --selector; without one it reads the whole page, which read could not.",
+      "description": "Agent command, since 0.1.8: the MCP tool read_text under the CLI, by its name. Attaches over CDP and returns the sanitized visible text of the open page, or of the CSS region the selector names → {text, selector}, optionally truncated to --max-chars (default: no limit). With a selector it is read --selector; without one it reads the whole page, which read could not. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
       "positionalArgs": [
         {
           "name": "selector",
@@ -147,7 +147,7 @@
     {
       "id": "run-step",
       "syntax": "manul run-step '<instruction>' [--cdp <url>] [--tab <url-substr>] [--compact]",
-      "description": "Agent command. Attaches over CDP and runs one plain-English DSL instruction against the open page, emitting a compact step-outcome JSON {ok, step, action, value?, url?, page?, reason, error?, score?, near?}; page is what pages/ calls the page, when it names it. Exit code is non-zero when ok is false. 'near' lists top candidates on failure or a low-confidence (<0.35) match.",
+      "description": "Agent command. Attaches over CDP and runs one plain-English DSL instruction against the open page, emitting a compact step-outcome JSON {ok, step, action, value?, url?, page?, reason, error?, score?, near?}; page is what pages/ calls the page, when it names it. Exit code is non-zero when ok is false. 'near' lists top candidates on failure or a low-confidence (<0.35) match. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
       "positionalArgs": [
         {
           "name": "instruction",
@@ -171,7 +171,7 @@
       "default": false,
       "configKey": "headless",
       "envVar": "MANUL_HEADLESS",
-      "description": "Run browser in headless mode. Applies to every browser a run launches, the one of each --workers worker included.",
+      "description": "Run browser in headless mode. Applies to every browser a run launches, the one of each --workers worker included. Passed false (--headless=false) it turns off what the config file or MANUL_* turned on; it could only turn it on until 0.1.9.",
       "appliesTo": ["run", "scan", "record", "daemon"]
     },
     {
@@ -242,7 +242,7 @@
       "flag": "--hooks",
       "type": "string",
       "default": null,
-      "description": "Path to a hook script supplying custom controls, CALL HOST handlers and suite-level hooks. The engine spawns it and speaks the reverse-call half of the session protocol down its stdio; the script's stdout carries that protocol and nothing else, its stderr passes through. Interpreter is chosen by extension: .py runs under $MANUL_PYTHON or the first of python/python3 on PATH (python first on Windows, where python3 is usually the Store alias stub), .js/.mjs/.cjs under $MANUL_NODE or node, .exe and any executable file directly. Registration completes before the first hunt starts; the script is shut down by closing its stdin after the last after-all hook, with 10s grace before it is killed.",
+      "description": "Path to a hook script supplying custom controls, CALL HOST handlers and suite-level hooks. The engine spawns it and speaks the reverse-call half of the session protocol down its stdio; the script's stdout carries that protocol and nothing else, its stderr passes through. Interpreter is chosen by extension: .py runs under $MANUL_PYTHON or the first of python/python3 on PATH (python first on Windows, where python3 is usually the Store alias stub), .js/.mjs/.cjs under $MANUL_NODE or node, .exe and any executable file directly. Registration completes before the first hunt starts; the script is shut down by closing its stdin after the last after-all hook, with 10s grace before it is killed. The script runs in a process group of its own, so Ctrl+C reaches only the engine; after an interrupt the after-all hooks still run, for at most a minute.",
       "example": "--hooks manul_hooks.py",
       "appliesTo": ["run"]
     },
@@ -259,7 +259,7 @@
       "flag": "--break-lines",
       "type": "string",
       "default": null,
-      "description": "Comma-separated list of .hunt file line numbers to pause at. Drives gutter-breakpoint style debugging from an editor. Forces --workers 1.",
+      "description": "Comma-separated list of .hunt file line numbers to pause at. Drives gutter-breakpoint style debugging from an editor. Forces --workers 1. It replaces the config's break_lines rather than adding to them, and a value that is not a line number is refused: one was skipped, and a list of nothing but typos paused at every step.",
       "example": "--break-lines 5,10,15",
       "appliesTo": ["run"]
     },
@@ -302,7 +302,7 @@
       "default": false,
       "configKey": "explain_mode",
       "envVar": "MANUL_EXPLAIN",
-      "description": "Print detailed heuristic score breakdown for each element resolution.",
+      "description": "Print detailed heuristic score breakdown for each element resolution. Passed false (--explain=false) it turns off what the config file or MANUL_* turned on; it could only turn it on until 0.1.9.",
       "appliesTo": ["run"]
     },
     {

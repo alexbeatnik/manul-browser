@@ -213,8 +213,13 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		// Derive the summary from the recorded results so that steps nested
 		// inside loop/IF bodies (which runCommands appends but whose counters
 		// are not threaded back to the outer pass/fail tally) are included.
+		// The block that ran them is not a step of its own: counted too, a
+		// step that failed in an IF was two failures.
 		resPassed, resFailed := 0, 0
 		for _, r := range result.Results {
+			if r.Block {
+				continue
+			}
 			if r.Success {
 				resPassed++
 			} else {
@@ -348,6 +353,27 @@ func (rt *Runtime) runCommands(ctx context.Context, commands []dsl.Command, hunt
 		}
 	}
 	return passed, failed, nil
+}
+
+// runBody runs the body of an IF, REPEAT, WHILE or FOR EACH. The body's
+// steps are recorded as results of their own, so the block's result is marked
+// Block and left out of the hunt's counts — as long as the body recorded
+// something and, when it failed, recorded the failure: a body stopped before
+// its first step leaves the block as the only result that says so.
+func (rt *Runtime) runBody(ctx context.Context, body []dsl.Command, res *explain.ExecutionResult) error {
+	before := 0
+	if rt.activeHuntRes != nil {
+		before = len(rt.activeHuntRes.Results)
+	}
+	_, failed, err := rt.runCommands(ctx, body, rt.activeHuntRes, 0)
+	recorded := rt.activeHuntRes != nil && len(rt.activeHuntRes.Results) > before
+	switch {
+	case err != nil && failed == 0:
+		res.Block = false
+	case recorded:
+		res.Block = true
+	}
+	return err
 }
 
 // StepResult is the result of a single DSL step run via RunStep.
@@ -715,28 +741,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		res.TargetQuery = targetPath
 		res.TypeHint = cmd.TypeHint
 
-		if (cmd.Type == dsl.CmdFill || cmd.Type == dsl.CmdType || cmd.Type == dsl.CmdSet) && isShadowLikeQuery(targetPath) {
-			val := rt.resolveVariables(cmd.Value)
-			if cmd.Type == dsl.CmdSet && cmd.SetValue != "" {
-				val = rt.resolveVariables(cmd.SetValue)
-			}
-			handled, typeErr := rt.trySetShadowInputValue(ctx, targetPath, val)
-			rt.acted = rt.acted || handled || typeErr != nil
-			if typeErr != nil {
-				err = typeErr
-				break
-			}
-			if handled {
-				res.ActionValue = val
-				res.ProbeMetadata = map[string]any{"resolution_strategy": "shadow-input-direct"}
-				rt.invalidateSnapshot()
-				if waitErr := rt.page.Wait(ctx, 200*time.Millisecond); waitErr != nil {
-					err = waitErr
-				}
-				break
-			}
-		}
-
 		if cmd.Type == dsl.CmdClick && isDropdownLikeQuery(targetPath) {
 			handled, clickErr := rt.tryClickDropdownTriggerByLabel(ctx, targetPath)
 			rt.acted = rt.acted || handled || clickErr != nil
@@ -1040,7 +1044,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			// Detect if it's a native select or custom dropdown
 			if winner.Tag == "select" {
 				rt.armNavigationWatch(ctx)
-				raw, evalErr := rt.pageFor(winner).EvalJS(ctx, pagejs.SelectOption(winner.XPath, val))
+				raw, evalErr := rt.pageFor(winner).EvalJS(ctx, pagejs.SelectOption(winner.ID, winner.XPath, val))
 				if evalErr != nil {
 					err = evalErr
 					break
@@ -1422,8 +1426,11 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				rt.pollTick(ctx)
 				elements, errSnapshot := rt.loadSnapshot(ctx)
 				if errSnapshot != nil {
-					err = errSnapshot
-					break
+					if stop := rt.unreadable(ctx, errSnapshot, verifyDeadline); stop != nil {
+						err = stop
+						break
+					}
+					continue
 				}
 				res.CandidatesConsidered = len(elements)
 				if cmd.VerifyFieldKind != "text" {
@@ -1511,8 +1518,11 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			rt.pollTick(ctx)
 			elements, errSnapshot := rt.loadSnapshot(ctx)
 			if errSnapshot != nil {
-				err = errSnapshot
-				break
+				if stop := rt.unreadable(ctx, errSnapshot, verifyDeadline); stop != nil {
+					err = stop
+					break
+				}
+				continue
 			}
 			res.CandidatesConsidered = len(elements)
 
@@ -1593,7 +1603,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 		}
 		if err == nil && len(bodyToRun) > 0 {
-			_, _, err = rt.runCommands(ctx, bodyToRun, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, bodyToRun, &res)
 		}
 
 	case dsl.CmdRepeat:
@@ -1613,7 +1623,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if cmd.RepeatVar != "" {
 				rt.vars.Set(cmd.RepeatVar, fmt.Sprintf("%d", i), LevelRow)
 			}
-			_, _, err = rt.runCommands(ctx, cmd.Body, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
 			}
@@ -1627,13 +1637,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			rt.invalidateSnapshot()
 			matched, cerr := rt.evaluateCondition(ctx, cmd.WhileCondition)
 			if cerr != nil {
+				// The block's own failure, after passes that went well.
 				err = cerr
+				res.Block = false
 				break
 			}
 			if !matched {
 				break
 			}
-			_, _, err = rt.runCommands(ctx, cmd.Body, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
 			}
@@ -1658,7 +1670,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				continue
 			}
 			rt.vars.Set(cmd.ForEachVar, val, LevelRow)
-			_, _, err = rt.runCommands(ctx, cmd.Body, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
 			}
@@ -2629,10 +2641,6 @@ func isLikelyDropdownOptionQuery(query string) bool {
 	return strings.HasPrefix(lower, "item ") || strings.HasPrefix(lower, "option ")
 }
 
-func isShadowLikeQuery(query string) bool {
-	return strings.Contains(strings.ToLower(query), "shadow")
-}
-
 func isDropdownLikeElement(el dom.ElementSnapshot) bool {
 	if el.Tag == "select" || strings.EqualFold(el.Role, "combobox") || strings.EqualFold(el.Role, "listbox") {
 		return true
@@ -3219,46 +3227,10 @@ func (rt *Runtime) tryClickDropdownTriggerByLabel(ctx context.Context, targetPat
 				scope = scope.parentElement;
 			}
 		}
-
-		for (const selector of triggerSelectors) {
-			const fallback = Array.from(document.querySelectorAll(selector)).find(isVisible);
-			if (fallback && clickNode(fallback)) return true;
-		}
+		// No caption says which: the scorer decides. Taking the first
+		// combobox on the page clicked 'Country' for a 'Size dropdown' button.
 		return false;
 	})()`, targetPath)
-
-	raw, err := rt.page.EvalJS(ctx, js)
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(string(raw)) == "true", nil
-}
-
-func (rt *Runtime) trySetShadowInputValue(ctx context.Context, targetPath, value string) (bool, error) {
-	js := fmt.Sprintf(`(() => {
-		const normalize = (text) => (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
-		const query = normalize(%q);
-		const value = %q;
-		const hosts = [];
-		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-		while (walker.nextNode()) {
-			const node = walker.currentNode;
-			if (node.shadowRoot) hosts.push(node);
-		}
-		for (const host of hosts) {
-			const nearby = normalize((host.parentElement && host.parentElement.innerText) || host.innerText || host.id || host.className || '');
-			if (query && !nearby.includes('shadow') && !query.includes('shadow')) continue;
-			const control = host.shadowRoot.querySelector('input[type="text"], textarea, input:not([type]), input[type="search"], input[type="email"], input[type="tel"], input[type="url"]');
-			if (!control) continue;
-			host.scrollIntoView({ block: 'center', inline: 'center' });
-			control.focus();
-			control.value = value;
-			control.dispatchEvent(new Event('input', { bubbles: true }));
-			control.dispatchEvent(new Event('change', { bubbles: true }));
-			return true;
-		}
-		return false;
-	})()`, targetPath, value)
 
 	raw, err := rt.page.EvalJS(ctx, js)
 	if err != nil {
@@ -3345,6 +3317,18 @@ func (rt *Runtime) loadSnapshot(ctx context.Context) ([]dom.ElementSnapshot, err
 		rt.cachedElements = elements
 	}
 	return elements, nil
+}
+
+// unreadable decides what a wait for a field does with a snapshot it could
+// not take: a page between two documents cannot be read for a moment, which
+// is what the wait is for, so it looks again after a pause. It returns the
+// error that ends the wait — the browser did not answer and will not by
+// looking again, the time is up, or the pause was cut short — or nil.
+func (rt *Runtime) unreadable(ctx context.Context, errSnapshot error, deadline time.Time) error {
+	if browser.Unanswered(errSnapshot) || time.Now().After(deadline) {
+		return errSnapshot
+	}
+	return rt.page.Wait(ctx, 200*time.Millisecond)
 }
 
 func (rt *Runtime) invalidateSnapshot() {

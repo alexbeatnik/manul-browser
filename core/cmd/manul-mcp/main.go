@@ -80,10 +80,14 @@ func run(args []string) error {
 	if *cdpEndpoint != "" || *attach {
 		open.Mode = "attach"
 	}
-	if *headless {
-		on := true
-		open.Headless = &on
-	}
+	// Sent when passed, either way: --headless=false turns off a configured
+	// headless, as under manul run.
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "headless" {
+			h := *headless
+			open.Headless = &h
+		}
+	})
 
 	level := utils.LogLevelInfo
 	if *verbose {

@@ -659,3 +659,13 @@ func TestConn_AQuietBrowserIsNotWaitedOutTwice(t *testing.T) {
 		t.Errorf("after the browser spoke a call waited only %v", d)
 	}
 }
+
+// A result that does not decode is an error, not a nil value with a nil
+// error: CallFunctionOn's caller took nothing for an answer.
+func TestCallFunctionOn_AResultThatDoesNotDecodeIsAnError(t *testing.T) {
+	_, c, ctx := startScriptedCDP(t, map[string]string{"Runtime.evaluate": `[1, 2]`})
+	v, err := CallFunctionOn(ctx, c, "() => 1", nil)
+	if err == nil {
+		t.Fatalf("got %v and no error", v)
+	}
+}

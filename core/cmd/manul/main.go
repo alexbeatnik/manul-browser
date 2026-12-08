@@ -31,6 +31,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/agent"
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
@@ -57,6 +58,10 @@ import (
 // git module tag adds the prefix Go requires (`go get ...@v0.1.9`). Bump this
 // together with the tag.
 const version = "0.1.9"
+
+// afterAllTimeout bounds the after-all hooks of a run that was interrupted
+// or has finished: they run whatever happened, but not for ever.
+const afterAllTimeout = time.Minute
 
 func main() {
 	if len(os.Args) < 2 {
@@ -326,8 +331,8 @@ func cmdRun(args []string) error {
 	if passed["debug"] {
 		cfg.DebugMode = *debug
 	}
-	if *explainMode {
-		cfg.ExplainMode = true
+	if passed["explain"] {
+		cfg.ExplainMode = *explainMode
 	}
 	if passed["screenshot"] {
 		cfg.Screenshot = *screenshot
@@ -366,8 +371,10 @@ func cmdRun(args []string) error {
 	// How the browser is launched is the same question in both modes, so it is
 	// settled here, on the config both read. Left to the sequential path alone,
 	// `--workers 4 --headless` opened four windows.
-	if *headless {
-		cfg.Headless = true
+	// --headless=false turns off a configured headless too: copied across
+	// only when true, the flag could switch it on and never off.
+	if passed["headless"] {
+		cfg.Headless = *headless
 	}
 	if passed["isolate"] {
 		cfg.Isolate = *isolate
@@ -382,12 +389,12 @@ func cmdRun(args []string) error {
 		}
 	}
 	if *breakLinesStr != "" {
-		cfg.DebugMode = true
-		for _, part := range strings.Split(*breakLinesStr, ",") {
-			if ln, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
-				cfg.BreakLines = append(cfg.BreakLines, ln)
-			}
+		lines, err := parseBreakLines(*breakLinesStr)
+		if err != nil {
+			return err
 		}
+		cfg.DebugMode = true
+		cfg.BreakLines = lines
 	}
 
 	// A debug prompt reads one stdin; several workers cannot share it.
@@ -510,11 +517,28 @@ func cmdRun(args []string) error {
 			return fmt.Errorf("suite aborted: %w", err)
 		}
 		defer func() {
-			// Teardown runs whatever happened above, including a panic path.
-			for _, hookErr := range lifecycle.RunAfterAll(ctx, gctx) {
+			// Teardown runs whatever happened above, including a panic path
+			// and Ctrl+C — which has cancelled ctx, so it gets one of its own.
+			teardown, done := context.WithTimeout(context.WithoutCancel(ctx), afterAllTimeout)
+			defer done()
+			for _, hookErr := range lifecycle.RunAfterAll(teardown, gctx) {
 				logger.Warn("%v", hookErr)
 			}
 		}()
+	}
+
+	// Launch or attach as the configuration resolves it: --cdp, then
+	// browser_mode / MANUL_BROWSER_MODE and cdp_endpoint / MANUL_CDP_ENDPOINT.
+	// Only the flag was read, so a config that said attach launched a browser
+	// of its own and drove that.
+	attachTo := ""
+	if *cdpEndpoint != "" {
+		attachTo = *cdpEndpoint
+	} else if cfg.ResolveBrowserMode() == config.ModeAttach {
+		attachTo = cfg.AttachEndpoint()
+		if cfg.BrowserModeIsDeprecatedSpelling() {
+			logger.Warn(`config: browser "electron" is a deprecated spelling of browser_mode "attach"`)
+		}
 	}
 
 	var totalFailed int
@@ -523,8 +547,8 @@ func cmdRun(args []string) error {
 		if tabURLSubstr != "" {
 			logger.Warn("-target is ignored in --workers >1 (each worker spawns its own Chrome)")
 		}
-		if *cdpEndpoint != "" {
-			logger.Warn("--cdp is ignored in --workers >1 (each worker launches its own browser)")
+		if attachTo != "" {
+			logger.Warn("attaching (--cdp, browser_mode attach) is ignored in --workers >1 (each worker launches its own browser)")
 		}
 		if *userDataDir != "" {
 			logger.Warn("--user-data-dir is ignored in --workers >1 (browsers cannot share a profile; each worker uses a temp one)")
@@ -532,14 +556,16 @@ func cmdRun(args []string) error {
 		totalFailed = runParallel(ctx, cfg, hunts, opts, logger, gctx)
 	} else {
 		// Sequential execution.
-		totalFailed = runSequential(ctx, cfg, hunts, opts, *cdpEndpoint, *userDataDir, tabURLSubstr, logger, gctx)
+		totalFailed = runSequential(ctx, cfg, hunts, opts, attachTo, *userDataDir, tabURLSubstr, logger, gctx)
 	}
 
 	totalFailed += parseFailed
 	if totalFailed > 0 {
-		// Use hunts (not huntFiles) so stdin runs report "1/1" instead
-		// of "1/0".
-		return fmt.Errorf("%d/%d hunt file(s) failed", totalFailed, len(hunts))
+		// Use hunts (not huntFiles) so stdin runs report "1/1" instead of
+		// "1/0", and count the files that did not parse on both sides: they
+		// were added to the failures only, and one unparsable file and one
+		// failed run read "2/1".
+		return fmt.Errorf("%d/%d hunt file(s) failed", totalFailed, len(hunts)+parseFailed)
 	}
 	return nil
 }
@@ -668,6 +694,8 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			proc.Close()
 		}()
 		cfg.CDPEndpoint = proc.Endpoint()
+	} else {
+		cfg.CDPEndpoint = cdpEndpoint
 	}
 
 	var totalFailed int
@@ -717,9 +745,21 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 		default:
 			page, err = b.FirstPage(ctx)
 		}
+		// Teardown for the group runs whether the hunt passed, failed or
+		// never got a page, and a failure here is reported without changing
+		// the hunt's result. A page that could not be opened skipped it,
+		// after the group's before hook had run.
+		afterGroup := func() {
+			if gctx != nil {
+				for _, hookErr := range lifecycle.RunAfterGroup(ctx, hunt.Tags, gctx) {
+					logger.Warn("%v", hookErr)
+				}
+			}
+		}
 		if err != nil {
 			logger.Error("connect to browser at %q: %v", cfg.CDPEndpoint, err)
 			totalFailed++
+			afterGroup()
 			continue
 		}
 		func() {
@@ -787,15 +827,31 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			}
 		}()
 
-		// Teardown for the group runs whether the hunt passed or failed, and a
-		// failure here is reported without changing the hunt's result.
-		if gctx != nil {
-			for _, hookErr := range lifecycle.RunAfterGroup(ctx, hunt.Tags, gctx) {
-				logger.Warn("%v", hookErr)
-			}
-		}
+		afterGroup()
 	}
 	return totalFailed
+}
+
+// parseBreakLines reads --break-lines: line numbers, comma-separated. One
+// that is not a number is refused: it was skipped, and a list of nothing but
+// typos turned the debugger on with no breakpoint, pausing at every step.
+func parseBreakLines(s string) ([]int, error) {
+	var lines []int
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		ln, err := strconv.Atoi(part)
+		if err != nil || ln < 1 {
+			return nil, fmt.Errorf("--break-lines: %q is not a line number", part)
+		}
+		lines = append(lines, ln)
+	}
+	if len(lines) == 0 {
+		return nil, fmt.Errorf("--break-lines: no line numbers in %q", s)
+	}
+	return lines, nil
 }
 
 // runParallel executes hunts across a worker pool.
@@ -940,15 +996,19 @@ func cmdRunStep(args []string) error {
 		return fmt.Errorf("DSL command is required")
 	}
 
+	cfg, err := agentConfig(fs, *cdpEndpoint)
+	if err != nil {
+		return err
+	}
+	if *verbose {
+		cfg.Verbose = true
+	}
+
 	// Default output is the compact agent StepOutcome via pkg/agent, as the
 	// agent contract specifies; --json opts into the full ExecutionResult below.
 	if !*jsonOut {
-		return runStepCompact(*cdpEndpoint, *urlSubstr, step)
+		return runStepCompact(cfg, *urlSubstr, step)
 	}
-
-	cfg := config.Default()
-	cfg.CDPEndpoint = *cdpEndpoint
-	cfg.Verbose = *verbose
 
 	logLevel := utils.LogLevelInfo
 	if *verbose {
@@ -983,9 +1043,9 @@ func cmdRunStep(args []string) error {
 // StepOutcome JSON (ok/action/value/url/reason/score/near). On a failed step
 // it still prints the outcome but returns an error so the process exits
 // non-zero — letting a caller branch on exit code without parsing.
-func runStepCompact(cdpEndpoint, urlSubstr, step string) error {
+func runStepCompact(cfg config.Config, urlSubstr, step string) error {
 	ctx := context.Background()
-	sess, err := agent.Attach(ctx, cdpEndpoint, urlSubstr, agent.Options{})
+	sess, err := agent.Attach(ctx, cfg.CDPEndpoint, urlSubstr, agent.Options{Config: &cfg})
 	if err != nil {
 		return err
 	}
@@ -1036,8 +1096,12 @@ func cmdRead(args []string) error {
 		return fmt.Errorf("a target label or --selector is required")
 	}
 
+	cfg, err := agentConfig(fs, *cdpEndpoint)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
-	sess, err := agent.Attach(ctx, *cdpEndpoint, *urlSubstr, agent.Options{})
+	sess, err := agent.Attach(ctx, cfg.CDPEndpoint, *urlSubstr, agent.Options{Config: &cfg})
 	if err != nil {
 		return err
 	}
@@ -1090,8 +1154,12 @@ func cmdReadText(args []string) error {
 		selector = positionals[0]
 	}
 
+	cfg, err := agentConfig(fs, *cdpEndpoint)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
-	sess, err := agent.Attach(ctx, *cdpEndpoint, *urlSubstr, agent.Options{})
+	sess, err := agent.Attach(ctx, cfg.CDPEndpoint, *urlSubstr, agent.Options{Config: &cfg})
 	if err != nil {
 		return err
 	}
@@ -1101,6 +1169,28 @@ func cmdReadText(args []string) error {
 		return err
 	}
 	return emitJSON(map[string]any{"text": agent.TruncateText(text, *maxChars), "selector": selector})
+}
+
+// agentConfig is what an agent command (run-step, read, read-text, map) runs
+// with: manul.config.json and MANUL_*, as run reads them, and the browser at
+// --cdp, else cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222.
+// They ran with the defaults and on 127.0.0.1:9222 whatever the configuration
+// said, timeouts and response_timeout included. The debugger stays off: it
+// would prompt on the stdout the JSON goes to.
+func agentConfig(fs *flag.FlagSet, cdpFlag string) (config.Config, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return cfg, fmt.Errorf("load config: %w", err)
+	}
+	cfg.DebugMode = false
+	cfg.BreakLines = nil
+	cfg.CDPEndpoint = cfg.AttachEndpoint()
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "cdp" {
+			cfg.CDPEndpoint = cdpFlag
+		}
+	})
+	return cfg, nil
 }
 
 // emitJSON writes v as indented JSON to stdout, keeping the payload clean.
@@ -1242,15 +1332,31 @@ func cmdRecord(args []string) error {
 	if err != nil {
 		return err
 	}
-	var url string
-	if len(positionals) > 0 {
-		url = positionals[0]
-	}
-	if url == "" {
+	outputPassed := false
+	fs.Visit(func(f *flag.Flag) { outputPassed = outputPassed || f.Name == "output" })
+	url, out, err := recordArgs(positionals, *output, outputPassed)
+	if err != nil {
 		fs.Usage()
-		return fmt.Errorf("URL is required")
+		return err
 	}
-	return record.Run(context.Background(), url, *output, *headless, *browserType)
+	return record.Run(context.Background(), url, out, *headless, *browserType)
+}
+
+// recordArgs reads `manul record <URL> [output_file]`: the contract's second
+// argument is the file, as --output is. It was ignored, and the recording went
+// to tests/recorded_mission.hunt whatever was named.
+func recordArgs(positionals []string, output string, outputPassed bool) (url, out string, err error) {
+	switch {
+	case len(positionals) == 0 || positionals[0] == "":
+		return "", "", fmt.Errorf("URL is required")
+	case len(positionals) > 2:
+		return "", "", fmt.Errorf("record takes a URL and an output file, got %d arguments", len(positionals))
+	case len(positionals) == 2 && outputPassed && positionals[1] != output:
+		return "", "", fmt.Errorf("two output files: %q and --output %q", positionals[1], output)
+	case len(positionals) == 2:
+		return positionals[0], positionals[1], nil
+	}
+	return positionals[0], output, nil
 }
 
 // cmdScan handles the `scan` subcommand.

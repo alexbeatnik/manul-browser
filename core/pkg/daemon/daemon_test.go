@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexbeatnik/manul-browser/core/pkg/config"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 )
 
@@ -289,5 +290,36 @@ func TestCollectScheduledHuntsWithVars_TheRunsValueReplacesTheDefault(t *testing
 	plain, _ := CollectScheduledHunts(dir)
 	if got := plain[0].Hunt.Commands[0].URL; got != "http://localhost:8000/health" {
 		t.Errorf("without --var: NAVIGATE to %q, want the default", got)
+	}
+}
+
+// A weekly time is checked as a daily one is. "every monday at 25:99" was
+// accepted, and the run was scheduled at whatever time.Date made of it.
+func TestParseSchedule_WeeklyRefusesATimeThatDoesNotExist(t *testing.T) {
+	for _, expr := range []string{"every monday at 25:00", "every friday at 10:60", "every sunday at 99:99"} {
+		if _, err := ParseSchedule(expr); err == nil {
+			t.Errorf("%q was accepted", expr)
+		}
+	}
+	if _, err := ParseSchedule("every monday at 23:59"); err != nil {
+		t.Errorf("23:59: %v", err)
+	}
+}
+
+// A scheduled run launches the browser the configuration describes, as run
+// does. channel, executable_path and browser_args were left out, so the
+// daemon started the default Chrome with none of the flags it was given.
+func TestDaemonLaunchOptions_TakeTheWholeBrowserConfig(t *testing.T) {
+	cfg := config.Default()
+	channel, exe := "chrome-beta", "/opt/chrome/chrome"
+	cfg.Channel, cfg.ExecutablePath = &channel, &exe
+	cfg.BrowserArgs = []string{"--disable-gpu"}
+	cfg.Browser, cfg.Headless, cfg.Locale, cfg.MuteAudio = "chromium", true, "uk-UA", false
+	opts := daemonLaunchOptions(cfg)
+	if opts.Channel != channel || opts.ExecutablePath != exe || len(opts.Args) != 1 || opts.Args[0] != "--disable-gpu" {
+		t.Errorf("channel %q, executable %q, args %v", opts.Channel, opts.ExecutablePath, opts.Args)
+	}
+	if opts.Browser != "chromium" || !opts.Headless || opts.Locale != "uk-UA" || !opts.PlayAudio {
+		t.Errorf("browser %q, headless %v, locale %q, play audio %v", opts.Browser, opts.Headless, opts.Locale, opts.PlayAudio)
 	}
 }

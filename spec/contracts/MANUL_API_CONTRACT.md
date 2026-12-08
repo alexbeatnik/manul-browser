@@ -120,7 +120,7 @@
         "ok":          "bool",
         "url":         "string (omitempty)",
         "page":        "string — pages/'s name for url (omitempty)",
-        "total_steps": "int",
+        "total_steps": "int — steps run; one inside IF, REPEAT, WHILE or FOR EACH counts once, and the block that ran it does not count",
         "passed":      "int",
         "failed":      "int",
         "results":     "[]StepOutcome (omitempty) — per-step compact outcomes, in order",

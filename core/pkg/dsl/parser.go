@@ -608,7 +608,9 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 				kind := "elif"
 				cond := ""
 				if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") {
-					rest := stripPrefix(trimmed, "ELSE IF ", "ELIF ")
+					// Expanded, as IF's condition is: @var: values reached IF
+					// and not the branches after it.
+					rest := stripPrefix(expanded, "ELSE IF ", "ELIF ")
 					cond = strings.TrimSuffix(strings.TrimSpace(rest), ":")
 				} else {
 					kind = "else"
@@ -918,12 +920,27 @@ func parseCommandLine(line string) Command {
 		cmd.Type = CmdFill
 		cmd.InteractionMode = ModeInput
 		rest := stripPrefix(line, "FILL THE ", "FILL ")
-		// "FILL 'Target' field with 'Value'"
-		firstQ := extractFirstQuoted(rest)
-		cmd.Target = firstQ
+		// "FILL 'Target' field with 'Value'", qualifiers before WITH or after
+		// a quoted value. After an unquoted one everything is the value:
+		// "with see you on Monday" is not ON Monday.
+		head := rest
 		withIdx := keywordIndex(rest, " WITH ")
 		if withIdx >= 0 {
-			cmd.Value = unquote(strings.TrimSpace(rest[withIdx+6:]))
+			head = rest[:withIdx]
+		}
+		cmd.Target = extractFirstQuoted(head)
+		if cmd.Target == "" {
+			cmd.Target, _, _ = parseTarget(head[:qualifierStart(head)])
+		}
+		cmd = parseQualifiers(cmd, head)
+		if withIdx >= 0 {
+			val := strings.TrimSpace(rest[withIdx+6:])
+			if q, after, ok := splitLeadingQuoted(val); ok {
+				cmd.Value = q
+				cmd = parseQualifiers(cmd, " "+after)
+			} else {
+				cmd.Value = unquote(val)
+			}
 		}
 
 	// ── TYPE ──────────────────────────────────────────────────────────────────
@@ -936,8 +953,10 @@ func parseCommandLine(line string) Command {
 		cmd.Value = firstQ
 		intoIdx := keywordIndex(rest, " INTO ")
 		if intoIdx >= 0 {
-			cmd.Target, _, _ = parseTarget(strings.TrimSpace(rest[intoIdx+6:]))
+			tail := rest[intoIdx+6:]
+			cmd.Target, _, _ = parseTarget(strings.TrimSpace(tail[:qualifierStart(tail)]))
 		}
+		cmd = parseQualifiers(cmd, rest)
 
 	// ── SELECT ────────────────────────────────────────────────────────────────
 	// CHOOSE is the other spelling the contract gives this verb.
@@ -950,8 +969,10 @@ func parseCommandLine(line string) Command {
 		cmd.Value = firstQ
 		fromIdx := keywordIndex(rest, " FROM ")
 		if fromIdx >= 0 {
-			cmd.Target, cmd.TypeHint, _ = parseTarget(strings.TrimSpace(rest[fromIdx+6:]))
+			tail := rest[fromIdx+6:]
+			cmd.Target, cmd.TypeHint, _ = parseTarget(strings.TrimSpace(tail[:qualifierStart(tail)]))
 		}
+		cmd = parseQualifiers(cmd, rest)
 
 	// ── CHECK ─────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "CHECK "):
@@ -961,10 +982,12 @@ func parseCommandLine(line string) Command {
 		// "CHECK the checkbox for 'target'"
 		forIdx := keywordIndex(rest, " FOR ")
 		if forIdx >= 0 {
-			cmd.Target = unquote(strings.TrimSpace(rest[forIdx+5:]))
+			tail := rest[forIdx+5:]
+			cmd.Target = firstQuotedOr(tail[:qualifierStart(tail)])
 		} else {
 			cmd.Target, cmd.TypeHint, _ = parseTarget(rest)
 		}
+		cmd = parseQualifiers(cmd, rest)
 
 	// ── UNCHECK ───────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "UNCHECK "):
@@ -973,10 +996,12 @@ func parseCommandLine(line string) Command {
 		rest := stripPrefix(line, "UNCHECK ")
 		forIdx := keywordIndex(rest, " FOR ")
 		if forIdx >= 0 {
-			cmd.Target = unquote(strings.TrimSpace(rest[forIdx+5:]))
+			tail := rest[forIdx+5:]
+			cmd.Target = firstQuotedOr(tail[:qualifierStart(tail)])
 		} else {
 			cmd.Target, cmd.TypeHint, _ = parseTarget(rest)
 		}
+		cmd = parseQualifiers(cmd, rest)
 
 	// ── VERIFY VISUAL ─────────────────────────────────────────────────────────
 	// Ahead of every other VERIFY form: each of them would take the element
@@ -1002,9 +1027,9 @@ func parseCommandLine(line string) Command {
 			strings.Contains(maskedUpper, " HAS PLACEHOLDER ")):
 		cmd.Type = CmdVerifyField
 		rest := stripPrefix(line, "VERIFY ")
-		// Extract target (first quoted string).
-		cmd.Target = extractFirstQuoted(rest)
-		// Detect kind and expected value.
+		// The target is what comes before HAS, quoted or not: the first
+		// quoted text of the line was the expected value when the target was
+		// written bare (VERIFY Email has value "a@b.com").
 		restUp := strings.ToUpper(maskQuoted(rest))
 		for _, kind := range []string{"PLACEHOLDER", "VALUE", "TEXT"} {
 			hasKind := " HAS " + kind + " "
@@ -1013,6 +1038,11 @@ func parseCommandLine(line string) Command {
 				cmd.VerifyFieldKind = strings.ToLower(kind)
 				after := strings.TrimSpace(rest[hasIdx+len(hasKind):])
 				cmd.Value = unquote(after)
+				before := stripPrefix(strings.TrimSpace(rest[:hasIdx]), "THAT THE ", "THAT ", "THE ")
+				cmd.Target = extractFirstQuoted(before)
+				if cmd.Target == "" {
+					cmd.Target, _, _ = parseTarget(before)
+				}
 				break
 			}
 		}
@@ -1040,14 +1070,15 @@ func parseCommandLine(line string) Command {
 		rest := stripPrefix(line, "EXTRACT ")
 		// "EXTRACT the 'Target' into {var}"
 		rest = stripPrefix(rest, "THE ", "the ")
+		head := rest
 		intoIdx := keywordIndex(rest, " INTO ")
 		if intoIdx >= 0 {
-			cmd.Target = unquote(strings.TrimSpace(rest[:intoIdx]))
+			head = rest[:intoIdx]
 			varStr := strings.TrimSpace(rest[intoIdx+6:])
 			cmd.ExtractVar = strings.Trim(varStr, "{}")
-		} else {
-			cmd.Target = unquote(rest)
 		}
+		cmd.Target = firstQuotedOr(head[:qualifierStart(head)])
+		cmd = parseQualifiers(cmd, head)
 
 	// ── SCROLL ────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "SCROLL "):
@@ -1059,9 +1090,10 @@ func parseCommandLine(line string) Command {
 			rest = strings.TrimSpace(rest[2:])
 		} else {
 			cmd.ScrollDirection = "down"
-			// A {var} that expanded to nothing leaves no direction word at all.
-			if words := strings.Fields(rest); len(words) > 0 {
-				rest = strings.TrimSpace(strings.TrimPrefix(rest, words[0]))
+			// Only DOWN is a direction to drop: SCROLL INSIDE 'Sidebar' lost
+			// its INSIDE as the first word, and scrolled the window.
+			if strings.HasPrefix(upR, "DOWN") {
+				rest = strings.TrimSpace(rest[4:])
 			}
 		}
 		insideIdx := keywordIndex(" "+rest, " INSIDE ")
@@ -1140,6 +1172,7 @@ func parseCommandLine(line string) Command {
 		cmd.Type = CmdHover
 		rest := stripPrefix(line, "HOVER OVER THE ", "HOVER OVER ", "HOVER THE ", "HOVER ")
 		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd = parseQualifiers(cmd, rest)
 
 	// ── DRAG ──────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "DRAG "):
@@ -1204,7 +1237,9 @@ func parseCommandLine(line string) Command {
 		if toIdx >= 0 {
 			cmd.UploadFilePath = unquote(strings.TrimSpace(rest[:toIdx]))
 			cmd.UploadFile = cmd.UploadFilePath
-			cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(strings.TrimSpace(rest[toIdx+4:]))
+			tail := rest[toIdx+4:]
+			cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(strings.TrimSpace(tail[:qualifierStart(tail)]))
+			cmd = parseQualifiers(cmd, tail)
 		} else {
 			cmd.UploadFilePath = unquote(rest)
 			cmd.UploadFile = cmd.UploadFilePath
@@ -1471,36 +1506,98 @@ func parseTarget(s string) (target, typeHint string, mode InteractionMode) {
 	return
 }
 
-// parseQualifiers extracts NEAR / ON <region> / INSIDE qualifiers from a rest string.
-func parseQualifiers(cmd Command, rest string) Command {
-	upper := strings.ToUpper(maskQuoted(rest))
-	if nearIdx := strings.Index(upper, " NEAR "); nearIdx >= 0 {
-		cmd.NearAnchor = unquote(strings.TrimSpace(rest[nearIdx+6:]))
-	}
-	if onIdx := strings.Index(upper, " ON "); onIdx >= 0 {
-		after := strings.TrimSpace(rest[onIdx+4:])
-		if !strings.HasPrefix(strings.ToUpper(after), "THE ") {
-			cmd.OnRegion = strings.ToLower(unquote(after))
+// qualifierKeywords are the qualifiers an action can carry, outside quotes.
+var qualifierKeywords = []string{" NEAR ", " ON ", " INSIDE "}
+
+// qualifierStart is where the first qualifier of rest begins, outside quotes,
+// or len(rest) when it has none: where a target or a value ends.
+func qualifierStart(rest string) int {
+	masked := strings.ToUpper(maskQuoted(rest))
+	start := len(rest)
+	for _, kw := range qualifierKeywords {
+		if i := strings.Index(masked, kw); i >= 0 && i < start {
+			start = i
 		}
 	}
-	if insideIdx := strings.Index(upper, " INSIDE "); insideIdx >= 0 {
-		after := strings.TrimSpace(rest[insideIdx+8:])
-		after = stripPrefix(after, "THE ")
-		withIdx := keywordIndex(after, " ROW WITH ")
-		if withIdx >= 0 {
-			cmd.InsideContainer, cmd.InsideKind = insideContainer(after[:withIdx])
-			cmd.InsideRowText = unquote(strings.TrimSpace(after[withIdx+10:]))
-		} else {
-			withIdx = keywordIndex(after, " WITH ")
+	return start
+}
+
+// parseQualifiers extracts NEAR / ON <region> / INSIDE qualifiers from a rest
+// string, in any order, each one's argument ending where the next begins.
+// NEAR and ON took the rest of the line: NEAR 'Row 1' ON main anchored on
+// "'Row 1' ON main", and NEAR 'Cancel' button kept its quotes and the word.
+func parseQualifiers(cmd Command, rest string) Command {
+	masked := strings.ToUpper(maskQuoted(rest))
+	type found struct {
+		kw string
+		at int
+	}
+	var qs []found
+	for _, kw := range qualifierKeywords {
+		if i := strings.Index(masked, kw); i >= 0 {
+			qs = append(qs, found{kw, i})
+		}
+	}
+	for a := 1; a < len(qs); a++ {
+		for b := a; b > 0 && qs[b].at < qs[b-1].at; b-- {
+			qs[b], qs[b-1] = qs[b-1], qs[b]
+		}
+	}
+	for k, q := range qs {
+		end := len(rest)
+		if k+1 < len(qs) {
+			end = qs[k+1].at
+		}
+		arg := strings.TrimSpace(rest[q.at+len(q.kw) : end])
+		switch q.kw {
+		case " NEAR ":
+			cmd.NearAnchor = firstQuotedOr(arg)
+		case " ON ":
+			if !strings.HasPrefix(strings.ToUpper(arg), "THE ") {
+				cmd.OnRegion = strings.ToLower(firstQuotedOr(arg))
+			}
+		case " INSIDE ":
+			after := stripPrefix(arg, "THE ")
+			withIdx := keywordIndex(after, " ROW WITH ")
 			if withIdx >= 0 {
 				cmd.InsideContainer, cmd.InsideKind = insideContainer(after[:withIdx])
-				cmd.InsideRowText = unquote(strings.TrimSpace(after[withIdx+6:]))
+				cmd.InsideRowText = unquote(strings.TrimSpace(after[withIdx+10:]))
 			} else {
-				cmd.InsideContainer, cmd.InsideKind = insideContainer(after)
+				withIdx = keywordIndex(after, " WITH ")
+				if withIdx >= 0 {
+					cmd.InsideContainer, cmd.InsideKind = insideContainer(after[:withIdx])
+					cmd.InsideRowText = unquote(strings.TrimSpace(after[withIdx+6:]))
+				} else {
+					cmd.InsideContainer, cmd.InsideKind = insideContainer(after)
+				}
 			}
 		}
 	}
 	return cmd
+}
+
+// firstQuotedOr is the first quoted text of s, or s itself, unquoted, when it
+// quotes none.
+func firstQuotedOr(s string) string {
+	if q := extractFirstQuoted(s); q != "" {
+		return q
+	}
+	return unquote(strings.TrimSpace(s))
+}
+
+// splitLeadingQuoted splits s, which starts with a quoted text, into that text
+// and what follows it; ok is false when s does not start with one.
+func splitLeadingQuoted(s string) (q, after string, ok bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || (s[0] != '\'' && s[0] != '"') {
+		return "", "", false
+	}
+	q = extractFirstQuoted(s)
+	end := 1 + len(q)
+	if q == "" || end >= len(s) || s[1:end] != q || s[end] != s[0] {
+		return "", "", false
+	}
+	return q, s[end+1:], true
 }
 
 // reVerifyPage matches VERIFY [that] [the] page is [NOT] '…' on the line with
@@ -1570,16 +1667,10 @@ func stripPrefix(s string, prefixes ...string) string {
 // the quotes and the kind were part of the label, and INSIDE failed with
 // "inside container not found" on every container written that way.
 func insideContainer(s string) (label, kind string) {
-	s = strings.TrimSpace(s)
-	if s == "" || (s[0] != '\'' && s[0] != '"') {
-		return unquote(s), ""
+	if q, after, ok := splitLeadingQuoted(s); ok {
+		return q, strings.ToLower(strings.TrimSpace(after))
 	}
-	q := extractFirstQuoted(s)
-	end := 1 + len(q)
-	if q == "" || end >= len(s) || s[1:end] != q || s[end] != s[0] {
-		return unquote(s), ""
-	}
-	return q, strings.ToLower(strings.TrimSpace(s[end+1:]))
+	return unquote(strings.TrimSpace(s)), ""
 }
 
 func unquote(s string) string {

@@ -21,10 +21,11 @@ the working tree.
   `manul mcp` against live sites and both benchmarks ran through November.
 - **`attach` mode: driven, not the whole of it.** `examples/token-bench`
   attaches `manul map`, `manul run-step` and `manul-mcp --cdp` to a Chrome it
-  launched itself, and each call left that Chrome open for the next. Not
-  driven: `browser_mode: attach` from `manul.config.json` under `manul run`
-  (only `--cdp` is), and attaching to a person's everyday browser, where §8
-  applies.
+  launched itself, and each call left that Chrome open for the next. The e2e
+  suite attaches `manul run` by `MANUL_CDP_ENDPOINT` and by `browser_mode:
+  attach` in `manul.config.json` — a review found that only `--cdp` had ever
+  been read, and 0.1.9 reads them — and the agent commands by `cdp_endpoint`.
+  Not driven: attaching to a person's everyday browser, where §8 applies.
 - **The What-If REPL**: implemented and unit-tested, never driven interactively.
   It needs a TTY, so it has to be tried by hand: `manul <file> --debug`, then
   `w`, then `!execute`.

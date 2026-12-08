@@ -52,10 +52,17 @@ func cmdServe(args []string) error {
 	case *launch:
 		cfg.BrowserMode = config.ModeLaunch
 	}
-	if *headless {
-		cfg.Headless = true
+	// A flag overrides the configuration only when it was passed, and then
+	// either way: copied across only when true, --headless=false could not
+	// turn off a configured headless, as under manul run.
+	passed := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { passed[f.Name] = true })
+	if passed["headless"] {
+		cfg.Headless = *headless
 	}
-	cfg.Verbose = cfg.Verbose || *verbose
+	if passed["verbose"] {
+		cfg.Verbose = *verbose
+	}
 	// The debugger prompts on stdout and reads its answers from stdin, and both
 	// belong to the protocol here. Left on by MANUL_DEBUG or a config file meant
 	// for `manul run`, it would write pause markers into the reply stream and

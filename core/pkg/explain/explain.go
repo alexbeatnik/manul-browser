@@ -134,6 +134,10 @@ type ExecutionResult struct {
 	StepIndex int `json:"step_index"`
 	// StepBlock is the STEP N label this command belongs to (empty if ungrouped).
 	StepBlock string `json:"step_block,omitempty"`
+	// Block marks the result of an IF, REPEAT, WHILE or FOR EACH whose body
+	// ran: the body's steps are results of their own, so this one is left out
+	// of the hunt's step counts.
+	Block bool `json:"block,omitempty"`
 	// CommandType is the classified command kind (navigate, click, fill, verify, wait…).
 	CommandType string `json:"command_type"`
 	// PageURL is the URL of the page at the time of execution.

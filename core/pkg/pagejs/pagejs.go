@@ -36,7 +36,10 @@ func SetInputValue(id int, xpath, value string) string {
 		var el = (window.__manulReg && window.__manulReg[%[1]d]) || document.evaluate(%[2]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		if (el) {
 			var targetEl = el;
-			if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && el.tagName !== 'SELECT' && el.getAttribute('contenteditable') !== 'true') {
+			// isContentEditable, not the attribute's text: contenteditable=""
+			// and "plaintext-only" make an editor as "true" does, and one of
+			// them was passed over for an input beside it.
+			if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && el.tagName !== 'SELECT' && !el.isContentEditable) {
 				if (el.tagName === 'LABEL' && el.htmlFor) {
 					targetEl = document.getElementById(el.htmlFor) || targetEl;
 				} else {
@@ -397,11 +400,15 @@ func ScrollPage(direction, container string) string {
 // the ones that exist when none did. A select that quietly changes nothing is
 // indistinguishable from success at the protocol level, which is how a wrong
 // label reaches the user as a green step over an unsorted page.
-func SelectOption(xpath, value string) string {
+//
+// The element is taken from the probe's registry by id first, as every other
+// builder here does: an xpath from the top document does not reach into a
+// shadow root, and a select inside one offered no options at all.
+func SelectOption(id int, xpath, value string) string {
 	return fmt.Sprintf(`(() => {
 		const norm = s => (s || "").replace(/\s+/g, " ").trim();
 		const fold = s => norm(s).toLowerCase();
-		const el = document.evaluate(%[1]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+		const el = (window.__manulReg && window.__manulReg[%[3]d]) || document.evaluate(%[1]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		if (!el || !el.options) {
 			return JSON.stringify({ matched: false, options: [] });
 		}
@@ -422,7 +429,7 @@ func SelectOption(xpath, value string) string {
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 		return JSON.stringify({ matched: true, value: hit.value, options: options });
-	})()`, xpath, value)
+	})()`, xpath, value, id)
 }
 
 // FileInput resolves the file input associated with the element at ID or XPath

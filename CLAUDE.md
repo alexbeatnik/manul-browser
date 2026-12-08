@@ -237,6 +237,22 @@ says anything, and a step stops polling (`browser.Unanswered`). Without the
 quiet rule, the reads, screenshot and close after the failed step each waited
 the whole timeout again. `hang.html` runs a script for ever.
 
+**A qualifier belongs to every action, and ends where the next begins.**
+`parseQualifiers` ran after CLICK alone, so `FILL 'Email' with 'x' NEAR
+'Billing'` put `x' NEAR 'Billing` in the value and NEAR on nothing; and NEAR
+took the rest of the line, ON and all. Every action that finds an element
+now passes its text through it, and a target or value ends at
+`qualifierStart`. An unquoted FILL value is all value: `with see you on
+Monday` must not become ON Monday.
+
+**A connection shared by many lives as long as the browser, not as long as
+the first caller.** `bidi.Dial` ties the socket to the context it was given,
+which is right for a socket one caller owns. Firefox's is shared by every
+page of the browser (`sharedConn`), and it was dialled with the context of
+whoever asked first — `LaunchFirefox`'s, which bounds only the launch, or one
+call's timeout — so that context ending closed it for all of them.
+`bidi.ConnectShared` dials within the context and lives past it.
+
 **A write to a socket the browser closed says nothing about the browser.**
 After an attached Chrome restarted, the next CDP call wrote to the old socket
 and failed with "cdp write: … use of closed network connection", which
@@ -407,6 +423,16 @@ after a click that fetches at once listened for an answer that had already
 come, and waited out `nav_timeout`: the node demo's catalogue hunt failed
 from then on. The request watch keeps the addresses its action's requests
 were answered from (`pagejs.ResponseSeen`), and the wait asks the page first.
+
+**A script evaluated in a page lives as long as that document.** `manul
+record` evaluated its recorder once and read the events back from the page
+at the end, so a followed link lost everything, the events before it
+included. What must see every document goes in before the first one and
+sends as it happens: `browser.Messenger` is a CDP binding
+(`Runtime.addBinding` plus `Page.addScriptToEvaluateOnNewDocument`) or a BiDi
+preload script given a channel (`script.message`). Chrome reports a
+binding's calls only to a client that enabled Runtime; without it the
+recording was empty on Chromium and full on Firefox.
 
 **Snapshot caching hides change.** The cache makes resolution cheap within a
 step. Any polling loop must call `invalidateSnapshot()` each iteration or it

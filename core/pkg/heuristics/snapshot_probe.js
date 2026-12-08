@@ -67,6 +67,9 @@
         return nativeModal || isCovered(el);
     };
 
+    const isEditingHost = (el) => el.isContentEditable === true &&
+        !(el.parentElement && el.parentElement.isContentEditable === true);
+
     const isInteractive = (el) => {
         const tag = el.tagName.toLowerCase();
         if (['button', 'a', 'input', 'select', 'textarea', 'option', 'label',
@@ -76,7 +79,10 @@
              'switch', 'slider', 'spinbutton', 'textbox', 'combobox',
              'listbox', 'option', 'treeitem', 'gridcell', 'columnheader',
              'rowheader', 'row', 'cell'].includes(role)) return true;
-        if (el.getAttribute('contenteditable') === 'true') return true;
+        // An editing host, however contenteditable made it: "", "true" and
+        // "plaintext-only" all do, and only "true" was let in. Its children
+        // are editable too, and are not editors of their own.
+        if (isEditingHost(el)) return true;
         // Table data cells — needed for EXTRACT and disambiguation. A
         // description list's term and value are a table's row header and
         // cell by another name: without them VERIFY 'Total' element has
@@ -392,11 +398,11 @@
             is_disabled:    el.disabled === true || el.getAttribute('aria-disabled') === 'true',
             is_hidden:      !vis,
             is_select:      tag === 'select',
-            is_contenteditable: el.contentEditable === 'true' || el.getAttribute('contenteditable') === 'true',
+            is_contenteditable: isEditingHost(el),
             is_editable:    el.disabled !== true && el.readOnly !== true &&
                             ((tag === 'input' && !['radio','checkbox','submit','button','image','reset','file','hidden'].includes((typeof el.type === 'string' ? el.type : '').toLowerCase())) ||
                              tag === 'textarea' ||
-                             el.getAttribute('contenteditable') === 'true' ||
+                             isEditingHost(el) ||
                              (el.getAttribute('role') || '') === 'textbox'),
             // Read as true or false, never as whatever the element holds:
             // YouTube's tabs keep the selected tab's index in `selected`, a

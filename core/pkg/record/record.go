@@ -1,7 +1,7 @@
 // Package record implements the `manul record <URL>` subcommand for Manul Browser.
 //
-// It opens a URL in Chrome, injects a JS recorder, waits for the user to
-// finish interacting, then writes a .hunt file from the captured events.
+// It opens a URL, records what the person does on every document the page
+// loads until they press Enter, then writes a .hunt file from the events.
 package record
 
 import (
@@ -12,18 +12,22 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
+	"sync"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
 )
 
-// RECORDER_JS is injected into the page to capture user interactions.
-const RECORDER_JS = `(function(){
+// RECORDER_JS runs in every document the page loads, before the document's
+// own scripts, and sends each interaction to the engine as it happens: a
+// click that leaves the page is recorded before the page goes. It was
+// evaluated once in the first document and read back from it at the end, so
+// nothing done after a link or a reload was recorded, and nothing at all
+// when the page had moved on by then.
+const RECORDER_JS = `function (send) {
   if (window.__manulRecorder) return;
   window.__manulRecorder = true;
-  window.__manulEvents = [];
   function push(type, data) {
-    window.__manulEvents.push({type: type, data: data, time: Date.now()});
+    send(JSON.stringify({type: type, data: data, time: Date.now()}));
   }
   document.addEventListener('click', function(e){
     var el = e.target;
@@ -39,8 +43,7 @@ const RECORDER_JS = `(function(){
   document.addEventListener('keydown', function(e){
     if (e.key === 'Enter') push('press', {key: 'Enter'});
   }, true);
-  console.log('🎬 Manul recorder active — interact with the page, then press Enter in the terminal to stop.');
-})();`
+}`
 
 // Event is a single recorded interaction.
 type Event struct {
@@ -133,39 +136,43 @@ func Run(ctx context.Context, url, outputFile string, headless bool, browserName
 	}
 	defer page.Close()
 
+	messenger, ok := page.(browser.Messenger)
+	if !ok {
+		return fmt.Errorf("record: this browser's pages cannot report what is done on them")
+	}
+	var (
+		mu     sync.Mutex
+		events []Event
+	)
+	stop, err := messenger.OnEveryDocument(ctx, RECORDER_JS, func(msg string) {
+		var ev Event
+		if json.Unmarshal([]byte(msg), &ev) == nil {
+			mu.Lock()
+			events = append(events, ev)
+			mu.Unlock()
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("install recorder: %w", err)
+	}
+
 	fmt.Printf("\n🎬 Manul Recorder — recording %s\n", url)
 	fmt.Println("   Browser:", engine, "| Headless:", headless)
 	fmt.Println("   Interact with the page, then press Enter in the terminal to stop.")
 
 	if err := page.Navigate(ctx, url); err != nil {
+		stop()
 		return fmt.Errorf("navigate: %w", err)
-	}
-	_ = page.Wait(ctx, 2*time.Second)
-	_ = page.WaitForLoad(ctx)
-
-	// Inject recorder JS
-	_, err = page.EvalJS(ctx, RECORDER_JS)
-	if err != nil {
-		return fmt.Errorf("inject recorder: %w", err)
 	}
 
 	// Wait for user to press Enter
 	fmt.Println("\n   Recording… (press Enter to stop)")
 	bufio.NewReader(os.Stdin).ReadString('\n')
+	stop()
 
-	// Read recorded events
-	raw, err := page.EvalJS(ctx, `JSON.stringify(window.__manulEvents || [])`)
-	if err != nil {
-		return fmt.Errorf("read events: %w", err)
-	}
-
-	var events []Event
-	if err := json.Unmarshal(raw, &events); err != nil {
-		var s string
-		if err := json.Unmarshal(raw, &s); err == nil {
-			_ = json.Unmarshal([]byte(s), &events)
-		}
-	}
+	mu.Lock()
+	events = append([]Event(nil), events...)
+	mu.Unlock()
 	fmt.Printf("   Captured %d event(s).\n", len(events))
 
 	huntText := buildHunt(url, events)

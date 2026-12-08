@@ -16,6 +16,7 @@ import (
 	"github.com/alexbeatnik/manul-browser/core/pkg/dom"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
+	"github.com/alexbeatnik/manul-browser/core/pkg/heuristics"
 	"github.com/alexbeatnik/manul-browser/core/pkg/pagejs"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
@@ -1402,6 +1403,65 @@ func TestVerifyHasText_ACaptionIsReadAsTheValueBesideIt(t *testing.T) {
 			t.Errorf("VERIFY '%s' has text '%s': %v", tc.target, tc.want, err)
 		} else if res.ActionValue != tc.want {
 			t.Errorf("VERIFY '%s': read %q, want %q", tc.target, res.ActionValue, tc.want)
+		}
+	}
+}
+
+// A step in a block is counted once. The block's result came after its body's
+// and was counted as a step too, so a step that failed in a REPEAT was two
+// failures and a hunt of three steps reported four.
+func TestRunHunt_AStepInABlockIsCountedOnce(t *testing.T) {
+	res, err := runSource(t, &MockPage{}, "PRINT 'a'\nREPEAT 1 TIMES:\n    PRINT 'b'\n    CLICK the 'Zzyzx' button\n")
+	if err == nil {
+		t.Fatal("the click on a missing button passed")
+	}
+	if res.TotalSteps != 3 || res.Passed != 2 || res.Failed != 1 {
+		t.Errorf("total %d, passed %d, failed %d; want 3, 2, 1", res.TotalSteps, res.Passed, res.Failed)
+	}
+
+	// A block that fails for a reason of its own, before its body runs, is
+	// the step that failed.
+	res, _ = runSource(t, &MockPage{}, "REPEAT many TIMES:\n    PRINT 'x'\n")
+	if res.TotalSteps != 1 || res.Failed != 1 {
+		t.Errorf("a REPEAT that could not start: total %d, failed %d; want 1, 1", res.TotalSteps, res.Failed)
+	}
+}
+
+// unsettledPage cannot take a snapshot the first few times it is asked, as a
+// page between two documents cannot.
+type unsettledPage struct {
+	*MockPage
+	fails int
+}
+
+func (p *unsettledPage) CallProbe(ctx context.Context, fn string, arg any) ([]byte, error) {
+	if fn == heuristics.BuildSnapshotProbe() && p.fails > 0 {
+		p.fails--
+		return nil, errors.New("Execution context was destroyed")
+	}
+	return p.MockPage.CallProbe(ctx, fn, arg)
+}
+
+// VERIFY on a field waits out a page it cannot read yet, as VERIFY on text
+// does. Its loop stopped at the first snapshot that failed, so a check made
+// while the page was changing documents failed at once.
+func TestVerifyField_WaitsForAPageItCannotReadYet(t *testing.T) {
+	notes := regEl(1, "textarea", "")
+	notes.LabelText = "Notes"
+	notes.Value = "line one"
+	box := regEl(2, "input", "")
+	box.InputType = "checkbox"
+	box.LabelText = "Terms"
+	box.IsChecked = true
+	for _, step := range []string{"VERIFY 'Notes' field has value 'line one'", "VERIFY that 'Terms' is checked"} {
+		page := &unsettledPage{MockPage: &MockPage{Elements: []dom.ElementSnapshot{notes, box}}, fails: 1}
+		hunt, err := dsl.Parse(strings.NewReader(step + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt := New(regConfig(), page, utils.NewLoggerTo(nopWriter{}, nil))
+		if _, err := rt.RunHunt(context.Background(), hunt); err != nil {
+			t.Errorf("%s: %v", step, err)
 		}
 	}
 }

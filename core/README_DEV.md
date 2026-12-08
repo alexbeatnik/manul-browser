@@ -299,6 +299,78 @@ Two more things from testing Freetter, and a test file in the README.
 - **`manul-mcp` says it reattached** to a browser it was attached to, under
   `--cdp`, `--attach` or `browser_mode: attach`. It said a new one was opened.
 
+**Fixes from a review of the engine**
+
+- **`manul run` attaches where the configuration says.** It read only
+  `--cdp`: `cdp_endpoint`, `MANUL_CDP_ENDPOINT` and `browser_mode: attach`
+  were ignored, and it launched a browser of its own.
+- **Firefox's one connection outlives the context that opened it.** Every
+  page of a Firefox shares one WebDriver BiDi socket, and it closed when the
+  context of whoever asked for it first ended — the launch's, or one call's
+  timeout — for all of them.
+- **A group's after hook runs** when its hunt could not get a page; it was
+  skipped after the before hook had run.
+- **`--headless=false` and `--explain=false`** turn off what the config or
+  `MANUL_*` turned on, under `manul run`, `manul serve` and `manul-mcp`; they
+  could only turn it on.
+- **The agent commands** (`run-step`, `read`, `read-text`, `map`) read
+  `manul.config.json` and `MANUL_*`, and without `--cdp` attach to
+  `cdp_endpoint`. They ran with the defaults on 127.0.0.1:9222.
+- **"N/M hunt file(s) failed"** counts the files that did not parse on both
+  sides: one of them and one failed run read "2/1".
+- **`manul record <URL> <file>`** writes to that file, as its contract says;
+  the second argument was ignored.
+- **`--break-lines`** refuses what is not a line number and replaces the
+  config's `break_lines` rather than adding to them.
+- A page answer that does not decode is an error, not an empty value.
+- **NEAR, ON and INSIDE work on every action that finds an element** — FILL,
+  TYPE, SELECT, CHECK, UNCHECK, HOVER, EXTRACT, UPLOAD as well as the clicks —
+  in any order, each ending where the next begins. They were read after CLICK
+  only, and `FILL 'Email' with 'a@b.com' NEAR 'Billing'` typed
+  `a@b.com' NEAR 'Billing` into the first Email field.
+- **SELECT in a shadow root** finds its select; it offered no options.
+- **EXTRACT reads a table cell in its header's column**, colspans and a
+  row's own header counted; a row header shifted it by one. Tables inside
+  shadow roots are read too.
+- **An editor made with `contenteditable=""` or `"plaintext-only"`** is an
+  editor, as `"true"` is.
+- **Hidden text is taken out of the page as whole words**: a faded "in" cut
+  "login" to "log". A document with no body, such as an SVG, is read.
+- **A query with two spaces or a tab** matches the label it names; only the
+  page's text had its whitespace folded.
+- **Page files:** a page's block may USE another page's block, a page file's
+  `@import` is read, and `@expect:` takes each quoted text once.
+- `ELIF` and `ELSE IF` take `@var:` values; `VERIFY Email has value "x"`
+  checks the Email field; `SCROLL INSIDE 'Sidebar'` scrolls the sidebar.
+- A scan whose answer does not decode is an error, not an empty page.
+- **A step inside IF, REPEAT, WHILE or FOR EACH counts once.** The block
+  was counted as a step too, so a step that failed in a REPEAT was two
+  failures. The block's result is still recorded, with `block: true`.
+- **After-all hooks run after Ctrl+C.** The `--hooks` script was started on
+  the run's context and in the engine's process group, so the signal killed
+  it before the engine could run its after-all hooks. It now has a group of
+  its own, and after-all a context the signal did not cancel (at most a
+  minute).
+- **`manul record` records every document the page loads.** Its recorder
+  was evaluated once in the first one and read back from the document open
+  at the end, so a followed link lost everything. It now runs in every
+  document (`browser.Messenger`: a CDP binding, a BiDi channel) and sends each
+  interaction as it happens.
+- **`VERIFY` on a field waits out a page it cannot read yet**, as `VERIFY`
+  on text does; it failed at the first snapshot that could not be taken.
+- **A word in the target does not choose the element.** FILL of a target
+  with "shadow" in it typed into the first text field of the first shadow
+  root, whichever it was, and CLICK of one with "dropdown" in it clicked the
+  first combobox on the page when no caption matched. The shadow shortcut is
+  gone — the snapshot reads open shadow roots — and the dropdown one keeps
+  only its caption search.
+- **`manul daemon`:** `every monday at 25:00` is an error, as `daily at
+  25:00` was; a scheduled run launches the browser with the configured
+  `channel`, `executable_path` and `browser_args`, which it left out.
+- **The HTML report shows its screenshots** wherever the report and the
+  screenshots are: it put `../` before the path, which broke an absolute
+  path and any report directory but `reports/`.
+
 **New**
 
 - **`response_timeout`** (milliseconds, default 30000,

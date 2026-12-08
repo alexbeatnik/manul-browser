@@ -96,3 +96,54 @@ func TestUse_APageThatIsNotThere(t *testing.T) {
 		}
 	}
 }
+
+// A page's block may use another page's block and a block its page file
+// imports. USE <Page>.<Block> was collected once, before any page was read,
+// so Login.SignIn's USE Common.Open found no block; and a page file's @import
+// was never read.
+func TestUse_APageBlockUsesAnotherPageAndItsImports(t *testing.T) {
+	dir := withPages(t, map[string]string{
+		"login.hunt":  "@page: Login\n@import: Credentials from '../lib/forms.hunt'\n\nSTEP SignIn:\n    USE Common.Open\n    USE Credentials\n    CLICK the 'Sign in' button\n",
+		"common.hunt": "@page: Common\n\nSTEP Open:\n    NAVIGATE to 'Home'\n",
+	})
+	if err := os.MkdirAll(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "lib", "forms.hunt"), []byte("STEP Credentials:\n    FILL 'Username' field with 'ada'\n"), 0o644)
+	path := filepath.Join(dir, "t.hunt")
+	_ = os.WriteFile(path, []byte("STEP 1: In\n    USE Login.SignIn\nDONE.\n"), 0o644)
+	h, err := ParseFile(path)
+	if err == nil {
+		err = ResolveImports(h)
+	}
+	if err == nil {
+		err = h.Expand()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []string
+	for _, c := range h.Commands {
+		steps = append(steps, c.Raw)
+	}
+	want := "NAVIGATE to 'Home' | FILL 'Username' field with 'ada' | CLICK the 'Sign in' button"
+	if got := strings.Join(steps, " | "); got != want {
+		t.Errorf("expanded:\n %s\nwant\n %s", got, want)
+	}
+}
+
+// @expect: takes each quoted text once. A bare word before it that the quote
+// also held was taken for the quote, and what followed cut at the wrong place.
+func TestQuotedOrWhole_TakesEachQuoteOnce(t *testing.T) {
+	for in, want := range map[string]string{
+		"Welcome back 'Welcome'":    "Welcome",
+		"'Sign in', 'Username'":     "Sign in|Username",
+		"in the box 'in' and 'Box'": "in|Box",
+		"Sign in":                   "Sign in",
+		`Total "Total: 3" 'Total'`:  "Total: 3|Total",
+	} {
+		if got := strings.Join(quotedOrWhole(in), "|"); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

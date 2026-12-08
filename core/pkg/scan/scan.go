@@ -229,14 +229,28 @@ func ScanPage(ctx context.Context, url string, headless bool, browserName string
 	}
 
 	var elements []Element
-	if err := json.Unmarshal(raw, &elements); err != nil {
-		// SCAN_JS returns JSON string, try unmarshal again
-		var s string
-		if err := json.Unmarshal(raw, &s); err == nil {
-			_ = json.Unmarshal([]byte(s), &elements)
-		}
+	if err := decodeScan(raw, &elements); err != nil {
+		return nil, fmt.Errorf("scan js: %w", err)
 	}
 	return elements, nil
+}
+
+// decodeScan decodes a scan's answer: JSON, or JSON in a string, as an
+// evaluation may hand it back. One that is neither is an error. Both scans
+// dropped it and returned nothing found, as if the page had no controls.
+func decodeScan(raw []byte, v any) error {
+	err := json.Unmarshal(raw, v)
+	if err == nil {
+		return nil
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return fmt.Errorf("decode scan result: %w", err)
+	}
+	if err := json.Unmarshal([]byte(s), v); err != nil {
+		return fmt.Errorf("decode scan result: %w", err)
+	}
+	return nil
 }
 
 // FULL_SCAN_JS discovers all interactive elements grouped by semantic page regions
@@ -363,12 +377,16 @@ const FULL_SCAN_JS = `() => {
     function bestLocator(el) {
         const id = el.getAttribute('id');
         if (id) return '#' + CSS.escape(id);
-        const testId = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
-        if (testId) return '[data-testid="' + testId + '"]';
+        // The attribute the element has, its value a CSS string: a quote in
+        // it ended the selector, and data-test-id was written as data-testid.
+        for (const attr of ['data-testid', 'data-test-id']) {
+            const v = el.getAttribute(attr);
+            if (v) return '[' + attr + '=' + JSON.stringify(v) + ']';
+        }
         const label = bestLabel(el).slice(0, 60);
         if (label) return 'text=' + label;
         const name = el.getAttribute('name');
-        if (name) return '[name="' + name + '"]';
+        if (name) return '[name=' + JSON.stringify(name) + ']';
         return (el.tagName || '').toLowerCase();
     }
     function elementRole(el) {
@@ -643,12 +661,8 @@ func ScanCurrentPageFull(ctx context.Context, page browser.Page) (map[string][]F
 	}
 
 	groups := make(map[string][]FullElement)
-	if err := json.Unmarshal(raw, &groups); err != nil {
-		// FULL_SCAN_JS may return a JSON string in some CDP wrappers — unwrap it.
-		var s string
-		if err2 := json.Unmarshal(raw, &s); err2 == nil {
-			_ = json.Unmarshal([]byte(s), &groups)
-		}
+	if err := decodeScan(raw, &groups); err != nil {
+		return nil, fmt.Errorf("full scan js: %w", err)
 	}
 	return groups, nil
 }

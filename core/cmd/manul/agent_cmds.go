@@ -71,8 +71,12 @@ func cmdMap(args []string) error {
 		return err
 	}
 
+	cfg, err := agentConfig(fs, *cdpEndpoint)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
-	sess, err := agent.Attach(ctx, *cdpEndpoint, *urlSubstr, agent.Options{})
+	sess, err := agent.Attach(ctx, cfg.CDPEndpoint, *urlSubstr, agent.Options{Config: &cfg})
 	if err != nil {
 		return err
 	}

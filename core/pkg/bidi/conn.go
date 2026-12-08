@@ -129,6 +129,12 @@ func (s *Subscription) Close() {
 // Dial establishes a WebSocket connection to a BiDi endpoint. It performs no
 // handshake; call NewSession (or use Connect) before issuing other commands.
 func Dial(ctx context.Context, wsURL string) (*Conn, error) {
+	return dial(ctx, ctx, wsURL)
+}
+
+// dial opens the socket within ctx and keeps it until life is done, Close is
+// called or the browser goes away.
+func dial(ctx, life context.Context, wsURL string) (*Conn, error) {
 	ws, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("websocket dial %s: %w", wsURL, err)
@@ -142,13 +148,13 @@ func Dial(ctx context.Context, wsURL string) (*Conn, error) {
 		eventSubs: make(map[uint64]chan *message),
 		ctx:       connCtx,
 		cancel:    cancel,
-		parentCtx: ctx,
+		parentCtx: life,
 	}
 
 	// Watch for parent ctx cancellation: tear down the connection.
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-life.Done():
 			_ = c.Close()
 		case <-connCtx.Done():
 		}

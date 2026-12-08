@@ -1,0 +1,11 @@
+@title: Hidden text is taken out as words, and a page with no body is read
+# A hidden "in" and "out" were cut out of "login" and "checkout"; and an SVG
+# document, which has no body, failed every VERIFY on it.
+STEP 1: Short hidden words leave shown words whole
+    NAVIGATE to @SITE@/hidden_words.html
+    VERIFY that 'login' is present
+    VERIFY that 'checkout' is present
+STEP 2: A document without a body
+    NAVIGATE to @SITE@/drawing.svg
+    VERIFY that 'never on this page' is NOT present
+DONE.

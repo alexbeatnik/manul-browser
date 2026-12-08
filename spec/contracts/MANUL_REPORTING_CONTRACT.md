@@ -116,9 +116,9 @@
       "features": [
         "Self-contained dark-themed HTML (no external dependencies)",
         "PASS/FAIL badge, hunt title and file, a Flaky line when it passed on a retry",
-        "Total / Passed / Failed / Duration stats",
+        "Total / Passed / Failed / Duration stats. A step inside IF, REPEAT, WHILE or FOR EACH counts once; the block that ran it is a row (its result has block: true) but not a step of its own. A block that failed before its body ran is the step that failed",
         "One row per step with its duration and error",
-        "Screenshots linked by relative path (../screenshots/…), not inlined",
+        "Screenshots linked by a path relative to the report's own directory, not inlined",
         "A Soft Verify Warnings list when VERIFY SOFTLY failed"
       ]
     },

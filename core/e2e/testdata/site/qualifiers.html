@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Qualifiers</title></head>
+<body style="font-family:sans-serif">
+<!-- Two forms with the same fields: which one a step means, NEAR or INSIDE
+     says, on FILL, SELECT and CHECK as on CLICK. -->
+<section aria-label="Shipping address">
+  <h2>Shipping address</h2>
+  <label>Email <input id="se" data-form="shipping"></label>
+  <label>Country <select id="sc"><option>France</option><option>Spain</option></select></label>
+  <label><input type="checkbox" id="ss"> Save it</label>
+</section>
+<section aria-label="Billing address" style="margin-top:300px">
+  <h2>Billing address</h2>
+  <label>Email <input id="be"></label>
+  <label>Country <select id="bc"><option>France</option><option>Spain</option></select></label>
+  <label><input type="checkbox" id="bs"> Save it</label>
+</section>
+<p id="state"></p>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function show() {
+    $('state').textContent =
+      'shipping: ' + ($('se').value || '-') + ' ' + $('sc').value + ' ' + ($('ss').checked ? 'saved' : 'not saved') +
+      '; billing: ' + ($('be').value || '-') + ' ' + $('bc').value + ' ' + ($('bs').checked ? 'saved' : 'not saved');
+  }
+  document.addEventListener('input', show);
+  document.addEventListener('change', show);
+  show();
+</script>
+</body></html>

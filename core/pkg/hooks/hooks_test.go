@@ -70,6 +70,7 @@ func runFakeScript(mode string) int {
 			"hooks": []map[string]string{
 				{"kind": "before_all"},
 				{"kind": "before_group", "tag": "smoke"},
+				{"kind": "after_all"},
 			},
 		},
 	})
@@ -164,6 +165,28 @@ func TestBeforeAllPublishesVariablesBackIntoTheSuite(t *testing.T) {
 	}
 	if got := gctx.Vars()["token"]; got != "seeded-by-hook" {
 		t.Fatalf("token = %q, want %q", got, "seeded-by-hook")
+	}
+}
+
+// Ctrl+C cancels the run's context, and after-all still has to reach the
+// script: that is when cleaning up matters most. The script was started with
+// exec.CommandContext on that context, so the signal killed it first and
+// every after-all hook failed.
+func TestAfterAllReachesTheScriptAfterTheRunIsCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	host, err := startScript(t, ctx, "normal")
+	if err != nil {
+		cancel()
+		t.Fatalf("Start: %v", err)
+	}
+	defer host.Close()
+	cancel()
+	time.Sleep(200 * time.Millisecond) // what a kill on cancel needs to land
+
+	teardown, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer done()
+	if errs := lifecycle.RunAfterAll(teardown, lifecycle.NewGlobalContext()); len(errs) > 0 {
+		t.Fatalf("after-all after the run was cancelled: %v", errs)
 	}
 }
 

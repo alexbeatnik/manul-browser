@@ -282,3 +282,23 @@ func TestBuildHuntFull_NoElements(t *testing.T) {
 		t.Fatal("missing DONE")
 	}
 }
+
+// A scan whose answer does not decode is an error. Both scans dropped the
+// decoding error and returned nothing found, with no error, as if the page had
+// no controls.
+func TestDecodeScan_AnAnswerThatDoesNotDecodeIsAnError(t *testing.T) {
+	var groups map[string][]FullElement
+	if err := decodeScan([]byte(`{"Page": [{"label": "Buy", "role": "button"}]}`), &groups); err != nil || len(groups["Page"]) != 1 {
+		t.Errorf("JSON: %v %v", groups, err)
+	}
+	groups = nil
+	if err := decodeScan([]byte(`"{\"Page\": [{\"label\": \"Buy\"}]}"`), &groups); err != nil || len(groups["Page"]) != 1 {
+		t.Errorf("JSON in a string: %v %v", groups, err)
+	}
+	for _, bad := range []string{`{"Page": [`, `"{\"Page\": [}"`, `[1, 2]`} {
+		var g map[string][]FullElement
+		if err := decodeScan([]byte(bad), &g); err == nil {
+			t.Errorf("%s decoded to %v with no error", bad, g)
+		}
+	}
+}

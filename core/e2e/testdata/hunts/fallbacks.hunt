@@ -1,0 +1,12 @@
+@title: A word in the target does not choose the element
+# FILL of a target with "shadow" in it typed into the first text field of the
+# first shadow root, and CLICK of one with "dropdown" in it clicked the first
+# combobox on the page when no caption matched. The scorer finds both.
+STEP 1: The field named, not the first shadow root's
+    NAVIGATE to @SITE@/fallbacks.html
+    FILL 'Shadow colour' field with 'grey'
+    VERIFY that 'shadow colour is grey' is present
+STEP 2: The button named, not the first combobox
+    CLICK the 'Size dropdown' button
+    VERIFY that 'size menu open' is present
+DONE.

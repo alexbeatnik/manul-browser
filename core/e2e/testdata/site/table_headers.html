@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Table headers</title></head>
+<body style="font-family:sans-serif">
+<!-- A row header (<th> in a body row) and a header spanning two columns: the
+     header's place among all of a table's <th> is not its column. -->
+<table id="rows">
+  <thead><tr><th>Item</th><th>Price</th><th>Stock</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Mug</th><td>$9.00</td><td>3</td></tr>
+    <tr><th scope="row">Cup</th><td>$4.00</td><td>12</td></tr>
+  </tbody>
+</table>
+<table id="spans" style="margin-top:2em">
+  <thead><tr><th>Item</th><th colspan="2">Price</th><th>Stock</th></tr></thead>
+  <tbody>
+    <tr><td>Bowl</td><td>7.50</td><td>EUR</td><td>5</td></tr>
+    <tr><td>Plate</td><td>6.00</td><td>EUR</td><td>8</td></tr>
+  </tbody>
+</table>
+</body></html>

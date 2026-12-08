@@ -5,6 +5,23 @@
     var ALL_TAGS = 'div, span, p, h1, h2, h3, h4, h5, h6, li, dd, dt, '
         + 'strong, b, i, em, label, a, button, td, th, article, section';
     var hintWords = hint ? hint.split(/\s+/).filter(function(w) { return w.length > 1; }) : [];
+
+    // deepAll is querySelectorAll over the document and every open shadow
+    // root in it, however deep. The strategies below read document only, and
+    // a table inside a web component was not there.
+    var shadowRoots = [document];
+    for (var sr = 0; sr < shadowRoots.length; sr++) {
+        shadowRoots[sr].querySelectorAll('*').forEach(function(el) {
+            if (el.shadowRoot) shadowRoots.push(el.shadowRoot);
+        });
+    }
+    var deepAll = function(sel) {
+        var out = [];
+        shadowRoots.forEach(function(root) {
+            Array.prototype.push.apply(out, Array.from(root.querySelectorAll(sel)));
+        });
+        return out;
+    };
     var wordMatch = function(text, word) {
         if (word.length >= 5) return text.includes(word);
         var re = new RegExp('\\b' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
@@ -128,7 +145,7 @@
         // or the table cell beside the one holding the field. The caption has
         // to be the target and nothing else, and to sit beside exactly one
         // field; anything looser belongs to the text strategies.
-        var captions = Array.from(document.querySelectorAll(ALL_TAGS));
+        var captions = deepAll(ALL_TAGS);
         for (var pi = 0; pi < captions.length; pi++) {
             var caption = captions[pi];
             // textContent is free; innerText costs a layout, so rule out by
@@ -178,13 +195,38 @@
     var HEADERS = 'th, [role="columnheader"]';
     var CELLS = 'td, [role="cell"], [role="gridcell"]';
     // Gather all header text once for column/row word splitting
-    var allTables = Array.from(document.querySelectorAll(TABLES));
+    var allTables = deepAll(TABLES);
     var allThTexts = [];
     allTables.forEach(function(t) {
         Array.from(t.querySelectorAll(HEADERS)).forEach(function(th) {
             allThTexts.push(th.innerText.toLowerCase().trim());
         });
     });
+
+    // A row's cells as a grid: th and td alike, a colspan taking its columns.
+    var rowCells = function(row) {
+        return Array.from(row.children).filter(function(c) {
+            return c.matches('td, th, [role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]');
+        });
+    };
+    var columnOf = function(cell) {
+        var col = 0;
+        var row = cell.parentElement;
+        if (!row) return 0;
+        var cs = rowCells(row);
+        for (var i = 0; i < cs.length && cs[i] !== cell; i++) col += cs[i].colSpan || 1;
+        return col;
+    };
+    var cellAtColumn = function(row, col) {
+        var at = 0;
+        var cs = rowCells(row);
+        for (var i = 0; i < cs.length; i++) {
+            var span = cs[i].colSpan || 1;
+            if (col >= at && col < at + span) return cs[i];
+            at += span;
+        }
+        return null;
+    };
 
     // Split target words into column-words (found in headers) and row-words (the rest)
     var classifyWords = function(words) {
@@ -205,7 +247,7 @@
         // Use row-words for row matching; fall back to all targetWords if no row-words
         var searchWords = classified.row.length > 0 ? classified.row : targetWords;
 
-        var rows = Array.from(document.querySelectorAll('tr, [role="row"]'));
+        var rows = deepAll('tr, [role="row"]');
         var bestRow = null;
         var maxMatches = 0;
         var bestLen = Infinity;
@@ -239,11 +281,20 @@
                 if (colSearchWords.length > 0) {
                     var table = bestRow.closest(TABLES);
                     if (table) {
-                        var ths = Array.from(table.querySelectorAll(HEADERS));
+                        // A column's header: in a row of headers, not the
+                        // header a body row starts with. Its column is its
+                        // place in its own row, colspans counted — not its
+                        // place among all of the table's <th>, which a row
+                        // header or a header over two columns shifted.
+                        var ths = Array.from(table.querySelectorAll(HEADERS)).filter(function(th) {
+                            var row = th.closest('tr, [role="row"]');
+                            return row && row !== bestRow && row.querySelectorAll(CELLS).length === 0;
+                        });
                         for (var hw = 0; hw < colSearchWords.length; hw++) {
                             for (var ti = 0; ti < ths.length; ti++) {
                                 if (wordMatch(ths[ti].innerText.toLowerCase(), colSearchWords[hw])) {
-                                    if (ti < cells.length) return cells[ti].innerText.trim();
+                                    var cell = cellAtColumn(bestRow, columnOf(ths[ti]));
+                                    if (cell && !cell.matches(HEADERS)) return cell.innerText.trim();
                                 }
                             }
                         }
@@ -273,7 +324,7 @@
     }
     // Strategy 2: hint-only with column resolution
     if (hintWords.length > 0) {
-        var rows2 = Array.from(document.querySelectorAll('tr'));
+        var rows2 = deepAll('tr');
         for (var r2i = 0; r2i < rows2.length; r2i++) {
             var row = rows2[r2i];
             var cells2 = Array.from(row.querySelectorAll('td'));
@@ -305,7 +356,7 @@
     // "Order summary" above "Order 1234". The shortest caption wins.
     if (wanted) {
         var captioned = null, captionedLen = Infinity;
-        var candidates = Array.from(document.querySelectorAll(ALL_TAGS));
+        var candidates = deepAll(ALL_TAGS);
         for (var cj = 0; cj < candidates.length; cj++) {
             var el = candidates[cj];
             if ((el.textContent || '').length > wanted.length + 200) continue;
@@ -328,7 +379,7 @@
         var esc = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
         var counted = new RegExp('(?:^|[^\\p{L}\\p{N}.,])(\\d[\\d.,]*)\\s+' + esc + '(?![\\p{L}\\p{N}])', 'iu');
         var count = null, countLen = Infinity;
-        var holders = Array.from(document.querySelectorAll(ALL_TAGS + ', form'));
+        var holders = deepAll(ALL_TAGS + ', form');
         for (var ck = 0; ck < holders.length; ck++) {
             var h = holders[ck];
             if ((h.textContent || '').length > wanted.length + 200) continue;
@@ -343,7 +394,7 @@
     }
     // Strategy 3: broad text search
     if (target) {
-        var allEls = Array.from(document.querySelectorAll(ALL_TAGS));
+        var allEls = deepAll(ALL_TAGS);
         for (var ei = 0; ei < allEls.length; ei++) {
             var txt = (allEls[ei].innerText || '').trim().toLowerCase();
             if (!txt || txt.length > 200) continue;
