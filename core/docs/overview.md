@@ -107,7 +107,7 @@ Nothing in `pkg/browser` returns "the element to click." That is exclusively `pk
 
 Once resolved, the runtime:
 
-1. Scrolls the element into view
+1. Scrolls the element into view, unless it is in view already
 2. Flashes a red border + yellow background highlight for 2 seconds (Python parity)
 3. Performs the action (click, fill, select, etc.)
 4. **Immediately clears the highlight** via `ClearHighlight()` — even if the action caused navigation

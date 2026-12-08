@@ -86,6 +86,9 @@ func ParseSchedule(expr string) (*Schedule, error) {
 		if m[2] != "" {
 			hh, _ = strconv.Atoi(m[2])
 			mm, _ = strconv.Atoi(m[3])
+			if hh > 23 || mm > 59 {
+				return nil, fmt.Errorf("invalid time in schedule: %q", expr)
+			}
 		}
 		return &Schedule{Raw: expr, WeeklyDay: day, WeeklyHour: hh, WeeklyMinute: mm}, nil
 	}
@@ -241,13 +244,26 @@ func runJob(ctx context.Context, sh ScheduledHunt, cfg config.Config, logger *ut
 // runMu serialises scheduled runs; see runJob.
 var runMu sync.Mutex
 
-func executeHunt(ctx context.Context, hunt *dsl.Hunt, cfg config.Config, logger *utils.Logger) error {
+// daemonLaunchOptions is the browser a scheduled run launches: the one the
+// configuration describes, as manul run launches it.
+func daemonLaunchOptions(cfg config.Config) browser.LaunchOptions {
 	opts := browser.DefaultLaunchOptions()
 	opts.Browser = cfg.Browser
 	opts.Headless = cfg.Headless
+	if cfg.ExecutablePath != nil && *cfg.ExecutablePath != "" {
+		opts.ExecutablePath = *cfg.ExecutablePath
+	}
+	if cfg.Channel != nil && *cfg.Channel != "" {
+		opts.Channel = *cfg.Channel
+	}
 	opts.Locale = cfg.Locale
 	opts.PlayAudio = !cfg.MuteAudio
-	proc, err := browser.Launch(ctx, opts)
+	opts.Args = cfg.BrowserArgs
+	return opts
+}
+
+func executeHunt(ctx context.Context, hunt *dsl.Hunt, cfg config.Config, logger *utils.Logger) error {
+	proc, err := browser.Launch(ctx, daemonLaunchOptions(cfg))
 	if err != nil {
 		return fmt.Errorf("launch browser: %w", err)
 	}

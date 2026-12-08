@@ -47,6 +47,41 @@ def _ensure_executable(path: Path) -> None:
         pass
 
 
+# What pip writes into the `manul` command it installs, the script on Unix and
+# the zip inside the launcher on Windows (stored, not compressed).
+_COMMAND_MARK = b"manul._cli"
+# The engine is a native executable of many megabytes; the command is a few
+# hundred bytes, or a launcher of a few hundred kilobytes.
+_COMMAND_MAX_SIZE = 1 << 20
+
+
+def _is_this_command(path: str) -> bool:
+    """Whether `path` is this package's own `manul` command, not an engine.
+
+    Run as the engine, it looks the engine up again, finds itself again, and
+    never stops: a package installed without its engine and with no
+    MANUL_BINARY did that.
+    """
+    try:
+        if os.path.getsize(path) > _COMMAND_MAX_SIZE:
+            return False
+        with open(path, "rb") as f:
+            return _COMMAND_MARK in f.read()
+    except OSError:
+        return False
+
+
+def _engine_on_path() -> str | None:
+    """The first `manul` on PATH that is not this package's own command."""
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        if not directory:
+            continue
+        found = shutil.which("manul", path=directory)
+        if found and not _is_this_command(found):
+            return found
+    return None
+
+
 def find_binary(explicit: str | os.PathLike[str] | None = None) -> str:
     """Return the path to the engine binary.
 
@@ -55,7 +90,8 @@ def find_binary(explicit: str | os.PathLike[str] | None = None) -> str:
     1. `explicit`, when the caller passed one.
     2. ``$MANUL_BINARY``.
     3. The copy bundled in this package (what a wheel installs).
-    4. ``manul`` on ``PATH``.
+    4. ``manul`` on ``PATH`` — not this package's own ``manul`` command,
+       which would run itself.
 
     Raises `EngineNotFound` listing everything that was tried.
     """
@@ -80,7 +116,7 @@ def find_binary(explicit: str | os.PathLike[str] | None = None) -> str:
         return str(bundled)
     searched.append(f"{bundled} (bundled with this package)")
 
-    on_path = shutil.which("manul")
+    on_path = _engine_on_path()
     if on_path:
         return on_path
     searched.append("manul on PATH")

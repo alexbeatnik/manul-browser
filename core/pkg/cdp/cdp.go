@@ -152,23 +152,24 @@ func CallFunctionOn(ctx context.Context, c *Conn, objectId string, arg interface
 		"returnByValue": true,
 		"awaitPromise":  true,
 	})
-	if err == nil {
-		// Just parse Evaluate wrapper
-		var wrap struct {
-			Result struct {
-				Value interface{} `json:"value"`
-			} `json:"result"`
-			ExceptionDetails interface{} `json:"exceptionDetails"`
-		}
-		if json.Unmarshal(res, &wrap) == nil {
-			if wrap.ExceptionDetails != nil {
-				return nil, fmt.Errorf("js exception: %v", wrap.ExceptionDetails)
-			}
-			return wrap.Result.Value, nil
-		}
+	if err != nil {
+		return nil, err
 	}
-
-	return nil, err
+	var wrap struct {
+		Result struct {
+			Value interface{} `json:"value"`
+		} `json:"result"`
+		ExceptionDetails interface{} `json:"exceptionDetails"`
+	}
+	// An answer that does not decode is an error: returned as nil with no
+	// error, the caller took nothing for the page's answer.
+	if err := json.Unmarshal(res, &wrap); err != nil {
+		return nil, fmt.Errorf("decode Runtime.evaluate result: %w", err)
+	}
+	if wrap.ExceptionDetails != nil {
+		return nil, fmt.Errorf("js exception: %v", wrap.ExceptionDetails)
+	}
+	return wrap.Result.Value, nil
 }
 
 func MustMarshalString(v interface{}) string {

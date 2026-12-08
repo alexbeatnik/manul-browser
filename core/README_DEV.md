@@ -283,6 +283,160 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
+## 📜 Release Notes: 0.1.9
+
+Mostly fixes. Four rounds of review of the engine found 37 things; 33 are
+fixed here, each with a test that failed before it. Testing
+Freetter found three more: a browser that stops answering now fails the run
+instead of hanging it, and a click no longer scrolls what is already in
+view. The README now starts with a whole `.hunt` file.
+
+**Changes a suite may notice**
+
+Fixes, but they change what a run does or reports:
+
+- **Step counts are lower.** A step inside IF, REPEAT, WHILE or FOR EACH
+  counts once, and the block that ran it no longer counts as a step of its
+  own. A step that failed inside a block was two failures.
+- **A cancelled run fails.** Ctrl+C, or a session's context ending, between
+  two steps used to leave a run that read as a pass.
+- **NEAR, ON and INSIDE apply to every action**, not only to clicks.
+  `FILL 'Email' with 'a@b.com' NEAR 'Billing'` fills the Email field near
+  Billing; it used to fill the first one and type the qualifier into it.
+- **No shortcuts for "shadow" and "dropdown".** A target with either word
+  in it is found like any other. FILL typed into the first field of the
+  first shadow root, and CLICK took the first combobox on the page.
+- **A page's imports are the page's.** A block a page file imports is
+  `<page>.<block>`, like its own blocks, and comes with its `@var:` values.
+  A hunt that used such a block by its bare name after using the page must
+  import it itself.
+- **`manul run` attaches when the configuration says so** (`browser_mode:
+  attach`, `cdp_endpoint`, `MANUL_CDP_ENDPOINT`); it launched a browser of
+  its own. The agent commands read the configuration too.
+- **A data row starts with its own values only**, in a session as under
+  `manul run`.
+- **`after_all` runs** after a failed `before_all` and after Ctrl+C.
+- **A click scrolls only what is out of view.** An element already in view
+  stays where it is; every element used to be scrolled to the middle of the
+  viewport first, so a screenshot after a click may show the page where it
+  was.
+
+**Fixes**
+
+- **A menu stays open after the click that opens it.** Freetter's menus
+  close when anything scrolls, as many do. The engine scrolled every element
+  to the middle of the viewport before clicking it, in view or not, and on
+  Firefox the scroll event often came after the click: the account and the
+  attach menus closed as they opened, and the next step did not find what
+  was in them. Five of Freetter's 23 hunts failed on Firefox, a different
+  five each run, with 0.1.8 too. An element in view is no longer scrolled,
+  and after a scroll the click waits a frame for the page's scroll event.
+
+- **A browser that stops answering fails the run, and says so.** With Chrome
+  hung, `manul run` waited more than seven minutes and wrote nothing, with
+  `timeout` 8000 in the config: that bounds the wait for an element, and no
+  command to the browser was bounded. A command now waits `response_timeout`
+  (30 s by default) and the step fails with "the browser did not answer …: it
+  has stopped responding"; the rest of the run does not wait it out again. A
+  page stuck in a script fails its run in about that long.
+- **`manul-mcp` says it reattached** to a browser it was attached to, under
+  `--cdp`, `--attach` or `browser_mode: attach`. It said a new one was opened.
+
+**Fixes from a review of the engine**
+
+- **`manul run` attaches where the configuration says.** It read only
+  `--cdp`: `cdp_endpoint`, `MANUL_CDP_ENDPOINT` and `browser_mode: attach`
+  were ignored, and it launched a browser of its own.
+- **Firefox's one connection outlives the context that opened it.** Every
+  page of a Firefox shares one WebDriver BiDi socket, and it closed when the
+  context of whoever asked for it first ended — the launch's, or one call's
+  timeout — for all of them.
+- **A group's after hook runs** when its hunt could not get a page; it was
+  skipped after the before hook had run.
+- **`--headless=false` and `--explain=false`** turn off what the config or
+  `MANUL_*` turned on, under `manul run`, `manul serve` and `manul-mcp`; they
+  could only turn it on.
+- **The agent commands** (`run-step`, `read`, `read-text`, `map`) read
+  `manul.config.json` and `MANUL_*`, and without `--cdp` attach to
+  `cdp_endpoint`. They ran with the defaults on 127.0.0.1:9222.
+- **"N/M hunt file(s) failed"** counts the files that did not parse on both
+  sides: one of them and one failed run read "2/1".
+- **`manul record <URL> <file>`** writes to that file, as its contract says;
+  the second argument was ignored.
+- **`--break-lines`** refuses what is not a line number and replaces the
+  config's `break_lines` rather than adding to them.
+- A page answer that does not decode is an error, not an empty value.
+- **NEAR, ON and INSIDE work on every action that finds an element** — FILL,
+  TYPE, SELECT, CHECK, UNCHECK, HOVER, EXTRACT, UPLOAD as well as the clicks —
+  in any order, each ending where the next begins. They were read after CLICK
+  only, and `FILL 'Email' with 'a@b.com' NEAR 'Billing'` typed
+  `a@b.com' NEAR 'Billing` into the first Email field.
+- **SELECT in a shadow root** finds its select; it offered no options.
+- **EXTRACT reads a table cell in its header's column**, colspans and a
+  row's own header counted; a row header shifted it by one. Tables inside
+  shadow roots are read too.
+- **An editor made with `contenteditable=""` or `"plaintext-only"`** is an
+  editor, as `"true"` is.
+- **Hidden text is taken out of the page as whole words**: a faded "in" cut
+  "login" to "log". A document with no body, such as an SVG, is read.
+- **A query with two spaces or a tab** matches the label it names; only the
+  page's text had its whitespace folded.
+- **Page files:** a page's block may USE another page's block, a page file's
+  `@import` is read, and `@expect:` takes each quoted text once. What a page
+  imports is the page's: two pages that each import an `Open` run their own
+  (the first one read ran for both), and the imported `@var:` values come
+  with it (`{item}` was left as written).
+- `ELIF` and `ELSE IF` take `@var:` values; `VERIFY Email has value "x"`
+  checks the Email field; `SCROLL INSIDE 'Sidebar'` scrolls the sidebar.
+- A scan whose answer does not decode is an error, not an empty page.
+- **A step inside IF, REPEAT, WHILE or FOR EACH counts once.** The block
+  was counted as a step too, so a step that failed in a REPEAT was two
+  failures. The block's result is still recorded, with `block: true`.
+- **A cancelled run is not a pass.** It stopped before its next step, which
+  was never recorded, and every step that was had passed.
+- **A data row starts with its own values.** A session runs every row on one
+  runtime, and a row that gave no role ran with the row before's.
+- **`manul run-step --json` runs `USE <block>`**, as the compact output
+  does; it failed with `command "USE" not yet implemented`. Both go through
+  `runtime.UseBlock` now.
+- **After-all hooks run when before-all failed**, under `manul run` as under
+  `manul serve`: a setup that got halfway is what the cleanup is for.
+- **After-all hooks run after Ctrl+C.** The `--hooks` script was started on
+  the run's context and in the engine's process group, so the signal killed
+  it before the engine could run its after-all hooks. It now has a group of
+  its own, and after-all a context the signal did not cancel (at most a
+  minute).
+- **`manul record` records every document the page loads.** Its recorder
+  was evaluated once in the first one and read back from the document open
+  at the end, so a followed link lost everything. It now runs in every
+  document (`browser.Messenger`: a CDP binding, a BiDi channel) and sends each
+  interaction as it happens.
+- **`VERIFY` on a field waits out a page it cannot read yet**, as `VERIFY`
+  on text does; it failed at the first snapshot that could not be taken.
+- **A word in the target does not choose the element.** FILL of a target
+  with "shadow" in it typed into the first text field of the first shadow
+  root, whichever it was, and CLICK of one with "dropdown" in it clicked the
+  first combobox on the page when no caption matched. The shadow shortcut is
+  gone — the snapshot reads open shadow roots — and the dropdown one keeps
+  only its caption search.
+- **`manul daemon`:** `every monday at 25:00` is an error, as `daily at
+  25:00` was; a scheduled run launches the browser with the configured
+  `channel`, `executable_path` and `browser_args`, which it left out.
+- **The bindings' `manul` command does not run itself.** Installed without
+  its engine and with no `MANUL_BINARY`, it took the first `manul` on `PATH`,
+  which was itself, and started itself for ever. Python and Node now skip
+  their own command there.
+- **The HTML report shows its screenshots** wherever the report and the
+  screenshots are: it put `../` before the path, which broke an absolute
+  path and any report directory but `reports/`.
+
+**New**
+
+- **`response_timeout`** (milliseconds, default 30000,
+  `MANUL_RESPONSE_TIMEOUT`).
+- The README starts with a whole `.hunt` file, which runs against the
+  quickstart's site.
+
 ## 📜 Release Notes: 0.1.8
 
 Fixes from testing Freetter, a social network with a Manul suite of twenty

@@ -26,7 +26,7 @@
 
 ```json
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "generatedFrom": "pkg/runtime/extensions.go :: RegisterGoCall(), RegisterCustomControl(), GetGoCall(), GetCustomControl(), ResetRuntimeRegistries(), GoCallHandler, GoCallInvocation, CustomControlHandler, CustomControlInvocation; pkg/runtime :: [SETUP]/[TEARDOWN] execution; pkg/runtime/variables.go :: ScopedVariables, Level",
 
   "fileHooks": {
@@ -177,7 +177,7 @@
     ],
 
     "tagMatching": "Case- and whitespace-insensitive on both sides, so `@tags: Smoke` and tag=\"smoke\" are one group. A hunt with no tags fires no group hooks.",
-    "ordering": "Handlers run in registration order. before_all and before_group stop at the first failure; the after_* hooks never short-circuit.",
+    "ordering": "Handlers run in registration order. before_all and before_group stop at the first failure; the after_* hooks never short-circuit. after_all runs when before_all failed too, under manul run as under serve: a before_all that got halfway may have left something to clean up. Until 0.1.9 manul run skipped it.",
     "executionModes": "Applied identically in sequential and worker-pool runs. In the pool each worker's Runtime is seeded with the suite's global variables and every hunt is bracketed by its group hooks.",
     "reset": "lifecycle.Reset() clears every registration. For test fixtures; must not be called while a suite is running.",
     "protocol": "A binding declares hooks through the session protocol's `register` command (one slot per kind+tag) and runs them via `run-suite`. See spec/protocol.md."

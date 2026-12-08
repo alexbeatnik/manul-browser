@@ -108,6 +108,7 @@ type Runtime struct {
 // The returned Runtime is single-goroutine; see the type doc for the
 // concurrency contract. For parallel execution, use pkg/worker.
 func New(cfg config.Config, page browser.Page, logger *utils.Logger) *Runtime {
+	browser.SetResponseTimeout(cfg.ResponseTimeout)
 	rt := &Runtime{
 		cfg:                  cfg,
 		page:                 page,
@@ -148,7 +149,7 @@ func (rt *Runtime) SetOnStep(fn func(explain.ExecutionResult)) {
 // per-STEP structure of the .hunt file.
 // Optional rowVars (data-driven testing) are applied at LevelRow scope
 // so they override mission-level @var: declarations.
-func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[string]string) (*explain.HuntResult, error) {
+func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[string]string) (_ *explain.HuntResult, runErr error) {
 	if hunt == nil {
 		return nil, fmt.Errorf("runtime: nil hunt")
 	}
@@ -161,6 +162,10 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 	}
 
 	if len(rowVars) > 0 && rowVars[0] != nil {
+		// A row starts with its own values and no others. A runtime that
+		// runs every row of a hunt — a session's — kept what the row before
+		// set, and a row that gave no role ran as the last row's admin.
+		rt.vars.ClearLevel(LevelRow)
 		for k, v := range rowVars[0] {
 			rt.vars.Set(k, v, LevelRow)
 		}
@@ -212,8 +217,13 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		// Derive the summary from the recorded results so that steps nested
 		// inside loop/IF bodies (which runCommands appends but whose counters
 		// are not threaded back to the outer pass/fail tally) are included.
+		// The block that ran them is not a step of its own: counted too, a
+		// step that failed in an IF was two failures.
 		resPassed, resFailed := 0, 0
 		for _, r := range result.Results {
+			if r.Block {
+				continue
+			}
 			if r.Success {
 				resPassed++
 			} else {
@@ -223,7 +233,10 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		result.TotalSteps = resPassed + resFailed
 		result.Passed = resPassed
 		result.Failed = resFailed
-		result.Success = resFailed == 0
+		// A run that ended in an error did not pass, though every step it
+		// recorded did: a cancelled run stops before its next step, which
+		// is never recorded, and read as a pass.
+		result.Success = resFailed == 0 && runErr == nil
 	}()
 
 	if firstErr != nil {
@@ -349,6 +362,27 @@ func (rt *Runtime) runCommands(ctx context.Context, commands []dsl.Command, hunt
 	return passed, failed, nil
 }
 
+// runBody runs the body of an IF, REPEAT, WHILE or FOR EACH. The body's
+// steps are recorded as results of their own, so the block's result is marked
+// Block and left out of the hunt's counts — as long as the body recorded
+// something and, when it failed, recorded the failure: a body stopped before
+// its first step leaves the block as the only result that says so.
+func (rt *Runtime) runBody(ctx context.Context, body []dsl.Command, res *explain.ExecutionResult) error {
+	before := 0
+	if rt.activeHuntRes != nil {
+		before = len(rt.activeHuntRes.Results)
+	}
+	_, failed, err := rt.runCommands(ctx, body, rt.activeHuntRes, 0)
+	recorded := rt.activeHuntRes != nil && len(rt.activeHuntRes.Results) > before
+	switch {
+	case err != nil && failed == 0:
+		res.Block = false
+	case recorded:
+		res.Block = true
+	}
+	return err
+}
+
 // StepResult is the result of a single DSL step run via RunStep.
 type StepResult struct {
 	// Command is the raw DSL text that was executed.
@@ -372,12 +406,50 @@ func (rt *Runtime) RunStep(ctx context.Context, rawStep string) (*StepResult, er
 	if len(hunt.Commands) == 0 {
 		return &StepResult{Command: rawStep, Success: true}, nil
 	}
+	if c := hunt.Commands[0]; c.Type == dsl.CmdUse || c.Type == dsl.CmdCallStep {
+		if err := rt.UseBlock(ctx, hunt, nil); err != nil {
+			return &StepResult{Command: rawStep, Error: err.Error()}, err
+		}
+		return &StepResult{Command: rawStep, Success: true}, nil
+	}
 	stepResult, execErr := rt.executeCommand(ctx, hunt.Commands[0])
 	return &StepResult{
 		Command: rawStep,
 		Success: execErr == nil,
 		Error:   stepResult.Error,
 	}, execErr
+}
+
+// UseBlock runs a step that is USE <block>: hunt is that one step, parsed.
+// A block exists only once a hunt's imports are resolved and its blocks
+// expanded, which a hunt's run does and a single step did not; a page file's
+// block is found in pages/ as a hunt finds it, and its @var: defaults are set
+// at import scope, below what the caller has set. The block's commands run
+// one after another and stop at the first that fails; each, when given, is
+// told every command's result.
+//
+// It is the one implementation of a single USE step: RunStep (manul run-step
+// --json) and a session's Step (the compact output, serve, manul-mcp) both
+// call it. RunStep had none, and failed with 'command "USE" not yet
+// implemented' on the step the other passed.
+func (rt *Runtime) UseBlock(ctx context.Context, hunt *dsl.Hunt, each func(cmd dsl.Command, res explain.ExecutionResult, err error)) error {
+	if err := dsl.ResolveImports(hunt); err != nil {
+		return err
+	}
+	if err := hunt.Expand(); err != nil {
+		return err
+	}
+	rt.SetImportVars(hunt.ImportVars)
+	for _, c := range hunt.Commands {
+		res, err := rt.executeCommand(ctx, c)
+		if each != nil {
+			each(c, res, err)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RunCommand executes a single already-parsed DSL command and returns the
@@ -714,28 +786,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		res.TargetQuery = targetPath
 		res.TypeHint = cmd.TypeHint
 
-		if (cmd.Type == dsl.CmdFill || cmd.Type == dsl.CmdType || cmd.Type == dsl.CmdSet) && isShadowLikeQuery(targetPath) {
-			val := rt.resolveVariables(cmd.Value)
-			if cmd.Type == dsl.CmdSet && cmd.SetValue != "" {
-				val = rt.resolveVariables(cmd.SetValue)
-			}
-			handled, typeErr := rt.trySetShadowInputValue(ctx, targetPath, val)
-			rt.acted = rt.acted || handled || typeErr != nil
-			if typeErr != nil {
-				err = typeErr
-				break
-			}
-			if handled {
-				res.ActionValue = val
-				res.ProbeMetadata = map[string]any{"resolution_strategy": "shadow-input-direct"}
-				rt.invalidateSnapshot()
-				if waitErr := rt.page.Wait(ctx, 200*time.Millisecond); waitErr != nil {
-					err = waitErr
-				}
-				break
-			}
-		}
-
 		if cmd.Type == dsl.CmdClick && isDropdownLikeQuery(targetPath) {
 			handled, clickErr := rt.tryClickDropdownTriggerByLabel(ctx, targetPath)
 			rt.acted = rt.acted || handled || clickErr != nil
@@ -1009,7 +1059,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if e != nil {
 				err = fmt.Errorf("center calc: %w", e)
 			} else {
-				_ = rt.pageFor(winner).ScrollIntoView(ctx, winner.ID, winner.XPath)
 				rt.acted = true
 				err = rt.hoverOver(ctx, winner, targetPath, x, y)
 				if err == nil {
@@ -1039,7 +1088,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			// Detect if it's a native select or custom dropdown
 			if winner.Tag == "select" {
 				rt.armNavigationWatch(ctx)
-				raw, evalErr := rt.pageFor(winner).EvalJS(ctx, pagejs.SelectOption(winner.XPath, val))
+				raw, evalErr := rt.pageFor(winner).EvalJS(ctx, pagejs.SelectOption(winner.ID, winner.XPath, val))
 				if evalErr != nil {
 					err = evalErr
 					break
@@ -1102,7 +1151,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				if len(rankedOpt) > 0 && scorer.MatchesQuery(val, &rankedOpt[0].Element) {
 					opt := rankedOpt[0].Element
 					rt.logger.Info("Selected option %q (Tag=%s ID=%d)", val, opt.Tag, opt.ID)
-					_ = rt.pageFor(opt).ScrollIntoView(ctx, opt.ID, opt.XPath)
 					cx, cy, centerErr := rt.pageFor(opt).GetElementCenter(ctx, opt.ID, opt.XPath)
 					if centerErr != nil {
 						err = fmt.Errorf("select %q: center calc: %w", val, centerErr)
@@ -1361,6 +1409,10 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				present = pageShows(pageText, target)
 			} else {
 				lastProbeErr = errProbe
+				// A browser that did not answer will not by looking again.
+				if browser.Unanswered(errProbe) {
+					break
+				}
 			}
 			// Satisfied is what ends the wait, and for a negated VERIFY that
 			// is the text being gone. Ending on "present" either way made
@@ -1417,8 +1469,11 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				rt.pollTick(ctx)
 				elements, errSnapshot := rt.loadSnapshot(ctx)
 				if errSnapshot != nil {
-					err = errSnapshot
-					break
+					if stop := rt.unreadable(ctx, errSnapshot, verifyDeadline); stop != nil {
+						err = stop
+						break
+					}
+					continue
 				}
 				res.CandidatesConsidered = len(elements)
 				if cmd.VerifyFieldKind != "text" {
@@ -1506,8 +1561,11 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			rt.pollTick(ctx)
 			elements, errSnapshot := rt.loadSnapshot(ctx)
 			if errSnapshot != nil {
-				err = errSnapshot
-				break
+				if stop := rt.unreadable(ctx, errSnapshot, verifyDeadline); stop != nil {
+					err = stop
+					break
+				}
+				continue
 			}
 			res.CandidatesConsidered = len(elements)
 
@@ -1588,7 +1646,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 		}
 		if err == nil && len(bodyToRun) > 0 {
-			_, _, err = rt.runCommands(ctx, bodyToRun, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, bodyToRun, &res)
 		}
 
 	case dsl.CmdRepeat:
@@ -1608,7 +1666,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if cmd.RepeatVar != "" {
 				rt.vars.Set(cmd.RepeatVar, fmt.Sprintf("%d", i), LevelRow)
 			}
-			_, _, err = rt.runCommands(ctx, cmd.Body, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
 			}
@@ -1622,13 +1680,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			rt.invalidateSnapshot()
 			matched, cerr := rt.evaluateCondition(ctx, cmd.WhileCondition)
 			if cerr != nil {
+				// The block's own failure, after passes that went well.
 				err = cerr
+				res.Block = false
 				break
 			}
 			if !matched {
 				break
 			}
-			_, _, err = rt.runCommands(ctx, cmd.Body, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
 			}
@@ -1653,7 +1713,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				continue
 			}
 			rt.vars.Set(cmd.ForEachVar, val, LevelRow)
-			_, _, err = rt.runCommands(ctx, cmd.Body, rt.activeHuntRes, 0)
+			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
 			}
@@ -2624,10 +2684,6 @@ func isLikelyDropdownOptionQuery(query string) bool {
 	return strings.HasPrefix(lower, "item ") || strings.HasPrefix(lower, "option ")
 }
 
-func isShadowLikeQuery(query string) bool {
-	return strings.Contains(strings.ToLower(query), "shadow")
-}
-
 func isDropdownLikeElement(el dom.ElementSnapshot) bool {
 	if el.Tag == "select" || strings.EqualFold(el.Role, "combobox") || strings.EqualFold(el.Role, "listbox") {
 		return true
@@ -2916,6 +2972,11 @@ func (rt *Runtime) uncoveredCenter(ctx context.Context, el dom.ElementSnapshot, 
 		}
 		if check == coverChecks {
 			return 0, 0, fmt.Errorf("%q is covered by %s %s", target, cover, where)
+		}
+		// An element in view is not scrolled, and one at the edge of the
+		// viewport may be under a sticky header there. Centred, it is clear.
+		if check == 1 {
+			_ = rt.pageFor(el).ScrollIntoView(ctx, el.ID, el.XPath)
 		}
 		if waitErr := rt.page.Wait(ctx, coverCheckEvery); waitErr != nil {
 			return 0, 0, waitErr
@@ -3214,46 +3275,10 @@ func (rt *Runtime) tryClickDropdownTriggerByLabel(ctx context.Context, targetPat
 				scope = scope.parentElement;
 			}
 		}
-
-		for (const selector of triggerSelectors) {
-			const fallback = Array.from(document.querySelectorAll(selector)).find(isVisible);
-			if (fallback && clickNode(fallback)) return true;
-		}
+		// No caption says which: the scorer decides. Taking the first
+		// combobox on the page clicked 'Country' for a 'Size dropdown' button.
 		return false;
 	})()`, targetPath)
-
-	raw, err := rt.page.EvalJS(ctx, js)
-	if err != nil {
-		return false, err
-	}
-	return strings.TrimSpace(string(raw)) == "true", nil
-}
-
-func (rt *Runtime) trySetShadowInputValue(ctx context.Context, targetPath, value string) (bool, error) {
-	js := fmt.Sprintf(`(() => {
-		const normalize = (text) => (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
-		const query = normalize(%q);
-		const value = %q;
-		const hosts = [];
-		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-		while (walker.nextNode()) {
-			const node = walker.currentNode;
-			if (node.shadowRoot) hosts.push(node);
-		}
-		for (const host of hosts) {
-			const nearby = normalize((host.parentElement && host.parentElement.innerText) || host.innerText || host.id || host.className || '');
-			if (query && !nearby.includes('shadow') && !query.includes('shadow')) continue;
-			const control = host.shadowRoot.querySelector('input[type="text"], textarea, input:not([type]), input[type="search"], input[type="email"], input[type="tel"], input[type="url"]');
-			if (!control) continue;
-			host.scrollIntoView({ block: 'center', inline: 'center' });
-			control.focus();
-			control.value = value;
-			control.dispatchEvent(new Event('input', { bubbles: true }));
-			control.dispatchEvent(new Event('change', { bubbles: true }));
-			return true;
-		}
-		return false;
-	})()`, targetPath, value)
 
 	raw, err := rt.page.EvalJS(ctx, js)
 	if err != nil {
@@ -3340,6 +3365,18 @@ func (rt *Runtime) loadSnapshot(ctx context.Context) ([]dom.ElementSnapshot, err
 		rt.cachedElements = elements
 	}
 	return elements, nil
+}
+
+// unreadable decides what a wait for a field does with a snapshot it could
+// not take: a page between two documents cannot be read for a moment, which
+// is what the wait is for, so it looks again after a pause. It returns the
+// error that ends the wait — the browser did not answer and will not by
+// looking again, the time is up, or the pause was cut short — or nil.
+func (rt *Runtime) unreadable(ctx context.Context, errSnapshot error, deadline time.Time) error {
+	if browser.Unanswered(errSnapshot) || time.Now().After(deadline) {
+		return errSnapshot
+	}
+	return rt.page.Wait(ctx, 200*time.Millisecond)
 }
 
 func (rt *Runtime) invalidateSnapshot() {

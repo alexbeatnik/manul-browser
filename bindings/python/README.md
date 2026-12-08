@@ -253,7 +253,8 @@ manul.Session(binary="/path/to/manul")            # explicit
 ```
 
 or `MANUL_BINARY=/path/to/manul`. Resolution order: the `binary` argument,
-`$MANUL_BINARY`, the copy bundled in the wheel, then `manul` on `PATH`. A
+`$MANUL_BINARY`, the copy bundled in the wheel, then `manul` on `PATH` —
+not the `manul` command this package installs, which would only run itself. A
 candidate that is not a file is skipped, not an error — a mistyped `binary`
 path quietly falls through to the next one, and `EngineNotFound` is raised only
 when every candidate is missing. Check `find_binary()` if in doubt.

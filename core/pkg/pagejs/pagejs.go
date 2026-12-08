@@ -36,7 +36,10 @@ func SetInputValue(id int, xpath, value string) string {
 		var el = (window.__manulReg && window.__manulReg[%[1]d]) || document.evaluate(%[2]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		if (el) {
 			var targetEl = el;
-			if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && el.tagName !== 'SELECT' && el.getAttribute('contenteditable') !== 'true') {
+			// isContentEditable, not the attribute's text: contenteditable=""
+			// and "plaintext-only" make an editor as "true" does, and one of
+			// them was passed over for an input beside it.
+			if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && el.tagName !== 'SELECT' && !el.isContentEditable) {
 				if (el.tagName === 'LABEL' && el.htmlFor) {
 					targetEl = document.getElementById(el.htmlFor) || targetEl;
 				} else {
@@ -397,11 +400,15 @@ func ScrollPage(direction, container string) string {
 // the ones that exist when none did. A select that quietly changes nothing is
 // indistinguishable from success at the protocol level, which is how a wrong
 // label reaches the user as a green step over an unsorted page.
-func SelectOption(xpath, value string) string {
+//
+// The element is taken from the probe's registry by id first, as every other
+// builder here does: an xpath from the top document does not reach into a
+// shadow root, and a select inside one offered no options at all.
+func SelectOption(id int, xpath, value string) string {
 	return fmt.Sprintf(`(() => {
 		const norm = s => (s || "").replace(/\s+/g, " ").trim();
 		const fold = s => norm(s).toLowerCase();
-		const el = document.evaluate(%[1]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+		const el = (window.__manulReg && window.__manulReg[%[3]d]) || document.evaluate(%[1]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		if (!el || !el.options) {
 			return JSON.stringify({ matched: false, options: [] });
 		}
@@ -422,7 +429,7 @@ func SelectOption(xpath, value string) string {
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 		return JSON.stringify({ matched: true, value: hit.value, options: options });
-	})()`, xpath, value)
+	})()`, xpath, value, id)
 }
 
 // FileInput resolves the file input associated with the element at ID or XPath
@@ -512,19 +519,52 @@ func ClearHighlight() string {
 	})();`
 }
 
-// ElementCenter scrolls the element at ID or XPath into view and returns its
-// viewport centre as a JSON string ({"x":…,"y":…}) completion value.
+// ElementCenter scrolls the element at ID or XPath into view, unless it is
+// already in view, and returns its viewport centre as a JSON string
+// ({"x":…,"y":…}), or a promise of one.
+//
+// An element already in view is left where it is. Every element used to be
+// centred, and centring one in view still scrolls the page; the scroll event
+// arrives at the next frame, after the click, and a menu that closes when
+// anything scrolls — the usual kind — closed as that click opened it. A frame
+// cannot see how much of it the page shows, so there it is centred as before.
+// After a scroll the answer waits for the next frame, by which time the page
+// has had its scroll event.
 func ElementCenter(id int, xpath string) string {
-	return fmt.Sprintf(`
+	return fmt.Sprintf(`(() => {
 		var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		if (!el) {
 			throw new Error("Element not found");
 		}
+		var center = function () {
+			var rect = el.getBoundingClientRect();
+			return JSON.stringify({x: rect.x + rect.width/2, y: rect.y + rect.height/2});
+		};
+		var inView = function () {
+			if (window !== window.top) return false;
+			var r = el.getBoundingClientRect();
+			if (r.width === 0 && r.height === 0) return false;
+			if (r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth) return false;
+			for (var n = el.parentNode; n; n = n.parentNode) {
+				if (n.nodeType === 11) n = n.host;
+				if (!n || n.nodeType !== 1) break;
+				var s = getComputedStyle(n);
+				if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+				var b = n.getBoundingClientRect();
+				var top = b.top + n.clientTop, left = b.left + n.clientLeft;
+				if (r.top < top || r.left < left || r.bottom > top + n.clientHeight || r.right > left + n.clientWidth) return false;
+			}
+			return true;
+		};
+		if (inView()) return center();
 		el.scrollIntoView({behavior: 'instant', block: 'center', inline: 'center'});
-		var rect = el.getBoundingClientRect();
-		// If it's still outside, we might need a small delay, but instant scroll usually is synchronous.
-		JSON.stringify({x: rect.x + rect.width/2, y: rect.y + rect.height/2});
-	`, id, xpath)
+		return new Promise(function (resolve) {
+			var done = function () { resolve(center()); };
+			requestAnimationFrame(done);
+			// A page the browser does not draw has no frames.
+			setTimeout(done, 100);
+		});
+	})()`, id, xpath)
 }
 
 // CoveredBy reports whether a click at viewport point (x, y) would reach the

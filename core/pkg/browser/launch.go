@@ -4,8 +4,13 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/alexbeatnik/manul-browser/core/pkg/bidi"
+	"github.com/alexbeatnik/manul-browser/core/pkg/cdp"
 )
 
 // Engine names accepted by Launch and by the `browser` config field.
@@ -66,6 +71,22 @@ type LaunchOptions struct {
 	// so every launch that does not ask, is muted: `mute_audio` (default
 	// true) / MANUL_MUTE_AUDIO is its inverse.
 	PlayAudio bool
+}
+
+// SetResponseTimeout sets how long a command to either browser may go
+// unanswered, when its caller set no deadline, before it fails saying the
+// browser did not answer: config response_timeout. See cdp.SetResponseTimeout.
+func SetResponseTimeout(d time.Duration) {
+	cdp.SetResponseTimeout(d)
+	bidi.SetResponseTimeout(d)
+}
+
+// Unanswered reports whether err is a command the browser took and never
+// answered (cdp.ErrNoAnswer, bidi.ErrNoAnswer). Looking again only waits
+// again: a step that meets one stops.
+func Unanswered(err error) bool {
+	return err != nil && (errors.Is(err, cdp.ErrNoAnswer) || errors.Is(err, bidi.ErrNoAnswer) ||
+		strings.Contains(err.Error(), cdp.ErrNoAnswer.Error()))
 }
 
 // DefaultLocale is the language both engines ask for unless told otherwise.

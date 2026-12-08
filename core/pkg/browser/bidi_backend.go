@@ -56,7 +56,9 @@ func sharedConn(ctx context.Context, endpoint string) (*bidi.Conn, error) {
 		// on the same port). Drop it and dial the current one.
 		delete(sharedConns, endpoint)
 	}
-	c, err := bidi.Connect(ctx, endpoint)
+	// Shared by every page of the browser, so not bound to the context of
+	// whoever asked first: LaunchFirefox's, or one call's with a timeout.
+	c, err := bidi.ConnectShared(ctx, endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("browser: connect bidi %q: %w", endpoint, err)
 	}

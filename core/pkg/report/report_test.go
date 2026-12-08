@@ -1,6 +1,7 @@
 package report
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -281,5 +282,46 @@ func TestGenerateIndex_CreatesOutDir(t *testing.T) {
 	}
 	if _, err := os.Stat(nested); err != nil {
 		t.Errorf("nested dir not created: %v", err)
+	}
+}
+
+// The screenshot of a step is linked from where the report is. The report
+// put "../" before the path the step recorded, which was right only for a
+// path relative to the working directory and a report one level down: an
+// absolute path or another report directory gave a broken image.
+func TestGenerateHTML_LinksScreenshotsFromTheReportDir(t *testing.T) {
+	work := t.TempDir()
+	t.Chdir(work)
+	abs := filepath.Join(t.TempDir(), "shots", "a b.png")
+	for name, c := range map[string]struct{ shot, outDir string }{
+		"relative, deeper report": {"screenshots/step 1.png", filepath.Join("out", "deep")},
+		"absolute":                {filepath.ToSlash(abs), "reports"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := &explain.HuntResult{Title: "shots", Results: []explain.ExecutionResult{{Step: "CLICK", Success: true, ScreenshotPath: c.shot}}}
+			path, err := GenerateHTML(res, c.outDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ := os.ReadFile(path)
+			_, after, ok := strings.Cut(string(data), `<img src="`)
+			if !ok {
+				t.Fatal("no image in the report")
+			}
+			src, _, _ := strings.Cut(after, `"`)
+			u, err := url.Parse(src)
+			if err != nil {
+				t.Fatalf("src %q: %v", src, err)
+			}
+			if u.Scheme != "" {
+				t.Fatalf("src %q: want a relative address", src)
+			}
+			dir, _ := filepath.Abs(filepath.Dir(path))
+			got := filepath.Join(dir, filepath.FromSlash(u.Path))
+			want, _ := filepath.Abs(filepath.FromSlash(c.shot))
+			if got != want {
+				t.Errorf("src %q opens %s, want %s", src, got, want)
+			}
+		})
 	}
 }

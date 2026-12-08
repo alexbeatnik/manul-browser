@@ -70,10 +70,15 @@ func EngineOpener(o EngineOptions) Opener {
 		if err != nil {
 			return nil, err
 		}
-		if err := e.call(ctx, "open", o.Open, nil); err != nil {
+		var opened struct {
+			Mode string `json:"mode"`
+		}
+		if err := e.call(ctx, "open", o.Open, &opened); err != nil {
 			_ = e.Close()
 			return nil, err
 		}
+		// The engine decides: --cdp, --attach, browser_mode in the config.
+		e.attached = opened.Mode == "attach"
 		return e, nil
 	}
 }
@@ -81,6 +86,10 @@ func EngineOpener(o EngineOptions) Opener {
 type engine struct {
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
+
+	// attached is a session the engine attached to a running browser, as its
+	// answer to open says, rather than one it launched.
+	attached bool
 
 	writeMu sync.Mutex
 
@@ -318,6 +327,10 @@ func (e *engine) ReadText(ctx context.Context, selector string, maxChars int) (s
 	}
 	return t.Text, err
 }
+
+// Attached reports whether the session is attached to a browser the engine
+// did not launch.
+func (e *engine) Attached() bool { return e.attached }
 
 // Close ends the engine's input, which closes its session and the browser it
 // launched, and waits for it to exit; one that does not is killed.

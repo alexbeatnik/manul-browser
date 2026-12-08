@@ -4,6 +4,7 @@ package report
 import (
 	"fmt"
 	"html"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,25 @@ import (
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 )
+
+// imageSrc is the address of a step's screenshot as the report in outDir
+// sees it. The step records the path relative to the working directory, or
+// absolute; "../" before it was right only for a relative path and a report
+// one directory down.
+func imageSrc(shot, outDir string) string {
+	p, err := filepath.Abs(filepath.FromSlash(shot))
+	if err != nil {
+		return shot
+	}
+	dir, err := filepath.Abs(outDir)
+	if err == nil {
+		if rel, err := filepath.Rel(dir, p); err == nil {
+			return (&url.URL{Path: filepath.ToSlash(rel)}).String()
+		}
+	}
+	// Another volume: only an absolute address reaches it.
+	return (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(p), "/")}).String()
+}
 
 // reportSeq is a monotonic counter appended to every generated filename so
 // parallel workers writing reports for hunts with the same title in the
@@ -108,8 +128,8 @@ func GenerateHTML(result *explain.HuntResult, outDir string) (string, error) {
 			b.WriteString(fmt.Sprintf("  <span class=\"err\">%s</span>\n", html.EscapeString(r.Error)))
 		}
 		if r.ScreenshotPath != "" {
-			b.WriteString(fmt.Sprintf("  <div class=\"screenshot\"><img src=\"../%s\" alt=\"screenshot\"></div>\n",
-				html.EscapeString(r.ScreenshotPath)))
+			b.WriteString(fmt.Sprintf("  <div class=\"screenshot\"><img src=\"%s\" alt=\"screenshot\"></div>\n",
+				html.EscapeString(imageSrc(r.ScreenshotPath, outDir))))
 		}
 		b.WriteString("</div>\n")
 	}

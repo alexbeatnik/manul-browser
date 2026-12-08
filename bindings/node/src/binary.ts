@@ -12,7 +12,7 @@
  * about which engine they picked would be very hard to debug.
  */
 
-import { accessSync, constants, chmodSync, statSync } from 'node:fs';
+import { accessSync, constants, chmodSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { delimiter, join } from 'node:path';
 
@@ -63,12 +63,38 @@ function ensureExecutable(path: string): void {
   }
 }
 
-/** Look for `manul` on PATH, honouring PATHEXT on Windows. */
+// This package's command: what npm links `manul` to, and what pnpm's script
+// for it runs.
+const COMMAND_PATH = 'manul-browser/dist/cli.js';
+// The engine is a native executable of many megabytes; a command script is a
+// few hundred bytes.
+const COMMAND_MAX_SIZE = 1 << 20;
+
+/**
+ * Whether `path` is this package's own `manul` command rather than an engine.
+ * Run as the engine, it looks the engine up again, finds itself again, and
+ * never stops: a package installed without its platform package and with no
+ * MANUL_BINARY did that.
+ */
+function isThisCommand(path: string): boolean {
+  try {
+    if (realpathSync(path).replaceAll('\\', '/').endsWith(COMMAND_PATH)) return true;
+    if (statSync(path).size > COMMAND_MAX_SIZE) return false;
+    return readFileSync(path, 'latin1').replaceAll('\\', '/').includes(COMMAND_PATH);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Look for `manul` on PATH, honouring PATHEXT on Windows: the first that is
+ * not this package's own command.
+ */
 function onPath(): string | null {
   const dirs = (process.env['PATH'] ?? '').split(delimiter).filter(Boolean);
   for (const dir of dirs) {
     const candidate = join(dir, BINARY_NAME);
-    if (isFile(candidate)) return candidate;
+    if (isFile(candidate) && !isThisCommand(candidate)) return candidate;
   }
   return null;
 }
@@ -81,7 +107,8 @@ function onPath(): string | null {
  * 1. `explicit`, when the caller passed one.
  * 2. `$MANUL_BINARY`.
  * 3. The platform package for this host.
- * 4. `manul` on `PATH`.
+ * 4. `manul` on `PATH` — not this package's own `manul` command, which would
+ *    run itself.
  *
  * @throws {EngineNotFound} listing everything that was tried.
  */

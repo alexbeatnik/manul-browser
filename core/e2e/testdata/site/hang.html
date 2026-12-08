@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Hang</title></head>
+<body style="font-family:sans-serif">
+<!-- A page whose only thread stops answering, as a hung browser tab does:
+     the click returns, and a moment later the page runs forever. -->
+<button onclick="document.getElementById('s').textContent = 'freezing'; setTimeout(() => { for (;;) {} }, 200)">Freeze</button>
+<p id="s">running</p>
+</body></html>

@@ -84,6 +84,12 @@ func loadPages(dir string) []*Hunt {
 // page's blocks is added as <page>.<block>, and a USE inside one of them of
 // another block of the same page is made to name it the same way, so a
 // page's actions may use each other as they are written in the file.
+//
+// It goes on until nothing more is wanted: a page's block may itself USE
+// another page's (Login.SignIn → Common.Open), which was collected only from
+// the hunt and its imports, before any page was read. A page file's own
+// @import is resolved, relative to the page file: the blocks it brings are
+// the page's, <page>.<block> like its own, and the @var: values with them.
 func resolvePageUses(hunt *Hunt) error {
 	wanted := map[string]string{} // lower-cased qualified name → as written
 	var walk func(cmds []Command)
@@ -107,41 +113,80 @@ func resolvePageUses(hunt *Hunt) error {
 
 	var pages []*Hunt
 	loaded := false
-	for key, written := range wanted {
-		if _, ok := hunt.Blueprints[key]; ok {
-			continue
-		}
-		if !loaded {
-			pages, loaded = loadPages(PagesDir), true
-		}
-		pageName, block, _ := strings.Cut(written, ".")
-		var page *Hunt
-		for _, p := range pages {
-			if strings.EqualFold(strings.TrimSpace(p.Page), strings.TrimSpace(pageName)) {
-				page = p
-				break
+	imported := map[*Hunt]bool{}
+	for {
+		var pending []string
+		for key := range wanted {
+			if _, ok := hunt.Blueprints[key]; !ok {
+				pending = append(pending, key)
 			}
 		}
-		if page == nil {
-			return fmt.Errorf("USE %s: no page in %s/ has @page: %s", written, PagesDir, pageName)
+		if len(pending) == 0 {
+			return nil
 		}
-		blocks := extractStepBlocks(page.Commands)
-		if _, ok := blocks[strings.ToLower(strings.TrimSpace(block))]; !ok {
-			return fmt.Errorf("USE %s: the page %q (%s) has no block %q", written, page.Page, page.SourcePath, block)
+		sort.Strings(pending)
+		for _, key := range pending {
+			if _, ok := hunt.Blueprints[key]; ok {
+				continue // a page added earlier in this round had it
+			}
+			written := wanted[key]
+			if !loaded {
+				pages, loaded = loadPages(PagesDir), true
+			}
+			pageName, block, _ := strings.Cut(written, ".")
+			var page *Hunt
+			for _, p := range pages {
+				if strings.EqualFold(strings.TrimSpace(p.Page), strings.TrimSpace(pageName)) {
+					page = p
+					break
+				}
+			}
+			if page == nil {
+				return fmt.Errorf("USE %s: no page in %s/ has @page: %s", written, PagesDir, pageName)
+			}
+			if !imported[page] {
+				imported[page] = true
+				visited := map[string]bool{}
+				if abs, err := filepath.Abs(page.SourcePath); err == nil {
+					visited[abs] = true
+				}
+				if err := resolveImports(page, visited); err != nil {
+					return fmt.Errorf("page %q (%s): %w", page.Page, page.SourcePath, err)
+				}
+			}
+			// The page's blocks are its own and the ones it imports; its own
+			// win a name they share.
+			blocks := map[string][]Command{}
+			for name, cmds := range page.Blueprints {
+				blocks[name] = cmds
+			}
+			for name, cmds := range extractStepBlocks(page.Commands) {
+				blocks[name] = cmds
+			}
+			if _, ok := blocks[strings.ToLower(strings.TrimSpace(block))]; !ok {
+				return fmt.Errorf("USE %s: the page %q (%s) has no block %q", written, page.Page, page.SourcePath, block)
+			}
+			if hunt.Blueprints == nil {
+				hunt.Blueprints = map[string][]Command{}
+			}
+			if hunt.ImportVars == nil {
+				hunt.ImportVars = map[string]string{}
+			}
+			// Every one as <page>.<block>, and a USE in one of them of
+			// another made to name it so. What a page imported was added
+			// under its own name, so two pages that each import an Open
+			// shared whichever was read first.
+			prefix := strings.ToLower(strings.TrimSpace(page.Page)) + "."
+			for name, cmds := range blocks {
+				qualified := qualifyUses(cmds, prefix, blocks)
+				hunt.Blueprints[prefix+name] = qualified
+				walk(qualified)
+			}
+			// The page's @var: values, then those of the files it imports.
+			inheritVars(hunt.ImportVars, page.Vars)
+			inheritVars(hunt.ImportVars, page.ImportVars)
 		}
-		if hunt.Blueprints == nil {
-			hunt.Blueprints = map[string][]Command{}
-		}
-		if hunt.ImportVars == nil {
-			hunt.ImportVars = map[string]string{}
-		}
-		prefix := strings.ToLower(strings.TrimSpace(page.Page)) + "."
-		for name, cmds := range blocks {
-			hunt.Blueprints[prefix+name] = qualifyUses(cmds, prefix, blocks)
-		}
-		inheritVars(hunt.ImportVars, page.Vars)
 	}
-	return nil
 }
 
 // qualifyUses copies cmds with every USE of one of the page's own blocks
@@ -181,8 +226,19 @@ func quotedOrWhole(s string) []string {
 			break
 		}
 		out = append(out, q)
-		i := strings.Index(rest, q)
-		rest = rest[i+len(q)+1:]
+		// Past the quote itself, not the first place its words occur: a bare
+		// word before it (Welcome back 'Welcome') was taken for it, and the
+		// quote was read again.
+		at := -1
+		for _, quote := range []string{"'", `"`} {
+			if i := strings.Index(rest, quote+q+quote); i >= 0 && (at < 0 || i < at) {
+				at = i
+			}
+		}
+		if at < 0 {
+			break
+		}
+		rest = rest[at+len(q)+2:]
 	}
 	if len(out) == 0 {
 		if t := strings.TrimSpace(s); t != "" {

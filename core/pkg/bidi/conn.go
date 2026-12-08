@@ -64,6 +64,11 @@ type Conn struct {
 	wsURL string
 	ws    *websocket.Conn
 
+	// quiet is set when a call went unanswered (ErrNoAnswer) and cleared by
+	// the next message from the browser; while it is set a call waits only
+	// quietWait.
+	quiet atomic.Bool
+
 	// sessionID is set by NewSession. Firefox does not require it on the wire
 	// (the socket is the session), but it is kept for diagnostics.
 	sessionID string
@@ -124,6 +129,12 @@ func (s *Subscription) Close() {
 // Dial establishes a WebSocket connection to a BiDi endpoint. It performs no
 // handshake; call NewSession (or use Connect) before issuing other commands.
 func Dial(ctx context.Context, wsURL string) (*Conn, error) {
+	return dial(ctx, ctx, wsURL)
+}
+
+// dial opens the socket within ctx and keeps it until life is done, Close is
+// called or the browser goes away.
+func dial(ctx, life context.Context, wsURL string) (*Conn, error) {
 	ws, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("websocket dial %s: %w", wsURL, err)
@@ -137,13 +148,13 @@ func Dial(ctx context.Context, wsURL string) (*Conn, error) {
 		eventSubs: make(map[uint64]chan *message),
 		ctx:       connCtx,
 		cancel:    cancel,
-		parentCtx: ctx,
+		parentCtx: life,
 	}
 
 	// Watch for parent ctx cancellation: tear down the connection.
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-life.Done():
 			_ = c.Close()
 		case <-connCtx.Done():
 		}
@@ -203,6 +214,8 @@ func (c *Conn) readLoop() {
 		if err != nil {
 			return
 		}
+		// The browser is talking again: a call need not assume it will not.
+		c.quiet.Store(false)
 		select {
 		case <-c.ctx.Done():
 			return
@@ -299,7 +312,13 @@ func (c *Conn) Call(ctx context.Context, method string, params interface{}) (jso
 		return nil, fmt.Errorf("bidi connection closed: %w", err)
 	}
 
+	noAnswer, waited, stop := answerWait(ctx, c.quiet.Load())
+	defer stop()
 	select {
+	case <-noAnswer:
+		c.deletePending(id)
+		c.quiet.Store(true)
+		return nil, fmt.Errorf("%w %s in %s: it has stopped responding — a page stuck in a script, or the browser hung", ErrNoAnswer, method, waited)
 	case <-ctx.Done():
 		c.deletePending(id)
 		return nil, ctx.Err()

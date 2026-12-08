@@ -119,6 +119,28 @@ func Connect(ctx context.Context, endpoint string) (*Conn, error) {
 	return c, nil
 }
 
+// ConnectShared is Connect for a connection that outlives ctx: ctx bounds
+// resolving, dialling and session.new, and the socket then lives until Close or
+// the browser goes away. It is the connection every page of one Firefox
+// shares. Dialled with Connect, it closed when the context that first asked
+// for it ended — the launch's, or one call's timeout — and every page of the
+// browser lost it.
+func ConnectShared(ctx context.Context, endpoint string) (*Conn, error) {
+	wsURL, err := WebSocketURL(ctx, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	c, err := dial(ctx, context.WithoutCancel(ctx), wsURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := NewSession(ctx, c); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
 // NewSession performs the session.new handshake. Every command other than
 // session.status is refused until it has run.
 func NewSession(ctx context.Context, c *Conn) error {

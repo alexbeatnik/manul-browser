@@ -75,7 +75,10 @@ func Start(ctx context.Context, script string, opts serve.Options) (*Host, error
 		return nil, err
 	}
 
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	// Not bound to ctx: a cancelled run still owes the script its after-all
+	// hooks, and Close ends the process once they have run.
+	cmd := exec.Command(argv[0], argv[1:]...)
+	ownGroup(cmd)
 	// The script runs beside itself, not beside the hunt files, so a hook can
 	// import its own helpers with a relative path.
 	cmd.Dir = filepath.Dir(path)
@@ -107,9 +110,14 @@ func Start(ctx context.Context, script string, opts serve.Options) (*Host, error
 		timedOut.Store(true)
 		h.terminate()
 	})
+	// Until it is ready, a cancelled run has no use for the script either.
+	unwatch := context.AfterFunc(ctx, h.terminate)
 	peer := serve.NewPeer(stdout, stdin, opts)
 	err = peer.Handshake(ctx)
 	watchdog.Stop()
+	if !unwatch() && err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		// The script is still running and still holds the pipes; tearing it down
 		// here keeps a failed handshake from leaving an orphan behind.

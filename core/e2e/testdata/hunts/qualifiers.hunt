@@ -1,0 +1,10 @@
+@title: NEAR and INSIDE on fields, dropdowns and checkboxes
+# They were read only after CLICK: FILL 'Email' field with 'x' NEAR 'Billing
+# address' typed "x' NEAR 'Billing address" into the first Email field.
+STEP 1: The billing form, by NEAR and by INSIDE
+    NAVIGATE to @SITE@/qualifiers.html
+    FILL 'Email' field with 'bill@x.test' NEAR 'Billing address'
+    SELECT 'Spain' from the 'Country' dropdown INSIDE 'Billing address' section
+    CHECK the checkbox for 'Save it' NEAR 'Billing address'
+    VERIFY that 'shipping: - France not saved; billing: bill@x.test Spain saved' is present
+DONE.

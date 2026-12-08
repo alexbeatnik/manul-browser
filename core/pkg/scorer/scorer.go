@@ -1009,9 +1009,18 @@ func SignificantWords(s string) []string {
 	return words
 }
 
-// norm lowercases and trims a string (consistent with dom.ElementSnapshot.Normalize).
+// norm lowercases and trims a string and folds runs of whitespace, as
+// dom.ElementSnapshot.Normalize does.
 func norm(s string) string {
-	return strings.ToLower(strings.TrimSpace(s))
+	s = strings.ToLower(strings.TrimSpace(s))
+	// Runs of whitespace are one space, as the snapshot folds the page's text
+	// (dom.norm): only trimmed, a query with two spaces or a tab a {var}
+	// brought matched no text exactly. Most strings have none, and are
+	// returned as they are.
+	if !strings.Contains(s, "  ") && !strings.ContainsAny(s, "\t\n\r\f\v") {
+		return s
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // clamp constrains v to [min, max].

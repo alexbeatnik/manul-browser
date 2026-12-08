@@ -8,6 +8,16 @@ import { fileURLToPath } from 'node:url';
 
 const CLI = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
+/**
+ * Waits for cond, up to ms. A fixed 2 s was not enough on a loaded machine:
+ * starting Node, the shim and the engine's shell took longer, and "passes
+ * SIGTERM on" failed for want of a pid file the engine had not written yet.
+ */
+async function until(cond: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+}
+
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -33,7 +43,7 @@ describe('manul command', { skip: process.platform === 'win32' && 'POSIX signals
         env: { ...process.env, MANUL_BINARY: engine },
         stdio: 'ignore',
       });
-      for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise((r) => setTimeout(r, 20));
+      await until(() => existsSync(pidFile));
       const enginePid = Number(readFileSync(pidFile, 'utf8').trim());
       assert.ok(alive(enginePid), 'precondition: the engine is running');
 
@@ -41,7 +51,7 @@ describe('manul command', { skip: process.platform === 'win32' && 'POSIX signals
       shim.kill('SIGTERM');
       const code = await exited;
 
-      for (let i = 0; i < 100 && alive(enginePid); i++) await new Promise((r) => setTimeout(r, 20));
+      await until(() => !alive(enginePid));
       assert.equal(alive(enginePid), false, 'the engine outlived the manul command');
       assert.equal(code, 143, 'a signalled engine exits 128 + signal number');
     } finally {
@@ -54,14 +64,16 @@ describe('manul command', { skip: process.platform === 'win32' && 'POSIX signals
     try {
       const ready = join(dir, 'ready');
       const engine = join(dir, 'manul');
-      writeFileSync(engine, `#!/bin/sh\ntouch "${ready}"\nexec sleep 30\n`);
+      // A builtin, not touch: a SIGINT that came while sh waited for touch to
+      // finish did not end sh, which went on to sleep the whole 30 s.
+      writeFileSync(engine, `#!/bin/sh\n: > "${ready}"\nexec sleep 30\n`);
       chmodSync(engine, 0o755);
 
       const shim = spawn(process.execPath, [CLI], {
         env: { ...process.env, MANUL_BINARY: engine },
         stdio: 'ignore',
       });
-      for (let i = 0; i < 100 && !existsSync(ready); i++) await new Promise((r) => setTimeout(r, 20));
+      await until(() => existsSync(ready));
       const exited = new Promise<number | null>((r) => shim.on('exit', (code) => r(code)));
       shim.kill('SIGINT');
       assert.equal(await exited, 130);

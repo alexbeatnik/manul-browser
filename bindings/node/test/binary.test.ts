@@ -8,7 +8,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -46,6 +46,31 @@ afterEach(() => {
 });
 
 describe('findBinary', () => {
+  // The command this package installs looks the engine up again. With no
+  // platform package and no MANUL_BINARY, the lookup took the first `manul`
+  // on PATH — the command itself — which ran itself, for ever. npm links the
+  // command to the package's dist/cli.js; pnpm writes a script that runs it.
+  it("skips this package's own command on PATH", { skip: process.platform === 'win32' }, () => {
+    const cli = join(dir, 'node_modules', 'manul-browser', 'dist', 'cli.js');
+    mkdirSync(join(cli, '..'), { recursive: true });
+    writeFileSync(cli, '#!/usr/bin/env node\n');
+    const npmBin = join(dir, 'npm-bin');
+    mkdirSync(npmBin);
+    symlinkSync(cli, join(npmBin, BINARY_NAME));
+    const pnpmBin = join(dir, 'pnpm-bin');
+    mkdirSync(pnpmBin);
+    writeFileSync(join(pnpmBin, BINARY_NAME), '#!/bin/sh\nexec node "$basedir/../manul-browser/dist/cli.js" "$@"\n');
+    chmodSync(join(pnpmBin, BINARY_NAME), 0o755);
+    const engine = engineAt('engine', BINARY_NAME);
+
+    process.env['PATH'] = [npmBin, pnpmBin, join(engine, '..')].join(delimiter);
+    assert.equal(findBinary(), engine);
+
+    // With nothing behind them, nothing is found: not the command itself.
+    process.env['PATH'] = [npmBin, pnpmBin].join(delimiter);
+    assert.throws(() => findBinary(), EngineNotFound);
+  });
+
   it('prefers an explicit path over everything else', () => {
     const explicit = engineAt('explicit', BINARY_NAME);
     process.env['MANUL_BINARY'] = engineAt('env', BINARY_NAME);

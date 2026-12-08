@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {
@@ -27,7 +27,7 @@
 
   "scoringPipeline": {
     "order": [
-      "1. _preprocess() — attach normalised strings and type classifications to each element",
+      "1. _preprocess() — attach normalised strings and type classifications to each element: lowercased, trimmed, and runs of whitespace folded to one space, for the page's text and the query alike. Until 0.1.9 the query was only trimmed, so one written with two spaces, or a {var} that brought a tab, matched no label, aria-label, placeholder or test id exactly",
       "2. _score_cache_reuse() — semantic cache hit or blind context reuse",
       "3. _score_text_match() — aria, placeholder, data-qa, name, icons, name_attr matching",
       "4. _score_attributes() — target_field, html_id, context words, NEAR anchor affinity",
@@ -173,7 +173,7 @@
       "Fallback: offsetWidth > 0 && offsetHeight > 0",
       "Exception: hidden input[type='file|checkbox|radio'] are KEPT",
       "Exception: a <select> below opacity 0.01 is KEPT and counted visible: it is the native control laid transparent over a styled facade, and what a click on that facade reaches",
-      "Since 0.1.8, what a person cannot reach is not a candidate: an element in an [inert] subtree (through shadow roots too), and, while a modal is open — the last open <dialog> that matches :modal, or the last visible [aria-modal=\"true\"] — an element outside it that something covers at its centre (document.elementFromPoint); outside a native modal <dialog> every element, covered or not, since the browser makes them inert. An element outside the modal that is on top stays: a menu a component opens at the end of <body>. Found testing Freetter, whose windows are a <div role=\"dialog\" aria-modal=\"true\" aria-label> over an inert page: a button whose label the page under the window also had was looked for on that page, NEAR text in the window or not, and the click was covered by the window's backdrop. The map's scan (pkg/scan) applies the same rule. A <dialog> element is itself in the snapshot, as a container INSIDE can name."
+      "Since 0.1.8, what a person cannot reach is not a candidate: an element in an [inert] subtree (through shadow roots too), and, while a modal is open — the last open <dialog> that matches :modal, or the last visible [aria-modal=\"true\"] — an element outside it that something covers at its centre (document.elementFromPoint); outside a native modal <dialog> every element, covered or not, since the browser makes them inert. An element outside the modal that is on top stays: a menu a component opens at the end of <body>. Found testing Freetter, whose windows are a <div role=\"dialog\" aria-modal=\"true\" aria-label> over an inert page: a button whose label the page under the window also had was looked for on that page, NEAR text in the window or not, and the click was covered by the window's backdrop. The map's scan (pkg/scan) applies the same rule. A <dialog> element is itself in the snapshot, as a container INSIDE can name. Hidden text — under opacity 0.01, or drawn at font-size 0 — is taken out of the page text VERIFY reads where it stands as words of its own, and only a text of four letters or more where innerText glued it to a neighbour: a faded \"in\" cut \"login\" to \"log\" (until 0.1.9). A document with no body, such as an SVG drawing, is read from its attributes rather than failing."
     ],
     "fieldTypes": "Every field has the type listed, whatever the element holds: a flag is true only for a property that is exactly true (or the ARIA attribute 'true'), value is a string or a non-zero number written as one, and input_type and html_id are strings. A custom element may keep anything in those properties — YouTube's tabs keep the selected tab's index in selected — and one number where a flag belonged failed the snapshot of the whole page. The engine also decodes each element on its own, and drops one that still does not fit rather than the snapshot.",
     "fields": [

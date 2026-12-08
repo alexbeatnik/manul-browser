@@ -56,3 +56,46 @@ func TestMocks_EndWithTheirHunt(t *testing.T) {
 		})
 	}
 }
+
+// A MOCK still answers after a WAIT FOR RESPONSE. MOCK turns the browser's
+// cache off, since a response served from it never becomes a request to
+// intercept, and the wait turns the Network domain off when it is done. A
+// review asked whether that turned the cache back on, so that the next
+// request for a cached address got the real response. It does not, on
+// Chromium or Firefox; this holds it so. The wait listens (the request starts
+// 1.5 s after the click, past anything the click waits for).
+func TestMock_StillAnswersAfterAWaitForResponse(t *testing.T) {
+	o := &origins{}
+	o.site = serve(t, o)
+	names, required := browsers()
+	for _, browser := range names {
+		t.Run(browser, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "quote.txt"), []byte("mocked"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			hunt := "STEP 1: A mock, a wait, the mock again\n" +
+				"    NAVIGATE to " + o.site + "/mockcache.html\n" +
+				"    CLICK the 'Load' button\n" +
+				"    VERIFY that 'quote 1: real' is present\n" +
+				"    MOCK GET \"/cached\" with 'quote.txt'\n" +
+				"    CLICK the 'Load' button\n" +
+				"    VERIFY that 'quote 2: mocked' is present\n" +
+				"    CLICK the 'Ping later' button\n" +
+				"    WAIT FOR RESPONSE \"/slow?ms=10\"\n" +
+				"    CLICK the 'Load' button\n" +
+				"    VERIFY that 'quote 3: mocked' is present\n" +
+				"DONE.\n"
+			if err := os.WriteFile(filepath.Join(dir, "mockcache.hunt"), []byte(hunt), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			logs, err := runManul(t, dir, nil, "run", "mockcache.hunt", "--headless", "--browser", browser)
+			if !required && (strings.Contains(logs, "chrome not found") || strings.Contains(logs, "firefox not found")) {
+				t.Skipf("%s is not installed", browser)
+			}
+			if err != nil {
+				t.Fatalf("the mock did not answer after the wait: %v\n%s", err, logs)
+			}
+		})
+	}
+}

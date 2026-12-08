@@ -11,14 +11,14 @@
 
 ```json
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "generatedFrom": "pkg/report :: AppendRunHistory(), GenerateHTML(), RunSummary; pkg/explain :: HuntResult",
 
   "statusValues": {
     "step": ["pass", "fail", "skip", "warning"],
     "block": ["pass", "fail", "warning"],
     "mission": ["pass", "fail", "broken", "flaky", "warning"],
-    "note": "'broken' = [SETUP] hook failed (browser never launched). 'flaky' = failed initially but passed on retry. 'warning' = VERIFY SOFTLY failures collected."
+    "note": "'broken' = [SETUP] hook failed (browser never launched). 'flaky' = failed initially but passed on retry. 'warning' = VERIFY SOFTLY failures collected. A mission that ended in an error — one cancelled between steps among them — is not 'pass', though every step it recorded passed; until 0.1.9 a cancelled run was."
   },
 
   "dataclasses": {
@@ -116,9 +116,9 @@
       "features": [
         "Self-contained dark-themed HTML (no external dependencies)",
         "PASS/FAIL badge, hunt title and file, a Flaky line when it passed on a retry",
-        "Total / Passed / Failed / Duration stats",
+        "Total / Passed / Failed / Duration stats. A step inside IF, REPEAT, WHILE or FOR EACH counts once; the block that ran it is a row (its result has block: true) but not a step of its own. A block that failed before its body ran is the step that failed",
         "One row per step with its duration and error",
-        "Screenshots linked by relative path (../screenshots/…), not inlined",
+        "Screenshots linked by a path relative to the report's own directory, not inlined",
         "A Soft Verify Warnings list when VERIFY SOFTLY failed"
       ]
     },

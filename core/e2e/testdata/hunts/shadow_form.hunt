@@ -1,0 +1,14 @@
+@title: A select in a shadow root, and editors contenteditable lets in
+# SELECT looked for the select by its xpath from the top document, which does
+# not reach into a shadow root, and offered no options. An editor made with
+# contenteditable="" or "plaintext-only" was not taken for one.
+STEP 1: The shadow root's select
+    NAVIGATE to @SITE@/shadow_form.html
+    SELECT 'Blue' from the 'Colour' dropdown
+    VERIFY that 'colour Blue' is present
+STEP 2: contenteditable without "true"
+    FILL 'Notes' field with 'first note'
+    VERIFY that 'notes first note' is present
+    FILL 'Summary' field with 'short'
+    VERIFY that 'summary short' is present
+DONE.

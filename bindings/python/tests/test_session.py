@@ -69,6 +69,37 @@ def test_missing_binary_names_what_was_searched(monkeypatch, tmp_path):
     assert "MANUL_BINARY" in message
 
 
+# The `manul` command pip installs is a small Python script that imports
+# manul._cli. With no engine in the package and no MANUL_BINARY, the lookup
+# took the first `manul` on PATH — that script — and the command ran itself,
+# for ever.
+def test_this_package_s_own_command_on_path_is_not_the_engine(monkeypatch, tmp_path):
+    import manul._binary as binary
+
+    monkeypatch.delenv("MANUL_BINARY", raising=False)
+    monkeypatch.setattr(binary, "_bundled_path", lambda: tmp_path / "none" / binary.BINARY_NAME)
+    venv, engine_dir = tmp_path / "venv", tmp_path / "engine"
+    venv.mkdir()
+    engine_dir.mkdir()
+    script = venv / binary.BINARY_NAME
+    script.write_text(
+        "#!/usr/bin/python3\nimport sys\nfrom manul._cli import main\nsys.exit(main())\n"
+    )
+    engine = engine_dir / binary.BINARY_NAME
+    engine.write_bytes(b"\x7fELF not really an engine")
+    for f in (script, engine):
+        f.chmod(0o755)
+
+    monkeypatch.setenv("PATH", os.pathsep.join([str(venv), str(engine_dir)]))
+    # On Windows, shutil.which spells the extension as PATHEXT does: manul.EXE.
+    assert os.path.normcase(binary.find_binary()) == os.path.normcase(str(engine))
+
+    # With nothing behind it, nothing is found: not the command itself.
+    monkeypatch.setenv("PATH", str(venv))
+    with pytest.raises(EngineNotFound):
+        binary.find_binary()
+
+
 # ── open ─────────────────────────────────────────────────────────────────────
 
 def test_open_defaults_to_launch():

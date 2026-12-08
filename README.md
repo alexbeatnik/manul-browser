@@ -16,6 +16,52 @@ This repository is the single home for the engine and every language that drives
 it. It descends from two earlier engines — one in Python, one in Go — whose full
 histories are merged into this one; neither is maintained any more.
 
+## What a test looks like
+
+A test is a `.hunt` file: steps in plain English, each naming what a person
+sees on the page — a field's label, a button's text, a message. No selectors,
+no code:
+
+```hunt
+@title: checkout
+@tags: smoke
+@var: {site} = http://localhost:8000
+
+STEP 1: Sign in
+    NAVIGATE to {site}/login.html
+    FILL 'Username' field with 'ada'
+    FILL 'Password' field with 'lovelace'
+    CLICK the 'Sign in' button
+    VERIFY that 'Welcome, ada' is present
+
+STEP 2: Put a plush manul in the cart
+    NAVIGATE to {site}/shop.html
+    CLICK the 'Add to cart' button NEAR 'Manul Plush'
+    VERIFY that 'Added Manul Plush' is present
+    EXTRACT the 'Cart total' into {total}
+    PRINT "The cart comes to {total}"
+
+DONE.
+```
+
+Each line finds its element by the words on the screen, waits for it to
+appear, and acts as a person would; `NEAR` picks one of the shop's three 'Add
+to cart' buttons by the product beside it. A step that fails stops the hunt
+and says why. This one runs against the site in
+[`examples/quickstart`](examples/quickstart/):
+
+```bash
+python -m http.server 8000 --directory examples/quickstart/site
+```
+
+```bash
+manul checkout.hunt                        # Chrome; --browser firefox for Firefox
+```
+
+The quickstart's twelve hunts go further, one idea each — waiting, tables,
+data-driven runs, reusable steps, mocks — and
+[`core/docs/dsl-syntax.md`](core/docs/dsl-syntax.md) is the whole language.
+
 ## Layout
 
 ```

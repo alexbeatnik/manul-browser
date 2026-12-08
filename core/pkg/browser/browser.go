@@ -15,6 +15,7 @@ package browser
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 )
 
@@ -131,6 +132,24 @@ type Page interface {
 	// Close closes the page/tab (does not close the browser).
 	Close() error
 }
+
+// Messenger is a page whose documents can send the engine what they see.
+// OnEveryDocument runs fn — a JavaScript function declaration that takes one
+// argument, send — in every document the page loads from then on, before the
+// document's own scripts, and gives handle each string a document passes to
+// send, in the order sent. A document that is leaving still delivers what it
+// sent: the message goes when send is called, not when the engine next asks.
+// handle runs on a goroutine of its own. stop ends the delivery.
+//
+// manul record is what needs it: its recorder was evaluated in the first
+// document once, and whatever the person did after the page moved on was
+// lost.
+type Messenger interface {
+	OnEveryDocument(ctx context.Context, fn string, handle func(string)) (stop func(), err error)
+}
+
+// messengerSeq tells apart the senders of one connection.
+var messengerSeq atomic.Uint64
 
 // FrameRef identifies one frame (main document or iframe) and the index used to
 // route per-frame evaluation. Index 0 is always the main frame.

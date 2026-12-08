@@ -1,5 +1,7 @@
 (() => {
-    let t = (document.body.innerText || "") + " ";
+    // A document with no body — an SVG drawing, an XML file — has text to
+    // read in its attributes still, and failed every VERIFY on it.
+    let t = ((document.body && document.body.innerText) || "") + " ";
     // Every shadow root, however deep. document.querySelectorAll stops at the
     // first one, and a page built of web components nests them: archive.org
     // is app-root > collection-page > collection-browser > …, and the whole
@@ -51,12 +53,33 @@
     // Each transparent block takes its own text out once. Once, not every
     // occurrence: the same words shown elsewhere on the page stay present.
     const fold = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+    // cut takes s out of text once, where it stands as words of its own. Its
+    // first occurrence was taken wherever it was: a faded "in" cut "login" to
+    // "log". innerText glues inline neighbours ("secret" + "visible" =
+    // "secretvisible"), so a text of four letters or more is still taken where
+    // it is glued when it stands nowhere on its own; a shorter one, inside a
+    // word, is that word's.
+    const wordChar = /[\p{L}\p{N}]/u;
+    const cut = (text, s) => {
+        let loose = -1;
+        for (let from = 0; ;) {
+            const at = text.indexOf(s, from);
+            if (at < 0) break;
+            const before = text[at - 1], after = text[at + s.length];
+            if (!(before && wordChar.test(before)) && !(after && wordChar.test(after))) {
+                return text.slice(0, at) + ' ' + text.slice(at + s.length);
+            }
+            if (loose < 0) loose = at;
+            from = at + 1;
+        }
+        if (loose >= 0 && s.length >= 4) return text.slice(0, loose) + ' ' + text.slice(loose + s.length);
+        return text;
+    };
     t = ' ' + fold(t) + ' ';
     faded.forEach(el => {
         const s = fold(el.innerText || '');
         if (!s) return;
-        const at = t.indexOf(s);
-        if (at >= 0) t = t.slice(0, at) + ' ' + t.slice(at + s.length);
+        t = cut(t, s);
     });
     // Text drawn at font-size 0 is not shown either: Allo writes "hex" into
     // its colour swatches that way. It goes text node by text node, as the
@@ -73,8 +96,7 @@
             if (p.checkVisibility && !p.checkVisibility()) continue;
             const s = fold(node.nodeValue || '');
             if (!s) continue;
-            const at = t.indexOf(s);
-            if (at >= 0) t = t.slice(0, at) + ' ' + t.slice(at + s.length);
+            t = cut(t, s);
         }
     });
     return t;

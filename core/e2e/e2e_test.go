@@ -103,6 +103,14 @@ func serve(t *testing.T, o *origins) string {
 		}
 		// A server that takes its time, for the single-page app's own
 		// request: /slow?ms=900.
+		// A response the browser keeps for an hour, for a MOCK that must not
+		// be answered from the cache (mockcache.html).
+		if r.URL.Path == "/cached" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			_, _ = w.Write([]byte("real"))
+			return
+		}
 		if r.URL.Path == "/slow" {
 			ms, _ := strconv.Atoi(r.URL.Query().Get("ms"))
 			time.Sleep(time.Duration(ms) * time.Millisecond)

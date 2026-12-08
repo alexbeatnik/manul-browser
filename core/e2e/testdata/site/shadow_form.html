@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Shadow form</title></head>
+<body style="font-family:sans-serif">
+<!-- A form inside a shadow root: a native select, whose node an xpath from
+     the top document cannot reach; and editors made editable by
+     contenteditable="" and "plaintext-only", which are editable as "true" is. -->
+<order-form></order-form>
+<p id="said">nothing yet</p>
+<div contenteditable="" aria-label="Notes" style="border:1px solid #999;min-height:2em"></div>
+<div contenteditable="plaintext-only" aria-label="Summary" style="border:1px solid #999;min-height:2em"></div>
+<script>
+customElements.define('order-form', class extends HTMLElement {
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: 'open' });
+    root.innerHTML =
+      '<label>Colour <select id="colour"><option>Red</option><option>Blue</option></select></label>' +
+      '<table><thead><tr><th>Item</th><th>Price</th></tr></thead>' +
+      '<tbody><tr><td>Manul Plush</td><td>$24.50</td></tr><tr><td>Mug</td><td>$9.00</td></tr></tbody></table>';
+    root.getElementById('colour').addEventListener('change', (e) => {
+      document.getElementById('said').textContent = 'colour ' + e.target.value;
+    });
+  }
+});
+for (const name of ['Notes', 'Summary']) {
+  document.querySelector('[aria-label="' + name + '"]').addEventListener('input', (e) => {
+    document.getElementById('said').textContent = name.toLowerCase() + ' ' + e.target.textContent;
+  });
+}
+</script>
+</body></html>

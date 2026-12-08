@@ -181,13 +181,14 @@ func TestRuntime_LoopBodyStepsRecorded(t *testing.T) {
 		t.Fatalf("hunt failed: %v", err)
 	}
 
-	// 3 body PRINTs + 1 REPEAT container step.
+	// 3 body PRINTs + 1 REPEAT container step, which is recorded and
+	// streamed but is not a step of its own in the counts.
 	const wantSteps = 4
 	if len(res.Results) != wantSteps {
 		t.Errorf("expected %d recorded results, got %d", wantSteps, len(res.Results))
 	}
-	if res.TotalSteps != wantSteps {
-		t.Errorf("expected TotalSteps=%d, got %d", wantSteps, res.TotalSteps)
+	if res.TotalSteps != 3 {
+		t.Errorf("expected TotalSteps=3, got %d", res.TotalSteps)
 	}
 	if streamed != wantSteps {
 		t.Errorf("expected onStep to fire %d times, got %d", wantSteps, streamed)

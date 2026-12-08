@@ -591,3 +591,25 @@ func TestMuteAudio_IsOnByDefaultAndCanBeTurnedOff(t *testing.T) {
 		t.Error("MANUL_MUTE_AUDIO=true left it off")
 	}
 }
+
+// How long the browser may leave one command unanswered: 30 s, milliseconds in
+// the file, milliseconds or a duration in the environment. A hung Chrome kept
+// manul run waiting more than seven minutes (found testing Freetter).
+func TestResponseTimeout_DefaultsTo30sAndCanBeSet(t *testing.T) {
+	if got := Default().ResponseTimeout; got != 30*time.Second {
+		t.Fatalf("default %v", got)
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeJSON(t, dir, map[string]any{"response_timeout": 12000})
+	cfg := Default()
+	if err := applyJSONFile(&cfg); err != nil || cfg.ResponseTimeout != 12*time.Second {
+		t.Errorf(`"response_timeout": 12000 gave %v (%v)`, cfg.ResponseTimeout, err)
+	}
+	for env, want := range map[string]time.Duration{"4000": 4 * time.Second, "1m": time.Minute} {
+		t.Setenv("MANUL_RESPONSE_TIMEOUT", env)
+		if overrideFromEnv(&cfg); cfg.ResponseTimeout != want {
+			t.Errorf("MANUL_RESPONSE_TIMEOUT=%s gave %v", env, cfg.ResponseTimeout)
+		}
+	}
+}

@@ -1,0 +1,14 @@
+@title: EXTRACT a cell by its column, whatever is before it in the row
+# The column was the header's place among all of the table's <th>: a row
+# header shifted it by one, a header spanning two columns too. And a table in
+# a shadow root was not looked in.
+# expect-output: price=[$9.00] stock=[5] shadow=[$24.50]
+STEP 1: A row header, and a header spanning two columns
+    NAVIGATE to @SITE@/table_headers.html
+    EXTRACT the 'Mug Price' into {price}
+    EXTRACT the 'Bowl Stock' into {stock}
+STEP 2: A table in a shadow root
+    NAVIGATE to @SITE@/shadow_form.html
+    EXTRACT the 'Manul Plush Price' into {shadow}
+    PRINT "price=[{price}] stock=[{stock}] shadow=[{shadow}]"
+DONE.

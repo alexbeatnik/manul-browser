@@ -551,3 +551,27 @@ func TestStep_UseRunsAPagesBlock(t *testing.T) {
 		t.Error("a block the page does not have passed")
 	}
 }
+
+// A row starts with no values but its own. A session runs every row on one
+// runtime, and a value the row before set stayed: the second row, which gives
+// no role, ran as the first row's admin instead of the hunt's guest.
+func TestRunFile_ARowDoesNotInheritTheRowBefore(t *testing.T) {
+	dir := t.TempDir()
+	rows := `[{"user": "ann", "role": "admin"}, {"user": "bob"}]`
+	if err := os.WriteFile(filepath.Join(dir, "users.json"), []byte(rows), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hunt := filepath.Join(dir, "roles.hunt")
+	src := "@var: {role} = guest\n@data: users.json\nPRINT '{user} as {role}'\n"
+	if err := os.WriteFile(hunt, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sess := newTestSession(&runtime.MockPage{URL: "https://example.com"})
+	out, err := sess.RunFile(context.Background(), hunt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Results) != 2 || out.Results[0].Value != "ann as admin" || out.Results[1].Value != "bob as guest" {
+		t.Errorf("rows printed %+v", out.Results)
+	}
+}

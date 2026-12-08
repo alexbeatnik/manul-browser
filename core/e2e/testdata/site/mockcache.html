@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Mock and cache</title></head>
+<body style="font-family:sans-serif">
+<!-- /cached is kept by the browser for an hour; 'Ping later' sends a request
+     after the click has returned, for WAIT FOR RESPONSE to listen for. -->
+<button onclick="load()">Load</button>
+<button onclick="setTimeout(() => fetch('/slow?ms=10'), 1500)">Ping later</button>
+<p id="out">nothing yet</p>
+<script>
+  let n = 0;
+  function load() {
+    fetch('/cached').then((r) => r.text()).then((t) => {
+      document.getElementById('out').textContent = 'quote ' + (++n) + ': ' + t.trim();
+    });
+  }
+</script>
+</body></html>
