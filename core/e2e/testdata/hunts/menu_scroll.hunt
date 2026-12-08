@@ -1,0 +1,17 @@
+@title: A click on an element in view scrolls nothing
+# Found testing Freetter on Firefox: the account menu and the attach menu
+# closed as they opened, and the next step found nothing. The engine centred
+# every element before clicking it, even one already in view, and the menus
+# close when anything scrolls.
+STEP 1: At the foot of a scrolling list
+    NAVIGATE to @SITE@/menu_scroll.html
+    CLICK the 'Edit' button
+    CLICK the 'Rename' button
+    VERIFY that 'Renamed' is present
+    VERIFY that 'Something scrolled' is NOT present
+STEP 2: Low in the viewport
+    CLICK the 'More actions' button
+    CLICK the 'Archive' button
+    VERIFY that 'Archived' is present
+    VERIFY that 'Something scrolled' is NOT present
+DONE.

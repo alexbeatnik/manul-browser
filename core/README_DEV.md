@@ -285,9 +285,52 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ## 📜 Release Notes: 0.1.9
 
-Two more things from testing Freetter, and a test file in the README.
+Mostly fixes. Four rounds of review of the engine found 37 things; 33 are
+fixed here, each with a test that failed before it. Testing
+Freetter found three more: a browser that stops answering now fails the run
+instead of hanging it, and a click no longer scrolls what is already in
+view. The README now starts with a whole `.hunt` file.
+
+**Changes a suite may notice**
+
+Fixes, but they change what a run does or reports:
+
+- **Step counts are lower.** A step inside IF, REPEAT, WHILE or FOR EACH
+  counts once, and the block that ran it no longer counts as a step of its
+  own. A step that failed inside a block was two failures.
+- **A cancelled run fails.** Ctrl+C, or a session's context ending, between
+  two steps used to leave a run that read as a pass.
+- **NEAR, ON and INSIDE apply to every action**, not only to clicks.
+  `FILL 'Email' with 'a@b.com' NEAR 'Billing'` fills the Email field near
+  Billing; it used to fill the first one and type the qualifier into it.
+- **No shortcuts for "shadow" and "dropdown".** A target with either word
+  in it is found like any other. FILL typed into the first field of the
+  first shadow root, and CLICK took the first combobox on the page.
+- **A page's imports are the page's.** A block a page file imports is
+  `<page>.<block>`, like its own blocks, and comes with its `@var:` values.
+  A hunt that used such a block by its bare name after using the page must
+  import it itself.
+- **`manul run` attaches when the configuration says so** (`browser_mode:
+  attach`, `cdp_endpoint`, `MANUL_CDP_ENDPOINT`); it launched a browser of
+  its own. The agent commands read the configuration too.
+- **A data row starts with its own values only**, in a session as under
+  `manul run`.
+- **`after_all` runs** after a failed `before_all` and after Ctrl+C.
+- **A click scrolls only what is out of view.** An element already in view
+  stays where it is; every element used to be scrolled to the middle of the
+  viewport first, so a screenshot after a click may show the page where it
+  was.
 
 **Fixes**
+
+- **A menu stays open after the click that opens it.** Freetter's menus
+  close when anything scrolls, as many do. The engine scrolled every element
+  to the middle of the viewport before clicking it, in view or not, and on
+  Firefox the scroll event often came after the click: the account and the
+  attach menus closed as they opened, and the next step did not find what
+  was in them. Five of Freetter's 23 hunts failed on Firefox, a different
+  five each run, with 0.1.8 too. An element in view is no longer scrolled,
+  and after a scroll the click waits a frame for the page's scroll event.
 
 - **A browser that stops answering fails the run, and says so.** With Chrome
   hung, `manul run` waited more than seven minutes and wrote nothing, with

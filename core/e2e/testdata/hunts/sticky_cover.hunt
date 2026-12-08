@@ -1,0 +1,8 @@
+@title: A button under a sticky header is still clicked
+# Since 0.1.9 a click leaves an element in view where it is. One in view
+# whose centre the sticky header covers must still be centred and clicked.
+STEP 1: Its centre under the header
+    NAVIGATE to @SITE@/sticky_cover.html#under
+    CLICK the 'Delete draft' button
+    VERIFY that 'Draft deleted' is present
+DONE.

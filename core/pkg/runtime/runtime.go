@@ -1059,7 +1059,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			if e != nil {
 				err = fmt.Errorf("center calc: %w", e)
 			} else {
-				_ = rt.pageFor(winner).ScrollIntoView(ctx, winner.ID, winner.XPath)
 				rt.acted = true
 				err = rt.hoverOver(ctx, winner, targetPath, x, y)
 				if err == nil {
@@ -1152,7 +1151,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				if len(rankedOpt) > 0 && scorer.MatchesQuery(val, &rankedOpt[0].Element) {
 					opt := rankedOpt[0].Element
 					rt.logger.Info("Selected option %q (Tag=%s ID=%d)", val, opt.Tag, opt.ID)
-					_ = rt.pageFor(opt).ScrollIntoView(ctx, opt.ID, opt.XPath)
 					cx, cy, centerErr := rt.pageFor(opt).GetElementCenter(ctx, opt.ID, opt.XPath)
 					if centerErr != nil {
 						err = fmt.Errorf("select %q: center calc: %w", val, centerErr)
@@ -2974,6 +2972,11 @@ func (rt *Runtime) uncoveredCenter(ctx context.Context, el dom.ElementSnapshot, 
 		}
 		if check == coverChecks {
 			return 0, 0, fmt.Errorf("%q is covered by %s %s", target, cover, where)
+		}
+		// An element in view is not scrolled, and one at the edge of the
+		// viewport may be under a sticky header there. Centred, it is clear.
+		if check == 1 {
+			_ = rt.pageFor(el).ScrollIntoView(ctx, el.ID, el.XPath)
 		}
 		if waitErr := rt.page.Wait(ctx, coverCheckEvery); waitErr != nil {
 			return 0, 0, waitErr

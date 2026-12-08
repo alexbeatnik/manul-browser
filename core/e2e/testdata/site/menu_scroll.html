@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Menu</title>
+<style>
+body { font-family: sans-serif; margin: 0; }
+#list { height: 150px; overflow: auto; border: 1px solid #999; margin: 8px; }
+#list p { margin: 0; height: 40px; }
+#low { margin-top: calc(100vh - 320px); }
+.menu { position: fixed; background: #fff; border: 1px solid #999; padding: 4px; }
+.menu button { display: block; }
+.filler { height: 3000px; }
+</style></head>
+<body>
+<!-- Found testing Freetter on Firefox: menus that close when anything
+     scrolls, as many do, closed as they opened. The engine centred every
+     element before it clicked, even one already in view, and the scroll event
+     sometimes came after the click. Two buttons in view and not centred: one
+     at the foot of a scrolling list, one low in the viewport. Clicking either
+     must scroll nothing. -->
+<div id="list">
+  <p>First</p><p>Second</p><p>Third</p>
+  <button id="edit">Edit</button>
+  <p>Fourth</p><p>Fifth</p><p>Sixth</p><p>Seventh</p>
+</div>
+<p id="note"></p>
+<p id="scrolled"></p>
+<button id="low">More actions</button>
+<div class="filler"></div>
+<script>
+var note = document.getElementById('note'), open = null;
+window.addEventListener('scroll', function () {
+  document.getElementById('scrolled').textContent = 'Something scrolled';
+}, true);
+function menu(anchor, item, done) {
+  if (open) open.remove();
+  var el = document.createElement('div');
+  el.className = 'menu';
+  var b = document.createElement('button');
+  b.textContent = item;
+  b.addEventListener('click', function () { el.remove(); open = null; note.textContent = done; });
+  el.appendChild(b);
+  document.body.appendChild(el);
+  var r = anchor.getBoundingClientRect();
+  el.style.left = r.left + 'px';
+  el.style.top = (r.bottom + 4) + 'px';
+  open = el;
+  var close = function () {
+    window.removeEventListener('scroll', close, true);
+    if (open === el) { el.remove(); open = null; }
+  };
+  window.addEventListener('scroll', close, true);
+}
+document.getElementById('edit').addEventListener('click', function (e) { menu(e.currentTarget, 'Rename', 'Renamed'); });
+document.getElementById('low').addEventListener('click', function (e) { menu(e.currentTarget, 'Archive', 'Archived'); });
+</script>
+</body></html>

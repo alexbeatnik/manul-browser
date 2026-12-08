@@ -216,6 +216,21 @@ element no longer in the document goes through: that is the link that
 replaces itself on hover. `moved.html` moves its button as the pointer
 arrives.
 
+**A click on what is in view must not scroll.** Every click centred its
+element first, `scrollIntoView({block: 'center'})`, which scrolls whenever the
+element is not already in the middle. The scroll event comes at the next
+frame, and on Firefox, on a page as heavy as Freetter's, that was often after
+the click. Freetter's menus close when anything scrolls, as most do, so the
+account and the attach menus closed as they opened, and the next step found
+nothing in them: five of 23 hunts, a different five each run.
+`pagejs.ElementCenter` scrolls only what is not wholly in view (the viewport
+and every scrolling box around it; in a frame, always), and after a scroll
+waits a frame. An element in view whose centre is covered is centred by
+`uncoveredCenter`, for a sticky header at the viewport's edge
+(`sticky_cover.html`). `menu_scroll.html` fails if anything scrolls. In a fixture's script, a global
+named `status` is `window.status`, a string: `status.textContent = …` does
+nothing, and the hunt fails on every engine.
+
 **A window covers the page, and the page under it still has buttons.**
 Testing Freetter, a window (`<div role="dialog" aria-modal="true">`) over a
 page made `inert` had a 'Поділитися' button, and so did the page; the step

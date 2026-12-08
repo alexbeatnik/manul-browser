@@ -519,19 +519,52 @@ func ClearHighlight() string {
 	})();`
 }
 
-// ElementCenter scrolls the element at ID or XPath into view and returns its
-// viewport centre as a JSON string ({"x":…,"y":…}) completion value.
+// ElementCenter scrolls the element at ID or XPath into view, unless it is
+// already in view, and returns its viewport centre as a JSON string
+// ({"x":…,"y":…}), or a promise of one.
+//
+// An element already in view is left where it is. Every element used to be
+// centred, and centring one in view still scrolls the page; the scroll event
+// arrives at the next frame, after the click, and a menu that closes when
+// anything scrolls — the usual kind — closed as that click opened it. A frame
+// cannot see how much of it the page shows, so there it is centred as before.
+// After a scroll the answer waits for the next frame, by which time the page
+// has had its scroll event.
 func ElementCenter(id int, xpath string) string {
-	return fmt.Sprintf(`
+	return fmt.Sprintf(`(() => {
 		var el = (window.__manulReg && window.__manulReg[%d]) || document.evaluate(%q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
 		if (!el) {
 			throw new Error("Element not found");
 		}
+		var center = function () {
+			var rect = el.getBoundingClientRect();
+			return JSON.stringify({x: rect.x + rect.width/2, y: rect.y + rect.height/2});
+		};
+		var inView = function () {
+			if (window !== window.top) return false;
+			var r = el.getBoundingClientRect();
+			if (r.width === 0 && r.height === 0) return false;
+			if (r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth) return false;
+			for (var n = el.parentNode; n; n = n.parentNode) {
+				if (n.nodeType === 11) n = n.host;
+				if (!n || n.nodeType !== 1) break;
+				var s = getComputedStyle(n);
+				if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+				var b = n.getBoundingClientRect();
+				var top = b.top + n.clientTop, left = b.left + n.clientLeft;
+				if (r.top < top || r.left < left || r.bottom > top + n.clientHeight || r.right > left + n.clientWidth) return false;
+			}
+			return true;
+		};
+		if (inView()) return center();
 		el.scrollIntoView({behavior: 'instant', block: 'center', inline: 'center'});
-		var rect = el.getBoundingClientRect();
-		// If it's still outside, we might need a small delay, but instant scroll usually is synchronous.
-		JSON.stringify({x: rect.x + rect.width/2, y: rect.y + rect.height/2});
-	`, id, xpath)
+		return new Promise(function (resolve) {
+			var done = function () { resolve(center()); };
+			requestAnimationFrame(done);
+			// A page the browser does not draw has no frames.
+			setTimeout(done, 100);
+		});
+	})()`, id, xpath)
 }
 
 // CoveredBy reports whether a click at viewport point (x, y) would reach the
