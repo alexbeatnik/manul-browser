@@ -88,8 +88,8 @@ func loadPages(dir string) []*Hunt {
 // It goes on until nothing more is wanted: a page's block may itself USE
 // another page's (Login.SignIn → Common.Open), which was collected only from
 // the hunt and its imports, before any page was read. A page file's own
-// @import is resolved, relative to the page file, and the blocks it brings
-// are there for the page's blocks to USE.
+// @import is resolved, relative to the page file: the blocks it brings are
+// the page's, <page>.<block> like its own, and the @var: values with them.
 func resolvePageUses(hunt *Hunt) error {
 	wanted := map[string]string{} // lower-cased qualified name → as written
 	var walk func(cmds []Command)
@@ -154,7 +154,15 @@ func resolvePageUses(hunt *Hunt) error {
 					return fmt.Errorf("page %q (%s): %w", page.Page, page.SourcePath, err)
 				}
 			}
-			blocks := extractStepBlocks(page.Commands)
+			// The page's blocks are its own and the ones it imports; its own
+			// win a name they share.
+			blocks := map[string][]Command{}
+			for name, cmds := range page.Blueprints {
+				blocks[name] = cmds
+			}
+			for name, cmds := range extractStepBlocks(page.Commands) {
+				blocks[name] = cmds
+			}
 			if _, ok := blocks[strings.ToLower(strings.TrimSpace(block))]; !ok {
 				return fmt.Errorf("USE %s: the page %q (%s) has no block %q", written, page.Page, page.SourcePath, block)
 			}
@@ -164,21 +172,19 @@ func resolvePageUses(hunt *Hunt) error {
 			if hunt.ImportVars == nil {
 				hunt.ImportVars = map[string]string{}
 			}
+			// Every one as <page>.<block>, and a USE in one of them of
+			// another made to name it so. What a page imported was added
+			// under its own name, so two pages that each import an Open
+			// shared whichever was read first.
 			prefix := strings.ToLower(strings.TrimSpace(page.Page)) + "."
 			for name, cmds := range blocks {
 				qualified := qualifyUses(cmds, prefix, blocks)
 				hunt.Blueprints[prefix+name] = qualified
 				walk(qualified)
 			}
-			// What the page file imports, for its blocks; the hunt's own
-			// blocks of the same name stay its own.
-			for name, cmds := range page.Blueprints {
-				if _, ok := hunt.Blueprints[name]; !ok {
-					hunt.Blueprints[name] = cmds
-					walk(cmds)
-				}
-			}
+			// The page's @var: values, then those of the files it imports.
 			inheritVars(hunt.ImportVars, page.Vars)
+			inheritVars(hunt.ImportVars, page.ImportVars)
 		}
 	}
 }

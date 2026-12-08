@@ -339,13 +339,25 @@ Two more things from testing Freetter, and a test file in the README.
 - **A query with two spaces or a tab** matches the label it names; only the
   page's text had its whitespace folded.
 - **Page files:** a page's block may USE another page's block, a page file's
-  `@import` is read, and `@expect:` takes each quoted text once.
+  `@import` is read, and `@expect:` takes each quoted text once. What a page
+  imports is the page's: two pages that each import an `Open` run their own
+  (the first one read ran for both), and the imported `@var:` values come
+  with it (`{item}` was left as written).
 - `ELIF` and `ELSE IF` take `@var:` values; `VERIFY Email has value "x"`
   checks the Email field; `SCROLL INSIDE 'Sidebar'` scrolls the sidebar.
 - A scan whose answer does not decode is an error, not an empty page.
 - **A step inside IF, REPEAT, WHILE or FOR EACH counts once.** The block
   was counted as a step too, so a step that failed in a REPEAT was two
   failures. The block's result is still recorded, with `block: true`.
+- **A cancelled run is not a pass.** It stopped before its next step, which
+  was never recorded, and every step that was had passed.
+- **A data row starts with its own values.** A session runs every row on one
+  runtime, and a row that gave no role ran with the row before's.
+- **`manul run-step --json` runs `USE <block>`**, as the compact output
+  does; it failed with `command "USE" not yet implemented`. Both go through
+  `runtime.UseBlock` now.
+- **After-all hooks run when before-all failed**, under `manul run` as under
+  `manul serve`: a setup that got halfway is what the cleanup is for.
 - **After-all hooks run after Ctrl+C.** The `--hooks` script was started on
   the run's context and in the engine's process group, so the signal killed
   it before the engine could run its after-all hooks. It now has a group of
@@ -367,6 +379,10 @@ Two more things from testing Freetter, and a test file in the README.
 - **`manul daemon`:** `every monday at 25:00` is an error, as `daily at
   25:00` was; a scheduled run launches the browser with the configured
   `channel`, `executable_path` and `browser_args`, which it left out.
+- **The bindings' `manul` command does not run itself.** Installed without
+  its engine and with no `MANUL_BINARY`, it took the first `manul` on `PATH`,
+  which was itself, and started itself for ever. Python and Node now skip
+  their own command there.
 - **The HTML report shows its screenshots** wherever the report and the
   screenshots are: it put `../` before the path, which broke an absolute
   path and any report directory but `reports/`.

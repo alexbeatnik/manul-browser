@@ -149,7 +149,7 @@ func (rt *Runtime) SetOnStep(fn func(explain.ExecutionResult)) {
 // per-STEP structure of the .hunt file.
 // Optional rowVars (data-driven testing) are applied at LevelRow scope
 // so they override mission-level @var: declarations.
-func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[string]string) (*explain.HuntResult, error) {
+func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[string]string) (_ *explain.HuntResult, runErr error) {
 	if hunt == nil {
 		return nil, fmt.Errorf("runtime: nil hunt")
 	}
@@ -162,6 +162,10 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 	}
 
 	if len(rowVars) > 0 && rowVars[0] != nil {
+		// A row starts with its own values and no others. A runtime that
+		// runs every row of a hunt — a session's — kept what the row before
+		// set, and a row that gave no role ran as the last row's admin.
+		rt.vars.ClearLevel(LevelRow)
 		for k, v := range rowVars[0] {
 			rt.vars.Set(k, v, LevelRow)
 		}
@@ -229,7 +233,10 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		result.TotalSteps = resPassed + resFailed
 		result.Passed = resPassed
 		result.Failed = resFailed
-		result.Success = resFailed == 0
+		// A run that ended in an error did not pass, though every step it
+		// recorded did: a cancelled run stops before its next step, which
+		// is never recorded, and read as a pass.
+		result.Success = resFailed == 0 && runErr == nil
 	}()
 
 	if firstErr != nil {
@@ -399,12 +406,50 @@ func (rt *Runtime) RunStep(ctx context.Context, rawStep string) (*StepResult, er
 	if len(hunt.Commands) == 0 {
 		return &StepResult{Command: rawStep, Success: true}, nil
 	}
+	if c := hunt.Commands[0]; c.Type == dsl.CmdUse || c.Type == dsl.CmdCallStep {
+		if err := rt.UseBlock(ctx, hunt, nil); err != nil {
+			return &StepResult{Command: rawStep, Error: err.Error()}, err
+		}
+		return &StepResult{Command: rawStep, Success: true}, nil
+	}
 	stepResult, execErr := rt.executeCommand(ctx, hunt.Commands[0])
 	return &StepResult{
 		Command: rawStep,
 		Success: execErr == nil,
 		Error:   stepResult.Error,
 	}, execErr
+}
+
+// UseBlock runs a step that is USE <block>: hunt is that one step, parsed.
+// A block exists only once a hunt's imports are resolved and its blocks
+// expanded, which a hunt's run does and a single step did not; a page file's
+// block is found in pages/ as a hunt finds it, and its @var: defaults are set
+// at import scope, below what the caller has set. The block's commands run
+// one after another and stop at the first that fails; each, when given, is
+// told every command's result.
+//
+// It is the one implementation of a single USE step: RunStep (manul run-step
+// --json) and a session's Step (the compact output, serve, manul-mcp) both
+// call it. RunStep had none, and failed with 'command "USE" not yet
+// implemented' on the step the other passed.
+func (rt *Runtime) UseBlock(ctx context.Context, hunt *dsl.Hunt, each func(cmd dsl.Command, res explain.ExecutionResult, err error)) error {
+	if err := dsl.ResolveImports(hunt); err != nil {
+		return err
+	}
+	if err := hunt.Expand(); err != nil {
+		return err
+	}
+	rt.SetImportVars(hunt.ImportVars)
+	for _, c := range hunt.Commands {
+		res, err := rt.executeCommand(ctx, c)
+		if each != nil {
+			each(c, res, err)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RunCommand executes a single already-parsed DSL command and returns the

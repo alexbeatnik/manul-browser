@@ -1465,3 +1465,50 @@ func TestVerifyField_WaitsForAPageItCannotReadYet(t *testing.T) {
 		}
 	}
 }
+
+// A run that was cancelled did not pass. The summary counts the steps that
+// were recorded, and the one the cancellation stopped never was: one step of
+// two run, an error returned, and Success true.
+func TestRunHunt_ACancelledRunIsNotAPass(t *testing.T) {
+	hunt, err := dsl.Parse(strings.NewReader("PRINT 'one'\nPRINT 'two'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rt := New(regConfig(), &MockPage{}, utils.NewLoggerTo(nopWriter{}, nil))
+	rt.SetOnStep(func(explain.ExecutionResult) { cancel() })
+	res, err := rt.RunHunt(ctx, hunt)
+	if err == nil {
+		t.Fatal("the cancelled run returned no error")
+	}
+	if res.Success {
+		t.Errorf("a run cancelled after %d of 2 steps is a pass", res.TotalSteps)
+	}
+}
+
+// RunStep runs USE <page>.<block>, as a session's Step does. Its own parse
+// left the block unexpanded, so manul run-step --json failed with 'command
+// "USE" not yet implemented' on the step the compact output passed.
+func TestRunStep_UsesAPageBlock(t *testing.T) {
+	pages := filepath.Join(t.TempDir(), "pages")
+	if err := os.MkdirAll(pages, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := "@page: Alpha\n@var: {where} = alpha\n\nSTEP Visit:\n    PRINT 'visited {where}'\n"
+	if err := os.WriteFile(filepath.Join(pages, "alpha.hunt"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := dsl.PagesDir
+	dsl.PagesDir = pages
+	t.Cleanup(func() { dsl.PagesDir = old })
+
+	rt := New(regConfig(), &MockPage{}, utils.NewLoggerTo(nopWriter{}, nil))
+	res, err := rt.RunStep(context.Background(), "USE Alpha.Visit")
+	if err != nil || !res.Success {
+		t.Fatalf("USE Alpha.Visit: %v (%+v)", err, res)
+	}
+	if res, err := rt.RunStep(context.Background(), "USE Alpha.Missing"); err == nil || res.Success {
+		t.Errorf("a block the page does not have passed: %+v", res)
+	}
+}

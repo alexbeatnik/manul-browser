@@ -455,37 +455,30 @@ func (s *Session) Step(ctx context.Context, instruction string) (StepOutcome, er
 	return outcomeFrom(res, execErr), execErr
 }
 
-// useBlock runs a step that is USE <block>: the block's commands, one after
-// another, on the session's runtime, stopping at the first that fails.
-//
-// A block exists only once a hunt's imports are resolved and its blocks
-// expanded, which run_hunt does and a single step did not: USE Login.SignIn
-// through the MCP step tool found no block, though the same line passed in a
-// hunt. A page file's block is found in pages/ as a hunt finds it, and its
-// @var: defaults are set at import scope, below what the session has set.
+// useBlock runs a step that is USE <block>, through the runtime's UseBlock,
+// and reports it as one step: the line of the block that failed, or the page
+// the block ended on.
 func (s *Session) useBlock(ctx context.Context, instruction string, hunt *dsl.Hunt) (StepOutcome, error) {
-	fail := func(err error) (StepOutcome, error) {
-		return StepOutcome{OK: false, Step: instruction, Action: "use", Reason: ReasonActionFailed, Error: err.Error()}, err
-	}
-	if err := dsl.ResolveImports(hunt); err != nil {
-		return fail(err)
-	}
-	if err := hunt.Expand(); err != nil {
-		return fail(err)
-	}
-	s.rt.SetImportVars(hunt.ImportVars)
 	out := StepOutcome{OK: true, Step: instruction, Action: "use", Reason: ReasonOK}
-	for _, c := range hunt.Commands {
-		res, err := s.rt.RunCommand(ctx, c)
+	var failed *StepOutcome
+	err := s.rt.UseBlock(ctx, hunt, func(c dsl.Command, res explain.ExecutionResult, err error) {
 		step := outcomeFrom(res, err)
 		if err != nil {
 			// What failed is a line of the block: say which.
 			step.Step = instruction + ": " + strings.TrimSpace(c.Raw)
-			return step, err
+			failed = &step
+			return
 		}
 		if step.URL != "" {
 			out.URL, out.Page = step.URL, step.Page
 		}
+	})
+	if failed != nil {
+		return *failed, err
+	}
+	if err != nil {
+		// The block could not be found or expanded: nothing ran.
+		return StepOutcome{OK: false, Step: instruction, Action: "use", Reason: ReasonActionFailed, Error: err.Error()}, err
 	}
 	return out, nil
 }

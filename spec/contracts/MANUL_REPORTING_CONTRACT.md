@@ -18,7 +18,7 @@
     "step": ["pass", "fail", "skip", "warning"],
     "block": ["pass", "fail", "warning"],
     "mission": ["pass", "fail", "broken", "flaky", "warning"],
-    "note": "'broken' = [SETUP] hook failed (browser never launched). 'flaky' = failed initially but passed on retry. 'warning' = VERIFY SOFTLY failures collected."
+    "note": "'broken' = [SETUP] hook failed (browser never launched). 'flaky' = failed initially but passed on retry. 'warning' = VERIFY SOFTLY failures collected. A mission that ended in an error — one cancelled between steps among them — is not 'pass', though every step it recorded passed; until 0.1.9 a cancelled run was."
   },
 
   "dataclasses": {

@@ -146,8 +146,8 @@
     },
     {
       "id": "run-step",
-      "syntax": "manul run-step '<instruction>' [--cdp <url>] [--tab <url-substr>] [--compact]",
-      "description": "Agent command. Attaches over CDP and runs one plain-English DSL instruction against the open page, emitting a compact step-outcome JSON {ok, step, action, value?, url?, page?, reason, error?, score?, near?}; page is what pages/ calls the page, when it names it. Exit code is non-zero when ok is false. 'near' lists top candidates on failure or a low-confidence (<0.35) match. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
+      "syntax": "manul run-step '<instruction>' [--cdp <url>] [--tab <url-substr>] [--compact | --json]",
+      "description": "Agent command. Attaches over CDP and runs one plain-English DSL instruction against the open page, emitting a compact step-outcome JSON {ok, step, action, value?, url?, page?, reason, error?, score?, near?}; page is what pages/ calls the page, when it names it. Exit code is non-zero when ok is false. 'near' lists top candidates on failure or a low-confidence (<0.35) match. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to. --json prints the runtime's own result, {command, success, error?}, instead; a USE <block> or USE <page>.<block> step runs the same with it as without (runtime.UseBlock), where until 0.1.9 it failed with 'command \"USE\" not yet implemented'.",
       "positionalArgs": [
         {
           "name": "instruction",

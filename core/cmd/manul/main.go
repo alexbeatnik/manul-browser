@@ -509,13 +509,12 @@ func cmdRun(args []string) error {
 
 	// Suite-level hooks bracket the whole run. A before-all failure aborts
 	// before any browser is launched — its job is to establish preconditions,
-	// and running twenty hunts without them only wastes time.
+	// and running twenty hunts without them only wastes time. after-all runs
+	// all the same: a before-all that got halfway may have left something to
+	// clean up, as manul serve already assumed.
 	var gctx *lifecycle.GlobalContext
 	if !lifecycle.IsEmpty() {
 		gctx = lifecycle.NewGlobalContext()
-		if err := lifecycle.RunBeforeAll(ctx, gctx); err != nil {
-			return fmt.Errorf("suite aborted: %w", err)
-		}
 		defer func() {
 			// Teardown runs whatever happened above, including a panic path
 			// and Ctrl+C — which has cancelled ctx, so it gets one of its own.
@@ -525,6 +524,9 @@ func cmdRun(args []string) error {
 				logger.Warn("%v", hookErr)
 			}
 		}()
+		if err := lifecycle.RunBeforeAll(ctx, gctx); err != nil {
+			return fmt.Errorf("suite aborted: %w", err)
+		}
 	}
 
 	// Launch or attach as the configuration resolves it: --cdp, then
