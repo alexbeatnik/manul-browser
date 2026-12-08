@@ -91,7 +91,8 @@ def test_this_package_s_own_command_on_path_is_not_the_engine(monkeypatch, tmp_p
         f.chmod(0o755)
 
     monkeypatch.setenv("PATH", os.pathsep.join([str(venv), str(engine_dir)]))
-    assert binary.find_binary() == str(engine)
+    # On Windows, shutil.which spells the extension as PATHEXT does: manul.EXE.
+    assert os.path.normcase(binary.find_binary()) == os.path.normcase(str(engine))
 
     # With nothing behind it, nothing is found: not the command itself.
     monkeypatch.setenv("PATH", str(venv))
