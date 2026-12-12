@@ -142,6 +142,10 @@ func (rt *Runtime) SetOnStep(fn func(explain.ExecutionResult)) {
 	rt.onStep = fn
 }
 
+// teardownTimeout bounds a hunt's [TEARDOWN] once its run was cancelled or
+// has finished: it runs whatever happened, but not for ever.
+const teardownTimeout = time.Minute
+
 // RunHunt executes all commands in hunt against the bound page.
 // It returns an explain.HuntResult summarising the execution.
 // Commands are grouped by their StepBlock label; each group emits
@@ -203,9 +207,18 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 
 	// Defer TEARDOWN so it always executes, even if setup or mission fails.
 	defer func() {
+		// The teardown's steps are recorded and not counted: a failed
+		// cleanup is logged but does not override the mission's result, as
+		// the contracts say. It turned a passed hunt into a failed one.
+		teardownFrom := len(result.Results)
 		if len(hunt.TeardownCommands) > 0 {
 			rt.logger.BlockStart("TEARDOWN")
-			_, _, tdErr := rt.runCommands(ctx, hunt.TeardownCommands, result, 0)
+			// A cancelled run still cleans up. Its context is done, and
+			// every teardown step failed without running; it gets one of
+			// its own, bounded as the after-all hooks are.
+			tdCtx, tdDone := context.WithTimeout(context.WithoutCancel(ctx), teardownTimeout)
+			_, _, tdErr := rt.runCommands(tdCtx, hunt.TeardownCommands, result, 0)
+			tdDone()
 			if tdErr != nil {
 				rt.logger.BlockFail("TEARDOWN")
 			} else {
@@ -220,8 +233,8 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		// The block that ran them is not a step of its own: counted too, a
 		// step that failed in an IF was two failures.
 		resPassed, resFailed := 0, 0
-		for _, r := range result.Results {
-			if r.Block {
+		for i, r := range result.Results {
+			if r.Block || i >= teardownFrom {
 				continue
 			}
 			if r.Success {
@@ -786,7 +799,13 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		res.TargetQuery = targetPath
 		res.TypeHint = cmd.TypeHint
 
-		if cmd.Type == dsl.CmdClick && isDropdownLikeQuery(targetPath) {
+		// The dropdown shortcuts below look for their trigger or option on
+		// the whole page. A step that says where to look — NEAR, ON, INSIDE —
+		// goes the way that reads it: the shortcut clicked the first
+		// dropdown on the page whatever the step said.
+		qualified := cmd.NearAnchor != "" || cmd.OnRegion != "" || cmd.InsideContainer != "" || cmd.InsideRowText != ""
+
+		if cmd.Type == dsl.CmdClick && !qualified && isDropdownLikeQuery(targetPath) {
 			handled, clickErr := rt.tryClickDropdownTriggerByLabel(ctx, targetPath)
 			rt.acted = rt.acted || handled || clickErr != nil
 			if clickErr != nil {
@@ -804,7 +823,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 		}
 
-		if cmd.Type == dsl.CmdClick && isLikelyDropdownOptionQuery(targetPath) {
+		if cmd.Type == dsl.CmdClick && !qualified && isLikelyDropdownOptionQuery(targetPath) {
 			handled, clickErr := rt.tryClickVisibleDropdownOption(ctx, targetPath)
 			rt.acted = rt.acted || handled || clickErr != nil
 			if clickErr != nil {
@@ -1240,9 +1259,23 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		res.TargetRequired = true
 		res.TargetQuery = target
 		hint := "" // we could extract hint from cmd if needed
-		params := []string{target, hint}
 
-		val, errProbe := rt.page.CallProbe(ctx, heuristics.BuildExtractProbe(), params)
+		// NEAR, INSIDE and ON say where to look. They were parsed and never
+		// used: the probe read the whole page, and a container that did not
+		// exist was no reason to fail.
+		scope, scopeFrame, errScope := rt.extractScope(ctx, cmd)
+		if errScope != nil {
+			err = errScope
+			res.FailureReason = explain.ReasonNotFound
+			break
+		}
+		params := []any{target, hint, scope}
+
+		probePage := rt.page
+		if scopeFrame > 0 {
+			probePage = browser.InFrame(rt.page, scopeFrame)
+		}
+		val, errProbe := probePage.CallProbe(ctx, heuristics.BuildExtractProbe(), params)
 		if errProbe != nil {
 			err = errProbe
 			break
@@ -1250,8 +1283,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 
 		extracted, fromField := decodeExtractResult(val)
 		// What the page itself does not have may be inside one of its
-		// iframes; the first frame that answers is the one read.
-		if !fromField && (extracted == "" || extracted == "null") {
+		// iframes; the first frame that answers is the one read. Not when
+		// the scope is an element: that is in one frame, already asked.
+		if scopeFrame < 0 && !fromField && (extracted == "" || extracted == "null") {
 			for _, f := range rt.enteredFrames(ctx) {
 				raw, ierr := rt.page.CallProbeInFrame(ctx, f.Index, heuristics.BuildExtractProbe(), params)
 				if ierr != nil {
@@ -1266,6 +1300,10 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 
 		// An empty field was found and is empty; empty text was not found.
 		if !fromField && (extracted == "" || extracted == "null") {
+			if scope != nil {
+				err = fmt.Errorf("extract target not found or empty: %q where %s", target, describeExtractScope(cmd))
+				break
+			}
 			err = fmt.Errorf("extract target not found or empty: %q", target)
 			break
 		}
@@ -1356,10 +1394,29 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				break
 			}
 			ranked := rankForVerifyState(target, cmd.VerifyState, elements, rt.logger)
-			if verifyRankedCandidateAcceptable(cmd.VerifyState, ranked) {
+			found := verifyRankedCandidateAcceptable(cmd.VerifyState, ranked)
+			if found {
 				satisfied = elementMatchesVerifyState(ranked[0].Element, cmd.VerifyState)
-			} else {
+				if needsBox(cmd.VerifyState) {
+					checked, ok := rt.boxState(ctx, ranked[0].Element)
+					found = ok
+					satisfied = ok && checked == (cmd.VerifyState == "checked")
+				}
+			}
+			if !found {
 				satisfied = missingElementSatisfiesVerifyState(cmd.VerifyState)
+			}
+			if !found && needsBox(cmd.VerifyState) {
+				// Neither checked nor NOT checked: there is no box.
+				msg := fmt.Sprintf("VERIFY SOFTLY failed (non-fatal): no checkbox '%s' to be %s", target, expect)
+				if cmd.VerifyNegated {
+					msg = fmt.Sprintf("VERIFY SOFTLY failed (non-fatal): no checkbox '%s' to be NOT %s", target, expect)
+				}
+				rt.logger.ActionWarn(msg)
+				if rt.activeHuntRes != nil {
+					rt.activeHuntRes.SoftErrors = append(rt.activeHuntRes.SoftErrors, msg)
+				}
+				break
 			}
 		} else {
 			raw, errProbe := rt.visibleText(ctx)
@@ -1460,6 +1517,10 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			verifyDeadline := time.Now().Add(rt.cfg.DefaultTimeout)
 			if deadline, ok := ctx.Deadline(); ok && deadline.Before(verifyDeadline) {
 				verifyDeadline = deadline
+			}
+			if cmd.Soft {
+				// One look, as every VERIFY SOFTLY takes.
+				verifyDeadline = time.Now()
 			}
 			var ranked []scorer.RankedCandidate
 			actual := ""
@@ -1582,8 +1643,16 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 						if checked, ok := rt.checkedState(ctx, box); ok {
 							lastStateValue = checked == (cmd.VerifyState == "checked")
 						}
+					} else if checked, ok := rt.boxState(ctx, lastWinner); ok {
+						lastStateValue = checked == (cmd.VerifyState == "checked")
+					} else {
+						// No box at all: <span>Price</span> is not checked,
+						// and that was read as unchecked.
+						lastFound = false
 					}
 				}
+			}
+			if lastFound {
 				verifySatisfied := lastStateValue
 				if cmd.VerifyNegated {
 					verifySatisfied = !verifySatisfied
@@ -1594,7 +1663,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				}
 			} else {
 				verifySatisfied := missingElementSatisfiesVerifyState(cmd.VerifyState)
-				if cmd.VerifyNegated {
+				if cmd.VerifyNegated && !needsBox(cmd.VerifyState) {
 					verifySatisfied = !verifySatisfied
 				}
 				if verifySatisfied {
@@ -1662,6 +1731,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 			count = n
 		}
+		if count < 0 {
+			// REPEAT -1 TIMES ran nothing and passed.
+			err = fmt.Errorf("REPEAT: %d is not a number of times", count)
+			break
+		}
+		// The counter is the loop's own. An inner REPEAT counts with {i}
+		// too, and left the outer one at its own last value: the outer
+		// body read 2, 2 where it had been 0, 1.
+		prev, hadPrev := rt.vars.levels[LevelRow][cmd.RepeatVar]
 		for i := 0; i < count; i++ {
 			if cmd.RepeatVar != "" {
 				rt.vars.Set(cmd.RepeatVar, fmt.Sprintf("%d", i), LevelRow)
@@ -1669,6 +1747,13 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
+			}
+		}
+		if cmd.RepeatVar != "" && count > 0 {
+			if hadPrev {
+				rt.vars.Set(cmd.RepeatVar, prev, LevelRow)
+			} else {
+				delete(rt.vars.levels[LevelRow], cmd.RepeatVar)
 			}
 		}
 
@@ -1728,6 +1813,17 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		err = fmt.Errorf("runtime: command %q not yet implemented", cmd.Type)
 	}
 
+	if err != nil && cmd.Soft && ctx.Err() == nil {
+		// VERIFY SOFTLY in a form CmdVerifySoft does not take: collected, as
+		// its failures are, and the hunt goes on.
+		msg := fmt.Sprintf("VERIFY SOFTLY failed (non-fatal): %v", err)
+		rt.logger.ActionWarn(msg)
+		if rt.activeHuntRes != nil {
+			rt.activeHuntRes.SoftErrors = append(rt.activeHuntRes.SoftErrors, msg)
+		}
+		err = nil
+	}
+
 	if err != nil {
 		res.Error = err.Error()
 		// Classify the failure for machine-readable consumption. Sites that
@@ -1746,6 +1842,24 @@ const (
 	extractSourceKey   = "extract_source"
 	extractSourceField = "field"
 )
+
+// describeExtractScope says where an EXTRACT looked, in the step's words.
+func describeExtractScope(cmd dsl.Command) string {
+	var parts []string
+	if cmd.InsideContainer != "" {
+		parts = append(parts, fmt.Sprintf("INSIDE %q", cmd.InsideContainer))
+	}
+	if cmd.InsideRowText != "" {
+		parts = append(parts, fmt.Sprintf("in the row with %q", cmd.InsideRowText))
+	}
+	if cmd.NearAnchor != "" {
+		parts = append(parts, fmt.Sprintf("NEAR %q", cmd.NearAnchor))
+	}
+	if cmd.OnRegion != "" {
+		parts = append(parts, fmt.Sprintf("ON %q", cmd.OnRegion))
+	}
+	return strings.Join(parts, " ")
+}
 
 // ExtractedFromField reports whether an EXTRACT result is the value of a form
 // control rather than text found on the page. Only then is an empty value an
@@ -1848,6 +1962,19 @@ func classifyFailure(ctx context.Context, cmd dsl.Command, err error) explain.Fa
 // its quoted text masked; the group is the not.
 var reConditionPage = regexp.MustCompile(`^(?:the\s+)?page\s+is\s+(not\s+)?['"]`)
 
+// reBareVariable is a condition that is one variable and nothing else.
+var reBareVariable = regexp.MustCompile(`^(?:\{[^{}\s]+\}|\$\w+)$`)
+
+// conditionOperand is one side of a comparison: unquoted, then given the
+// values of its placeholders.
+func (rt *Runtime) conditionOperand(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && (s[0] == '\'' || s[0] == '"') && s[len(s)-1] == s[0] {
+		s = s[1 : len(s)-1]
+	}
+	return strings.TrimSpace(rt.resolveVariables(s))
+}
+
 func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, error) {
 	cond = strings.TrimSpace(cond)
 	if cond == "" {
@@ -1864,36 +1991,39 @@ func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, er
 		return false, nil
 	}
 
-	// 1. Variable comparisons: {var} == 'val', $var != 'val', {var} contains
-	// 'val', or a bare {var} for truthiness. Looked at first: what a variable
-	// is compared with is free text, and `{status} == 'exists'` is not a
-	// question about an element.
-	if strings.HasPrefix(cond, "{") || strings.HasPrefix(cond, "$") {
-		resolved := rt.resolveVariables(cond)
-		for _, op := range []string{" == ", " != ", " contains "} {
-			// The operator is looked for in the condition as written, so a
-			// value that happens to contain one cannot be mistaken for it.
-			if !strings.Contains(dsl.MaskQuoted(cond), op) {
-				continue
-			}
-			parts := strings.SplitN(resolved, op, 2)
-			if len(parts) != 2 {
-				continue
-			}
-			v1 := strings.TrimSpace(parts[0])
-			v2 := strings.Trim(strings.TrimSpace(parts[1]), "'\"")
-			switch op {
-			case " == ":
-				return v1 == v2, nil
-			case " != ":
-				return v1 != v2, nil
-			default:
-				return strings.Contains(v1, v2), nil
-			}
+	// 1. Comparisons: {var} == 'val', $var != 'val', '{var}' CONTAINS 'val'.
+	// Looked at first: what a variable is compared with is free text, and
+	// `{status} == 'exists'` is not a question about an element. The
+	// operator is looked for in the condition as written, outside the quotes
+	// and in any case, so neither a value nor a variable's content can be
+	// mistaken for it; each side is then unquoted and given its values. A
+	// CONTAINS in capitals was not seen, and the condition was taken for a
+	// bare variable, true because it was not empty.
+	maskedLower := strings.ToLower(dsl.MaskQuoted(cond))
+	for _, op := range []string{" == ", " != ", " contains "} {
+		at := strings.Index(maskedLower, op)
+		if at < 0 {
+			continue
 		}
-		// Truthy check for {var}
-		val := strings.TrimSpace(resolved)
+		v1 := rt.conditionOperand(cond[:at])
+		v2 := rt.conditionOperand(cond[at+len(op):])
+		switch op {
+		case " == ":
+			return v1 == v2, nil
+		case " != ":
+			return v1 != v2, nil
+		default:
+			return strings.Contains(v1, v2), nil
+		}
+	}
+	// A bare {var} or $var, for truthiness. Only that: anything else that
+	// starts with one is a condition of no known form, not a true one.
+	if reBareVariable.MatchString(cond) {
+		val := strings.TrimSpace(rt.resolveVariables(cond))
 		return val != "" && val != "false" && val != "0" && val != "null", nil
+	}
+	if strings.HasPrefix(cond, "{") || strings.HasPrefix(cond, "$") {
+		return false, fmt.Errorf("unknown condition format: %q", cond)
 	}
 
 	// The rest are questions about the page. Their keywords are looked for
@@ -1934,7 +2064,9 @@ func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, er
 	if err != nil {
 		return false, err
 	}
-	ranked := scorer.Rank(target, "", mode, elements, 1, nil)
+	// Ranked as if nothing were disabled: the scorer zeroes a disabled
+	// element, and a disabled 'Pay' button did not exist.
+	ranked := scorer.Rank(target, "", mode, asIfEnabled(elements), 1, nil)
 	found := len(ranked) > 0 && ranked[0].Explain.Score.Total > 0.2 &&
 		scorer.MatchesQuery(target, &ranked[0].Element)
 	return found != negated, nil
@@ -2480,12 +2612,20 @@ func (rt *Runtime) applyContextualFilters(cmd dsl.Command, elements []dom.Elemen
 const containerCandidates = 5
 
 // resolveContainerDescendants returns the elements inside the container that
-// label names. The container is the best-ranked match that has elements inside
-// it, not the best match outright: a section's heading names it at least as
-// well as the section does, and contains nothing. When the step says what kind
-// of container it is (INSIDE 'Share the post' dialog), a match of that kind
-// comes first: the window's title names it as well as the window does.
+// label names; see pickContainer.
 func (rt *Runtime) resolveContainerDescendants(label, kind string, elements []dom.ElementSnapshot) ([]dom.ElementSnapshot, error) {
+	_, inside, err := rt.pickContainer(label, kind, elements)
+	return inside, err
+}
+
+// pickContainer finds the container that label names, and the elements inside
+// it. The container is the best-ranked match that has elements inside it, not
+// the best match outright: a section's heading names it at least as well as
+// the section does, and contains nothing. When the step says what kind of
+// container it is (INSIDE 'Share the post' dialog), a match of that kind comes
+// first: the window's title names it as well as the window does. When no
+// match has anything inside it, the best match is returned with the error.
+func (rt *Runtime) pickContainer(label, kind string, elements []dom.ElementSnapshot) (dom.ElementSnapshot, []dom.ElementSnapshot, error) {
 	resolved := rt.resolveVariables(label)
 	ranked := scorer.Rank(resolved, "", string(dsl.ModeNone), elements, containerCandidates, nil)
 	if kind != "" {
@@ -2495,25 +2635,93 @@ func (rt *Runtime) resolveContainerDescendants(label, kind string, elements []do
 			}
 			if containerIs(cand.Element, kind) {
 				if inside := descendantsOf(cand.Element, elements); len(inside) > 0 {
-					return inside, nil
+					return cand.Element, inside, nil
 				}
 			}
 		}
 	}
-	found := false
-	for _, cand := range ranked {
+	var best *dom.ElementSnapshot
+	for i, cand := range ranked {
 		if cand.Explain.Score.Total < ThresholdAmbiguous {
 			break
 		}
-		found = true
+		if best == nil {
+			best = &ranked[i].Element
+		}
 		if inside := descendantsOf(cand.Element, elements); len(inside) > 0 {
-			return inside, nil
+			return cand.Element, inside, nil
 		}
 	}
-	if !found {
-		return nil, fmt.Errorf("inside container not found: %q", label)
+	if best == nil {
+		return dom.ElementSnapshot{}, nil, fmt.Errorf("inside container not found: %q", label)
 	}
-	return nil, fmt.Errorf("no candidates found inside container %q", label)
+	return *best, nil, fmt.Errorf("no candidates found inside container %q", label)
+}
+
+// extractScope is where an EXTRACT looks, as the extraction probe reads it:
+// the XPaths of the container or row INSIDE points to, the anchor NEAR names,
+// and the region ON names.
+type extractScope struct {
+	Roots  []string `json:"roots,omitempty"`
+	Near   string   `json:"near,omitempty"`
+	Region string   `json:"region,omitempty"`
+}
+
+// extractScope resolves an EXTRACT's NEAR, INSIDE and ON on the page's
+// snapshot, as an action resolves them, and says which frame what it found
+// is in: -1 when it found no element, which leaves every frame to be asked.
+// A step with none of them has no scope.
+func (rt *Runtime) extractScope(ctx context.Context, cmd dsl.Command) (*extractScope, int, error) {
+	if cmd.NearAnchor == "" && cmd.OnRegion == "" && cmd.InsideContainer == "" && cmd.InsideRowText == "" {
+		return nil, -1, nil
+	}
+	scope := &extractScope{Region: normalizeContextLabel(cmd.OnRegion)}
+	if cmd.NearAnchor == "" && cmd.InsideContainer == "" && cmd.InsideRowText == "" {
+		return scope, -1, nil
+	}
+	elements, err := rt.loadSnapshot(ctx)
+	if err != nil {
+		return nil, -1, err
+	}
+	frame := -1
+	pool := elements
+	if cmd.InsideContainer != "" {
+		container, inside, err := rt.pickContainer(cmd.InsideContainer, cmd.InsideKind, elements)
+		if container.XPath == "" {
+			return nil, -1, err
+		}
+		// A container whose text is not in the snapshot is still where to
+		// look: what EXTRACT reads need not be an element the snapshot keeps.
+		scope.Roots = []string{container.XPath}
+		frame = container.FrameIndex
+		if len(inside) > 0 {
+			pool = inside
+		}
+	}
+	if cmd.InsideRowText != "" {
+		anchor, err := rt.resolveStructuralAnchor(cmd.InsideRowText, pool)
+		if err != nil {
+			return nil, -1, fmt.Errorf("inside row anchor not found: %q", cmd.InsideRowText)
+		}
+		row := rowXPathPrefix(anchor.XPath)
+		if row == "" {
+			return nil, -1, fmt.Errorf("no table row holds %q", cmd.InsideRowText)
+		}
+		scope.Roots = []string{row}
+		frame = anchor.FrameIndex
+	}
+	if cmd.NearAnchor != "" {
+		anchor, err := rt.resolveStructuralAnchor(cmd.NearAnchor, pool)
+		if err != nil {
+			return nil, -1, err
+		}
+		if frame >= 0 && anchor.FrameIndex != frame {
+			return nil, -1, fmt.Errorf("near anchor not found: %q", cmd.NearAnchor)
+		}
+		scope.Near = anchor.XPath
+		frame = anchor.FrameIndex
+	}
+	return scope, frame, nil
 }
 
 // containerIs reports whether el is a container of the kind a step wrote after
@@ -2774,6 +2982,35 @@ func elementMatchesVerifyState(el dom.ElementSnapshot, state string) bool {
 	default:
 		return false
 	}
+}
+
+// needsBox reports whether a state is one only a checkbox, radio or switch
+// has. Asked of anything else, or of nothing, it is neither true nor false.
+func needsBox(state string) bool {
+	state = strings.ToLower(state)
+	return state == "checked" || state == "unchecked"
+}
+
+// isCheckable reports whether the snapshot shows el as a control that has a
+// checked state.
+func isCheckable(el dom.ElementSnapshot) bool {
+	if el.Tag == "input" && (el.InputType == "checkbox" || el.InputType == "radio") {
+		return true
+	}
+	switch strings.ToLower(el.Role) {
+	case "checkbox", "radio", "switch", "menuitemcheckbox", "menuitemradio":
+		return true
+	}
+	return false
+}
+
+// boxState is the checked state of the box el is or stands for — a label, a
+// wrapper around a custom control — and whether there is one.
+func (rt *Runtime) boxState(ctx context.Context, el dom.ElementSnapshot) (checked, ok bool) {
+	if isCheckable(el) {
+		return el.IsChecked, true
+	}
+	return rt.checkedState(ctx, el)
 }
 
 func missingElementSatisfiesVerifyState(state string) bool {
@@ -3222,7 +3459,6 @@ func (rt *Runtime) tryClickNearbyDropdownControl(ctx context.Context, anchor dom
 		['mousedown', 'mouseup', 'click'].forEach((evt) => {
 			target.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
 		});
-		if (typeof target.click === 'function') target.click();
 		return true;
 	})()`, anchor.ID, anchor.XPath)
 
@@ -3246,10 +3482,11 @@ func (rt *Runtime) tryClickDropdownTriggerByLabel(ctx context.Context, targetPat
 			if (!node) return false;
 			node.scrollIntoView({ block: 'center', inline: 'center' });
 			if (typeof node.focus === 'function') node.focus();
+			// The click is the dispatched one. node.click() after it was a
+			// second, and a menu that toggles opened and closed again.
 			['mousedown', 'mouseup', 'click'].forEach((evt) => {
 				node.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
 			});
-			if (typeof node.click === 'function') node.click();
 			return true;
 		};
 
@@ -3306,7 +3543,6 @@ func (rt *Runtime) tryClickVisibleDropdownOption(ctx context.Context, targetPath
 			['mousedown', 'mouseup', 'click'].forEach((evt) => {
 				combo.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
 			});
-			if (typeof combo.click === 'function') combo.click();
 		}
 		list = document.querySelector('#dropdown') || document.querySelector('[role="listbox"]') || document.querySelector('[class*="dropdown"]');
 		if (!list || !isVisible(list)) return false;
@@ -3322,7 +3558,6 @@ func (rt *Runtime) tryClickVisibleDropdownOption(ctx context.Context, targetPath
 		['mousedown', 'mouseup', 'click'].forEach((evt) => {
 			target.dispatchEvent(new MouseEvent(evt, { bubbles: true, cancelable: true, view: window }));
 		});
-		if (typeof target.click === 'function') target.click();
 		return true;
 	})()`, targetPath)
 

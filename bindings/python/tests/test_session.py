@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -261,6 +262,18 @@ def test_close_is_idempotent():
     s = session()
     s.close()
     s.close()
+
+
+def test_close_is_bounded_when_the_engine_never_answers():
+    # The reply to close was waited for before the timeout began, with no
+    # bound of its own: an engine that stopped answering hung close for ever.
+    from manul._transport import Transport
+
+    t = Transport(FAKE, env={**os.environ, "FAKE_MUTE_CLOSE": "1"})
+    started = time.monotonic()
+    t.close(timeout=0.2)
+    assert t.closed
+    assert time.monotonic() - started < 3
 
 
 def test_context_manager_closes_on_exception():

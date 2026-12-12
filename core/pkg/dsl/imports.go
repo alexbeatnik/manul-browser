@@ -95,10 +95,34 @@ func resolveImports(hunt *Hunt, visited map[string]bool) error {
 		// Extract STEP blocks by their label.
 		stepBlocks := extractStepBlocks(imported.Commands)
 
+		// What a block of this file USEs is a block of this file: its own,
+		// or one it imports, its own winning a shared name. Bound here,
+		// before the block leaves it. Left to the importing hunt, store.hunt's
+		// Buy lost the Open it imported from common.hunt, and ran the hunt's
+		// own Open when the hunt imported one.
+		scope := map[string][]Command{}
+		for name, cmds := range imported.Blueprints {
+			scope[name] = cmds
+		}
+		for name, cmds := range stepBlocks {
+			scope[name] = cmds
+		}
+		bind := func(name string, cmds []Command) ([]Command, error) {
+			bound, err := bindUses(cmds, scope, map[string]bool{strings.ToLower(name): true})
+			if err != nil {
+				return nil, fmt.Errorf("import %q: %w", imp.Source, err)
+			}
+			return bound, nil
+		}
+
 		if len(imp.Names) == 1 && imp.Names[0] == "*" {
 			// Wildcard import: import all step blocks.
 			for name, cmds := range stepBlocks {
-				hunt.Blueprints[name] = cmds
+				bound, err := bind(name, cmds)
+				if err != nil {
+					return err
+				}
+				hunt.Blueprints[name] = bound
 			}
 		} else {
 			// Named imports: only import specified blocks.
@@ -123,13 +147,65 @@ func resolveImports(hunt *Hunt, visited map[string]bool) error {
 				if alias, ok := imp.Aliases[name]; ok {
 					key = alias
 				}
+				bound, err := bind(name, cmds)
+				if err != nil {
+					return err
+				}
 				// Expand looks blocks up by lower-cased name, which is how
 				// wildcard imports already store them.
-				hunt.Blueprints[strings.ToLower(key)] = cmds
+				hunt.Blueprints[strings.ToLower(key)] = bound
 			}
 		}
 	}
 	return nil
+}
+
+// bindUses copies cmds with every USE of a block that scope has replaced by
+// that block's commands, as Expand would put them, bound the same way in turn.
+// A USE scope does not have — a page's block, or one the importing hunt
+// defines — is left for the hunt to resolve. visiting holds the blocks being
+// bound, to refuse a block that USEs itself.
+func bindUses(cmds []Command, scope map[string][]Command, visiting map[string]bool) ([]Command, error) {
+	out := make([]Command, 0, len(cmds))
+	for _, cmd := range cmds {
+		if cmd.Type == CmdUse || cmd.Type == CmdCallStep {
+			name := strings.ToLower(strings.TrimSpace(cmd.CallStepName))
+			if block, ok := scope[name]; ok && !strings.Contains(name, ".") {
+				if visiting[name] {
+					return nil, fmt.Errorf("recursion detected in USE/CALL expansion: %s", name)
+				}
+				visiting[name] = true
+				inner, err := bindUses(block, scope, visiting)
+				delete(visiting, name)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, inner...)
+				continue
+			}
+		}
+		if len(cmd.Body) > 0 {
+			body, err := bindUses(cmd.Body, scope, visiting)
+			if err != nil {
+				return nil, err
+			}
+			cmd.Body = body
+		}
+		if len(cmd.Branches) > 0 {
+			branches := make([]Branch, len(cmd.Branches))
+			copy(branches, cmd.Branches)
+			for i := range branches {
+				body, err := bindUses(branches[i].Body, scope, visiting)
+				if err != nil {
+					return nil, err
+				}
+				branches[i].Body = body
+			}
+			cmd.Branches = branches
+		}
+		out = append(out, cmd)
+	}
+	return out, nil
 }
 
 // inheritVars copies into dst every variable of src that dst does not have.

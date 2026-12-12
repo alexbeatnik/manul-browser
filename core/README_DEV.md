@@ -283,6 +283,88 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
+## 📜 Release Notes: 0.2.0
+
+Fixes. A review of 0.1.9 reproduced 16 bugs, and all 16 are fixed here.
+Each fix comes with a test or an e2e hunt that fails on 0.1.9. Most of the
+bugs were in the DSL: values written in when a hunt was read instead of
+when it runs, blocks that did not end where they should, and checks that
+passed on the wrong thing.
+
+**Changes a suite may notice**
+
+These are fixes, but they change what a run does or reports:
+
+- **A failed `[TEARDOWN]` no longer fails a passed hunt.** Its steps are
+  still in the results, but they are not counted in `total_steps`, passed
+  or failed.
+- **`VERIFY … is checked` and `is unchecked` need a box.** On something
+  that is not a checkbox, radio or switch, the step fails, `is NOT checked`
+  too. `VERIFY 'Price' is unchecked` used to pass on a `<span>`.
+- **`VERIFY SOFTLY '<field>' has text|value|placeholder '…'` is soft.**
+  It was taken for the hard check, and its failure stopped the hunt.
+- **`IF button 'Pay' exists` is true for a disabled button.**
+- **A REPEAT counter belongs to its loop.** After the loop, `{i}` is what
+  it was before, or unset. A hunt that read `{i}` after a loop got the last
+  value and now gets none.
+- **`REPEAT -1 TIMES` fails** instead of passing, and so does an IF on a
+  variable followed by an operator Manul does not know (`IF {n} > 3`). That
+  condition used to be true whenever `{n}` was set.
+- **`@schedule: every 0 minutes` is an error.** It ran every Sunday at
+  midnight.
+- **A CLICK on a dropdown with NEAR, ON or INSIDE finds it as any element
+  is found.** The dropdown shortcut took the first dropdown on the page.
+
+**Fixes**
+
+- **Values are read when the step runs.** `REPEAT {n} TIMES` and `WAIT {n}`
+  take a value that SET or a data row gave `{n}`. The `@var:` value was
+  written in when the hunt was read, so `SET {n} = 2` then `REPEAT {n}
+  TIMES` ran with the old value. An IF or ELIF condition is kept as written
+  too: `IF {role} == 'admin'` with `@var: {role} = admin` became
+  `admin == 'admin'`, a condition of no known form, and failed.
+- **IF comparisons read the way they are written.** `==`, `!=` and
+  `CONTAINS` work in any case and with either side quoted, a placeholder
+  or a `$name`. `IF {role} CONTAINS 'guest'` was read as a bare variable,
+  which is true whenever it is set.
+- **Blocks end where they should.** An IF inside `[SETUP]` or `[TEARDOWN]`
+  went on taking the mission's indented lines. Each `[SETUP]`,
+  `[END SETUP]`, `[TEARDOWN]` and `[END TEARDOWN]` marker now closes every
+  open block, and so does a STEP header indented no deeper than the block.
+- **An inner REPEAT leaves the outer counter alone.** With both counting
+  with `{i}`, the outer loop's body read the inner loop's last value.
+- **A USE inside an imported block uses its own file's blocks.** When
+  store.hunt's `Buy` used the `Open` that store.hunt imports from
+  common.hunt, a hunt importing `Buy` lost `Open` or ran its own.
+- **EXTRACT reads where NEAR, INSIDE and ON point.** In 0.1.9 they were
+  parsed and not used, and EXTRACT read the whole page. Now
+  `EXTRACT 'Price' NEAR 'Snow Leopard'` reads that product's card and
+  `EXTRACT 'Email' INSIDE 'Users' row with 'John'` reads John's row.
+  `ON 'footer'` reads the footer.
+- **A dropdown gets one click.** The dropdown shortcuts dispatched a click
+  and then called `click()`, so a list that toggles opened and closed
+  again, and an option was clicked twice.
+- **A `[TEARDOWN]` runs after Ctrl+C.** It ran on the cancelled context,
+  and every step of it failed without running. It now gets a context of
+  its own, limited to a minute like the after-all hooks.
+- **`close()` in the Python and Node bindings keeps to its timeout.** The
+  wait for the engine's reply to `close` came before the timeout started
+  and had no limit, so an engine that stopped answering hung `close()`
+  for ever.
+
+**Tests**
+
+- Unit:
+  - `pkg/runtime/regressions_020_test.go`: REPEAT, IF, SETUP, STEP,
+    VERIFY SOFTLY, EXTRACT, checked/unchecked and TEARDOWN;
+  - `TestImport_ANestedUseIsBoundInItsOwnFile`;
+  - `TestParseSchedule_RefusesAnIntervalOfZero`;
+  - Python: `test_close_is_bounded_when_the_engine_never_answers`;
+  - Node: "does not wait past its deadline for an engine that never
+    answers close".
+- e2e: `extract_scope.hunt` and `dropdown_click.hunt`, on Chrome and
+  Firefox.
+
 ## 📜 Release Notes: 0.1.9
 
 Mostly fixes. Four rounds of review of the engine found 37 things; 33 are

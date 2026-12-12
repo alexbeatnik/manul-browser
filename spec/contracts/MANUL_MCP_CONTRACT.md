@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.9",
+  "version": "0.2.0",
   "generatedFrom": "pkg/mcp/server.go, pkg/mcp/tools.go, pkg/mcp/engine.go, cmd/manul-mcp/main.go",
 
   "transport": {
@@ -25,7 +25,7 @@
   "connectorName": "manul-browser — the name the server reports, and the one the documentation registers it under (claude mcp add manul-browser, mcpServers.manul-browser). A client shows it, and names the tools after it: mcp__manul-browser__step.",
   "initializeResult": {
     "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
-    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.1.9>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
+    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.2.0>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
     "instructions": "A short paragraph on how the tools fit together: map to see the labelled controls, step with one line naming one of them, map again only on a new page, VERIFY to check, read/read_text to read, run_hunt for several steps; iframes and new tabs need nothing special; suite_guide before building a test suite."
   },
 

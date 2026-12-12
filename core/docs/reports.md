@@ -1,6 +1,6 @@
 # Reports & Explainability
 
-> **Manul Browser 0.1.9**
+> **Manul Browser 0.2.0**
 
 Manul Browser provides multiple layers of observability: HTML reports with screenshots, per-channel scoring breakdowns, and an interactive debugger with a read-only explain-next preview.
 

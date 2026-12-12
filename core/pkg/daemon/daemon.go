@@ -53,7 +53,12 @@ func ParseSchedule(expr string) (*Schedule, error) {
 	// every N minutes/seconds/hours
 	reEveryN := regexp.MustCompile(`^every\s+(\d+)\s+(second|seconds|minute|minutes|hour|hours)$`)
 	if m := reEveryN.FindStringSubmatch(s); m != nil {
-		n, _ := strconv.Atoi(m[1])
+		n, err := strconv.Atoi(m[1])
+		if err != nil || n <= 0 {
+			// "every 0 minutes" was taken, and with no interval the hunt
+			// fell through to the weekly rule: every Sunday at midnight.
+			return nil, fmt.Errorf("invalid interval in schedule: %q", expr)
+		}
 		unit := strings.TrimSuffix(m[2], "s")
 		multiplier := map[string]int{"second": 1, "minute": 60, "hour": 3600}[unit]
 		return &Schedule{Raw: expr, IntervalSeconds: n * multiplier}, nil

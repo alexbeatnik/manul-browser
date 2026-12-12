@@ -3,6 +3,7 @@ package dsl
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -83,15 +84,19 @@ func TestImportedVarsReachThroughNestedImports(t *testing.T) {
 	}
 }
 
-// A parse-time count still needs its value at parse time, library or not.
-func TestImportedRepeatCountIsStillExpanded(t *testing.T) {
+// An imported REPEAT's count is left for the runtime, which has the library's
+// @var: values at import level.
+func TestImportedRepeatCountIsLeftForTheRuntime(t *testing.T) {
 	lib := "@var: {n} = 3\nSTEP Loop:\n    REPEAT {n} TIMES:\n        PRINT 'x'\n"
 	h := importHunt(t, lib, "@import: Loop from 'lib.hunt'\nUSE Loop\n")
 	if len(h.Commands) != 1 || h.Commands[0].Type != CmdRepeat {
 		t.Fatalf("got %+v", h.Commands)
 	}
-	if h.Commands[0].RepeatCount != 3 {
-		t.Errorf("REPEAT count = %d, want 3", h.Commands[0].RepeatCount)
+	if got := h.Commands[0].RepeatCountExpr; got != "{n}" {
+		t.Errorf("REPEAT count = %q, want the placeholder", got)
+	}
+	if h.ImportVars["n"] != "3" {
+		t.Errorf("n = %q, want lib.hunt's 3 at import level", h.ImportVars["n"])
 	}
 }
 
@@ -122,5 +127,50 @@ func TestAbsoluteImportPath(t *testing.T) {
 	}
 	if len(h.Commands) != 1 || h.Commands[0].Type != CmdFill {
 		t.Errorf("got %+v", h.Commands)
+	}
+}
+
+// A block an import brings USEs the blocks of its own file: its own, and the
+// ones that file imports. store.hunt's Buy USEs the Open it imports from
+// common.hunt; imported into a hunt, that Open was lost, and when the hunt
+// imported an Open of its own, Buy ran the hunt's.
+func TestImport_ANestedUseIsBoundInItsOwnFile(t *testing.T) {
+	files := map[string]string{
+		"common.hunt": "STEP Open:\n    PRINT 'common open'\n",
+		"other.hunt":  "STEP Open:\n    PRINT 'other open'\n",
+		"store.hunt":  "@import: Open from 'common.hunt'\nSTEP Buy:\n    USE Open\n    PRINT 'bought'\n",
+	}
+	for name, main := range map[string]string{
+		"alone":                   "@import: Buy from 'store.hunt'\nUSE Buy\n",
+		"with an Open of its own": "@import: Open from 'other.hunt'\n@import: Buy from 'store.hunt'\nUSE Buy\nUSE Open\n",
+	} {
+		dir := t.TempDir()
+		files["main.hunt"] = main
+		for f, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h, err := ParseFile(filepath.Join(dir, "main.hunt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ResolveImports(h); err != nil {
+			t.Fatalf("%s: imports: %v", name, err)
+		}
+		if err := h.Expand(); err != nil {
+			t.Fatalf("%s: expand: %v", name, err)
+		}
+		var printed []string
+		for _, c := range h.Commands {
+			printed = append(printed, c.PrintText)
+		}
+		want := "common open,bought"
+		if name != "alone" {
+			want += ",other open"
+		}
+		if got := strings.Join(printed, ","); got != want {
+			t.Errorf("%s: ran %q, want %q", name, got, want)
+		}
 	}
 }

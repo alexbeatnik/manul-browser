@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Dropdowns</title></head>
+<body>
+  <section aria-label="First">
+    <h3 class="caption">Fruit dropdown</h3>
+    <div role="combobox" class="trigger">Pick a fruit</div>
+    <div role="listbox" class="list" hidden>
+      <div role="option" class="option">Option 1</div>
+      <div role="option" class="option">Option 2</div>
+    </div>
+  </section>
+  <section aria-label="Second">
+    <h3 class="caption">Fruit dropdown</h3>
+    <div role="combobox" class="trigger">Pick a fruit</div>
+    <div role="listbox" class="list" hidden>
+      <div role="option" class="option">Kiwi</div>
+      <div role="option" class="option">Mango</div>
+    </div>
+  </section>
+  <p id="note"></p>
+  <script>
+    // Each list opens and closes on a click of its trigger or its caption;
+    // an option says how many clicks it got.
+    document.querySelectorAll('section').forEach(function (sec) {
+      var list = sec.querySelector('.list');
+      var toggle = function () { list.hidden = !list.hidden; };
+      sec.querySelector('.trigger').addEventListener('click', toggle);
+      sec.querySelector('.caption').addEventListener('click', toggle);
+      sec.querySelectorAll('.option').forEach(function (o) {
+        var n = 0;
+        o.addEventListener('click', function () {
+          n++;
+          document.getElementById('note').textContent = 'Picked ' + o.textContent + (n > 1 ? ' twice' : '');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

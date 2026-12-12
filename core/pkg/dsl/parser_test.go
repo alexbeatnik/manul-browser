@@ -883,7 +883,8 @@ func TestParse_NestedVarsResolveInDeclarationOrder(t *testing.T) {
 }
 
 // A data-driven hunt leaves every name for the runtime, since a column may
-// override any of them — except a count the parser has to read itself.
+// override any of them — a REPEAT's count too: it took the @var:'s value over
+// the row's.
 func TestParse_DataDrivenHuntKeepsVarsLazy(t *testing.T) {
 	src := "@data: rows.csv\n@var: {email} = a@b.c\n@var: {n} = 2\n\nFILL 'Email' field with '{email}'\nREPEAT {n} TIMES:\n    PRINT 'x'\n"
 	hunt, err := Parse(strings.NewReader(src))
@@ -893,7 +894,7 @@ func TestParse_DataDrivenHuntKeepsVarsLazy(t *testing.T) {
 	if got := hunt.Commands[0].Value; got != "{email}" {
 		t.Errorf("FILL value = %q, want the placeholder", got)
 	}
-	if got := hunt.Commands[1].RepeatCount; got != 2 {
-		t.Errorf("REPEAT count = %d, want 2", got)
+	if got := hunt.Commands[1].RepeatCountExpr; got != "{n}" {
+		t.Errorf("REPEAT count = %q, want the placeholder", got)
 	}
 }

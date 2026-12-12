@@ -306,6 +306,20 @@ func TestParseSchedule_WeeklyRefusesATimeThatDoesNotExist(t *testing.T) {
 	}
 }
 
+// An interval of nothing is no schedule. "every 0 minutes" was taken, and
+// with no interval the hunt fell through to the weekly rule: every Sunday at
+// midnight.
+func TestParseSchedule_RefusesAnIntervalOfZero(t *testing.T) {
+	for _, expr := range []string{"every 0 minutes", "every 0 seconds", "every 00 hours"} {
+		if s, err := ParseSchedule(expr); err == nil {
+			t.Errorf("%q was accepted: %+v", expr, s)
+		}
+	}
+	if s, err := ParseSchedule("every 1 minute"); err != nil || s.IntervalSeconds != 60 {
+		t.Errorf("every 1 minute: %+v, %v", s, err)
+	}
+}
+
 // A scheduled run launches the browser the configuration describes, as run
 // does. channel, executable_path and browser_args were left out, so the
 // daemon started the default Chrome with none of the flags it was given.

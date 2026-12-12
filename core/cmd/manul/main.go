@@ -54,10 +54,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.1.9"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.1.9`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.0"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.2.0`). Bump this
 // together with the tag.
-const version = "0.1.9"
+const version = "0.2.0"
 
 // afterAllTimeout bounds the after-all hooks of a run that was interrupted
 // or has finished: they run whatever happened, but not for ever.

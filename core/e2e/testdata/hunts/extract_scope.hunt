@@ -1,0 +1,12 @@
+@title: EXTRACT reads only where NEAR, INSIDE and ON point
+# They were parsed and never used: each EXTRACT below read the first price,
+# the header row and the header's version, whatever the step said.
+# expect-output: near=[$31.00] inside=[$9.99] row=[john@example.com] footer=[2.0]
+STEP 1: A price near a name, inside a section, in a row, in the footer
+    NAVIGATE to @SITE@/extract_scope.html
+    EXTRACT 'Price' NEAR 'Snow Leopard' into {near}
+    EXTRACT 'Price' INSIDE 'Specials' into {inside}
+    EXTRACT 'Email' INSIDE 'Users' row with 'John' into {row}
+    EXTRACT 'Version' ON 'footer' into {footer}
+    PRINT "near=[{near}] inside=[{inside}] row=[{row}] footer=[{footer}]"
+DONE.

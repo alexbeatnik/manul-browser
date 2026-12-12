@@ -1,0 +1,16 @@
+@title: A dropdown gets one click, and the one the step points to
+# The dropdown shortcuts dispatched a click and then called click(): a list
+# that toggles opened and closed again, and an option was picked twice. They
+# also looked on the whole page, so INSIDE 'Second' clicked the first one.
+STEP 1: One click opens the list
+    NAVIGATE to @SITE@/dropdown_click.html
+    CLICK 'Fruit dropdown'
+    VERIFY that 'Option 2' is present
+STEP 2: One click picks an option
+    CLICK 'Option 2'
+    VERIFY that 'Picked Option 2' is present
+    VERIFY that 'twice' is NOT present
+STEP 3: INSIDE says which dropdown
+    CLICK 'Fruit dropdown' INSIDE 'Second'
+    VERIFY that 'Kiwi' is present
+DONE.

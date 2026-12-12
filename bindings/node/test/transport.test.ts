@@ -142,6 +142,17 @@ describe('close', () => {
     assert.ok(Date.now() - started < 5000);
   });
 
+  it('does not wait past its deadline for an engine that never answers close', async () => {
+    // The reply to close was awaited before the deadline began, with no bound
+    // of its own.
+    const t = fake('mute');
+    await t.ready();
+    const started = Date.now();
+    await t.close(200);
+    assert.equal(t.closed, true);
+    assert.ok(Date.now() - started < 3000, `close took ${Date.now() - started} ms`);
+  });
+
   it('refuses calls once closed', async () => {
     const t = fake();
     await t.ready();

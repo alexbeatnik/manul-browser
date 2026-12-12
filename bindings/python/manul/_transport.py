@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from typing import Any, IO, Sequence
 
 from ._binary import find_binary
@@ -119,17 +120,25 @@ class Transport:
         """Shut the engine down, politely first.
 
         `close` gives the engine a chance to release its browser; only a process
-        that ignores that is killed.
+        that ignores that is killed. `timeout` bounds all of it, the wait for
+        the reply to `close` included: that wait came first and had no bound,
+        so an engine that stopped answering was waited for for ever.
         """
         if self._closed:
             return
         self._closed = True
+        deadline = time.monotonic() + timeout
 
         try:
             self._send({"id": self._take_id(), "cmd": "close"})
-            self._readline()
         except (OSError, ValueError, ProtocolError):
             pass
+        else:
+            # The reply is read on a thread of its own, so the wait for it
+            # can end. A reader left blocked ends when the process does.
+            reader = threading.Thread(target=self._read_close_reply, daemon=True)
+            reader.start()
+            reader.join(max(0.0, deadline - time.monotonic()))
 
         try:
             if self._proc.stdin:
@@ -138,10 +147,16 @@ class Transport:
             pass
 
         try:
-            self._proc.wait(timeout=timeout)
+            self._proc.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             self._proc.kill()
             self._proc.wait()
+
+    def _read_close_reply(self) -> None:
+        try:
+            self._readline()
+        except (OSError, ValueError):
+            pass
 
     def __enter__(self) -> "Transport":
         return self
