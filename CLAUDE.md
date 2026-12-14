@@ -252,6 +252,14 @@ says anything, and a step stops polling (`browser.Unanswered`). Without the
 quiet rule, the reads, screenshot and close after the failed step each waited
 the whole timeout again. `hang.html` runs a script for ever.
 
+The HTTP endpoint is a command too. `/json/version` and `/json/list` went
+through `http.DefaultClient`, which has no timeout, on the run's context,
+which has no deadline: a Chrome that took the connection and never answered
+held a run for two and a half hours, and Ctrl+C then reported thirty failed
+hunts that had never started. `cdp.getJSON` waits `response_timeout`; a run
+launches an unanswering browser once more, then ends, and counts what it did
+not reach as not run.
+
 **A qualifier belongs to every action, and ends where the next begins.**
 `parseQualifiers` ran after CLICK alone, so `FILL 'Email' with 'x' NEAR
 'Billing'` put `x' NEAR 'Billing` in the value and NEAR on nothing; and NEAR

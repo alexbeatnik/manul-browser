@@ -281,3 +281,35 @@ func TestTeardown_RunsAfterTheRunWasCancelled(t *testing.T) {
 		t.Errorf("the teardown did not run: %+v", res.Results)
 	}
 }
+
+// The log says what matched. A query that is only the start of the text
+// scores up to 0.75, and 'Заявки' on "Заявки 1" was a "High confidence
+// match".
+func TestClick_TheLogSaysWhetherTheMatchWasExact(t *testing.T) {
+	for _, tc := range []struct {
+		query, text, want string
+	}{
+		{"Заявки", "Заявки 1", "Partial match"},
+		{"Ранкова кава", "Ранкова кава Домашній оркестр 0:09", "Partial match"},
+		{"Заявки", "Заявки", "Exact match"},
+	} {
+		hunt, err := dsl.Parse(strings.NewReader("CLICK '" + tc.query + "'\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var log strings.Builder
+		page := &MockPage{Elements: []dom.ElementSnapshot{regEl(1, "button", tc.text)}}
+		if _, err := New(regConfig(), page, utils.NewLoggerTo(&log, nil)).RunHunt(context.Background(), hunt); err != nil {
+			t.Fatalf("%q on %q: %v", tc.query, tc.text, err)
+		}
+		line := ""
+		for _, l := range strings.Split(log.String(), "\n") {
+			if strings.Contains(l, "DOM HEURISTICS") {
+				line = l
+			}
+		}
+		if !strings.Contains(line, tc.want+" — '"+tc.query+"'") || strings.Contains(line, "confidence") {
+			t.Errorf("%q on %q logged %q, want %s", tc.query, tc.text, line, tc.want)
+		}
+	}
+}

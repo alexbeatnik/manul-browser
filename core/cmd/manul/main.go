@@ -21,6 +21,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -543,7 +544,7 @@ func cmdRun(args []string) error {
 		}
 	}
 
-	var totalFailed int
+	var totalFailed, notRun int
 	if cfg.Workers > 1 && len(hunts) > 1 {
 		// Parallel execution via worker pool.
 		if tabURLSubstr != "" {
@@ -555,19 +556,31 @@ func cmdRun(args []string) error {
 		if *userDataDir != "" {
 			logger.Warn("--user-data-dir is ignored in --workers >1 (browsers cannot share a profile; each worker uses a temp one)")
 		}
-		totalFailed = runParallel(ctx, cfg, hunts, opts, logger, gctx)
+		totalFailed, notRun = runParallel(ctx, cfg, hunts, opts, logger, gctx)
 	} else {
 		// Sequential execution.
-		totalFailed = runSequential(ctx, cfg, hunts, opts, attachTo, *userDataDir, tabURLSubstr, logger, gctx)
+		totalFailed, notRun = runSequential(ctx, cfg, hunts, opts, attachTo, *userDataDir, tabURLSubstr, logger, gctx)
 	}
 
 	totalFailed += parseFailed
-	if totalFailed > 0 {
-		// Use hunts (not huntFiles) so stdin runs report "1/1" instead of
-		// "1/0", and count the files that did not parse on both sides: they
-		// were added to the failures only, and one unparsable file and one
-		// failed run read "2/1".
-		return fmt.Errorf("%d/%d hunt file(s) failed", totalFailed, len(hunts)+parseFailed)
+	// Use hunts (not huntFiles) so stdin runs report "1/1" instead of "1/0",
+	// and count the files that did not parse on both sides: they were added
+	// to the failures only, and one unparsable file and one failed run read
+	// "2/1".
+	return runSummaryErr(totalFailed, notRun, len(hunts)+parseFailed)
+}
+
+// runSummaryErr is what a run reports when not every hunt passed. A hunt
+// that never ran is not a failed one: a browser that never answered kept
+// thirty hunts from starting, and the run said "30/30 hunt file(s) failed".
+func runSummaryErr(failed, notRun, total int) error {
+	switch {
+	case failed > 0 && notRun > 0:
+		return fmt.Errorf("%d/%d hunt file(s) failed, %d not run", failed, total, notRun)
+	case failed > 0:
+		return fmt.Errorf("%d/%d hunt file(s) failed", failed, total)
+	case notRun > 0:
+		return fmt.Errorf("%d/%d hunt file(s) not run", notRun, total)
 	}
 	return nil
 }
@@ -658,7 +671,10 @@ func newRuntimeWithStreaming(cfg config.Config, page browser.Page, logger *utils
 // page whose URL contains this substring (case-insensitive). Empty means
 // "first available page", which matches Chrome's most-recently-active
 // tab in practice.
-func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts outputOpts, cdpEndpoint, userDataDir, tabURLSubstr string, logger *utils.Logger, gctx *lifecycle.GlobalContext) int {
+//
+// It returns how many hunts failed and how many never ran: no page could be
+// opened for them, or the run ended before they began.
+func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts outputOpts, cdpEndpoint, userDataDir, tabURLSubstr string, logger *utils.Logger, gctx *lifecycle.GlobalContext) (int, int) {
 	// Every run of a hunt — each @data: row, each retry — gets a browser
 	// context of its own. The hunts of a run shared one tab and one profile,
 	// so a cookie or a sign-in one left behind was there for the next, and
@@ -666,6 +682,8 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 	// attached to, a profile it was given and a tab it was pointed at are the
 	// person's, and are used as they are.
 	isolated := cfg.Isolate && cdpEndpoint == "" && userDataDir == "" && tabURLSubstr == ""
+	// launched is the browser this run started, if it started one.
+	var launched *launchedBrowser
 	if cdpEndpoint == "" {
 		opts := browser.DefaultLaunchOptions()
 		opts.Browser = cfg.Browser
@@ -683,30 +701,58 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 		engine, err := browser.NormalizeEngine(opts.Browser)
 		if err != nil {
 			logger.Error("%v", err)
-			return len(hunts)
+			return 0, len(hunts)
 		}
 		proc, err := browser.Launch(ctx, opts)
 		if err != nil {
 			logger.Error("launch %s: %v", engine, err)
-			return len(hunts)
+			return 0, len(hunts)
 		}
-		logger.Info("Launched %s (%s, profile %s)", engine, proc.Endpoint(), opts.UserDataDir)
+		logger.Info("Launched %s", browser.Describe(proc))
+		launched = &launchedBrowser{opts: opts, proc: proc, logger: logger}
 		defer func() {
 			logger.Debug("Closing %s…", engine)
-			proc.Close()
+			launched.close()
 		}()
 		cfg.CDPEndpoint = proc.Endpoint()
 	} else {
 		cfg.CDPEndpoint = cdpEndpoint
 	}
 
-	var totalFailed int
+	// openPage opens a page with open. A browser the run launched that does
+	// not answer is launched again and asked again; one that still does not
+	// answer ends the run, and what is left is not run. Neither was done: a
+	// Chrome that never answered held a run for two and a half hours.
+	unresponsive := false
+	openPage := func(open func(browser.Backend) (browser.Page, error)) (browser.Page, error) {
+		page, err := open(browser.Connect(cfg.CDPEndpoint))
+		if err == nil || launched == nil || !browser.Unanswered(err) || ctx.Err() != nil {
+			return page, err
+		}
+		endpoint, rerr := launched.relaunch(ctx)
+		if rerr != nil {
+			unresponsive = true
+			return nil, fmt.Errorf("%w; launching it again: %v", err, rerr)
+		}
+		cfg.CDPEndpoint = endpoint
+		page, err = open(browser.Connect(endpoint))
+		if browser.Unanswered(err) {
+			unresponsive = true
+		}
+		return page, err
+	}
+
+	var totalFailed, notRun int
 	for i, hunt := range hunts {
-		if ctx.Err() != nil {
-			// Interrupted. What has not started does not start, and counts as
-			// not having passed.
-			logger.Warn("interrupted: %d hunt file(s) not run", len(hunts)-i)
-			totalFailed += len(hunts) - i
+		if ctx.Err() != nil || unresponsive {
+			// Interrupted, or the browser does not answer. What has not
+			// started does not start, and is not run.
+			if unresponsive {
+				logger.Error("the browser does not answer, launched again or not: %d hunt file(s) not run", len(hunts)-i)
+			} else {
+				logger.Warn("interrupted: %d hunt file(s) not run", len(hunts)-i)
+			}
+			notRun += len(hunts) - i
 			break
 		}
 		filename := filepath.Base(hunt.SourcePath)
@@ -736,16 +782,15 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			}
 		}
 
-		b := browser.Connect(cfg.CDPEndpoint)
 		var page browser.Page
 		var err error
 		switch {
 		case isolated:
 			// Each attempt opens a page of its own, below.
 		case tabURLSubstr != "":
-			page, err = b.PageMatching(ctx, tabURLSubstr)
+			page, err = openPage(func(b browser.Backend) (browser.Page, error) { return b.PageMatching(ctx, tabURLSubstr) })
 		default:
-			page, err = b.FirstPage(ctx)
+			page, err = openPage(func(b browser.Backend) (browser.Page, error) { return b.FirstPage(ctx) })
 		}
 		// Teardown for the group runs whether the hunt passed, failed or
 		// never got a page, and a failure here is reported without changing
@@ -760,7 +805,7 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 		}
 		if err != nil {
 			logger.Error("connect to browser at %q: %v", cfg.CDPEndpoint, err)
-			totalFailed++
+			notRun++
 			afterGroup()
 			continue
 		}
@@ -785,7 +830,7 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 				}
 			}
 
-			allOk := true
+			allOk, ran := true, false
 			for rowIdx, row := range rows {
 				if len(rows) > 1 {
 					fmt.Fprintf(os.Stderr, "\n%s\n📊 Data row %d/%d: %v\n%s\n",
@@ -799,9 +844,9 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 					}
 					on := page
 					if isolated {
-						fresh, err := b.IsolatedPage(ctx)
+						fresh, err := openPage(func(b browser.Backend) (browser.Page, error) { return b.IsolatedPage(ctx) })
 						if err != nil {
-							return nil, fmt.Errorf("open a browser context for the hunt: %w", err)
+							return nil, fmt.Errorf("%w: open a browser context for the hunt: %w", runtime.ErrNotRun, err)
 						}
 						defer fresh.Close()
 						on = fresh
@@ -823,15 +868,48 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 				if runErr != nil || result == nil || !result.Success {
 					allOk = false
 				}
+				ran = ran || result != nil || !errors.Is(runErr, runtime.ErrNotRun)
 			}
-			if !allOk {
+			switch {
+			case !ran:
+				notRun++
+			case !allOk:
 				totalFailed++
 			}
 		}()
 
 		afterGroup()
 	}
-	return totalFailed
+	return totalFailed, notRun
+}
+
+// launchedBrowser is the browser a run started, with what it was started
+// with, so that it can be started again when it stops answering.
+type launchedBrowser struct {
+	opts   browser.LaunchOptions
+	proc   browser.Process
+	logger *utils.Logger
+}
+
+// relaunch closes the browser and launches one like it, returning where the
+// new one answers.
+func (l *launchedBrowser) relaunch(ctx context.Context) (string, error) {
+	l.logger.Warn("the browser does not answer; launching it again")
+	l.close()
+	proc, err := browser.Launch(ctx, l.opts)
+	if err != nil {
+		return "", err
+	}
+	l.proc = proc
+	l.logger.Info("Launched %s", browser.Describe(proc))
+	return proc.Endpoint(), nil
+}
+
+func (l *launchedBrowser) close() {
+	if l.proc != nil {
+		_ = l.proc.Close()
+		l.proc = nil
+	}
 }
 
 // parseBreakLines reads --break-lines: line numbers, comma-separated. One
@@ -857,7 +935,7 @@ func parseBreakLines(s string) ([]int, error) {
 }
 
 // runParallel executes hunts across a worker pool.
-func runParallel(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts outputOpts, logger *utils.Logger, gctx *lifecycle.GlobalContext) int {
+func runParallel(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts outputOpts, logger *utils.Logger, gctx *lifecycle.GlobalContext) (int, int) {
 	if opts.jsonl {
 		// pkg/worker spins its own runtime.Runtime per hunt; per-step
 		// streaming would need a worker-level callback we haven't
@@ -869,7 +947,7 @@ func runParallel(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts
 	if err != nil {
 		logger.Error("parallel run failed: %v", err)
 	}
-	var totalFailed int
+	var totalFailed, notRun int
 	for _, pr := range results {
 		filename := filepath.Base(pr.Hunt.SourcePath)
 		fmt.Fprintf(os.Stderr, "\n%s\n📜 %s (worker %d)\n%s\n",
@@ -886,11 +964,14 @@ func runParallel(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, opts
 		} else {
 			recordResult(pr.Result, opts, cfg, logger)
 		}
-		if pr.Err != nil || pr.Result == nil || !pr.Result.Success {
+		switch {
+		case pr.Result == nil && errors.Is(pr.Err, runtime.ErrNotRun):
+			notRun++
+		case pr.Err != nil || pr.Result == nil || !pr.Result.Success:
 			totalFailed++
 		}
 	}
-	return totalFailed
+	return totalFailed, notRun
 }
 
 // recordResult prints one hunt result and files it: the run history always,

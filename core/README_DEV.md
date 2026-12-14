@@ -289,7 +289,9 @@ Fixes. A review of 0.1.9 reproduced 16 bugs, and all 16 are fixed here.
 Each fix comes with a test or an e2e hunt that fails on 0.1.9. Most of the
 bugs were in the DSL: values written in when a hunt was read instead of
 when it runs, blocks that did not end where they should, and checks that
-passed on the wrong thing.
+passed on the wrong thing. A suite run on 0.1.9 found three more: a
+browser that never answered held the run for two and a half hours, and
+two log lines said more than they knew.
 
 **Changes a suite may notice**
 
@@ -314,6 +316,15 @@ These are fixes, but they change what a run does or reports:
   midnight.
 - **A CLICK on a dropdown with NEAR, ON or INSIDE finds it as any element
   is found.** The dropdown shortcut took the first dropdown on the page.
+- **A hunt that never ran is not a failed one.** The run's error says
+  `N/M hunt file(s) failed, K not run`, or `K/M hunt file(s) not run`.
+  Hunts that no page could be opened for, and those after Ctrl+C, were
+  counted as failures.
+- **The log names the browser and says how the element matched.**
+  `Launched Google Chrome (…, temporary profile …)` instead of
+  `Launched chromium (…, profile )`, and `Exact match` or `Partial match`
+  with the score instead of `High confidence match` for anything over
+  0.15.
 
 **Fixes**
 
@@ -351,6 +362,19 @@ These are fixes, but they change what a run does or reports:
   wait for the engine's reply to `close` came before the timeout started
   and had no limit, so an engine that stopped answering hung `close()`
   for ever.
+- **A browser that does not answer is launched again, and then given up
+  on.** A Chrome that took the connection and never answered
+  `/json/version` held a run for two and a half hours: the requests for
+  Chrome's HTTP endpoint had no time limit. They now wait
+  `response_timeout` (30 s), as every command does. A browser the run
+  launched is then launched again, and if the new one does not answer
+  either, the run ends and the hunts left are not run. With `--workers`,
+  each worker does the same.
+- **`Заявки` on "Заявки 1" is a partial match.** A query that is only the
+  start of an element's text scores up to 0.75, and the log called it a
+  high-confidence match. It now says `Partial match`, and `Exact match`
+  only when the query is the whole text, label, aria-label, placeholder or
+  test id.
 
 **Tests**
 
@@ -359,6 +383,12 @@ These are fixes, but they change what a run does or reports:
     VERIFY SOFTLY, EXTRACT, checked/unchecked and TEARDOWN;
   - `TestImport_ANestedUseIsBoundInItsOwnFile`;
   - `TestParseSchedule_RefusesAnIntervalOfZero`;
+  - `TestDiscovery_ABrowserThatNeverAnswersIsNotWaitedForForEver`;
+  - `TestRunSequential_ABrowserThatNeverAnswersIsLaunchedAgainThenNotRun`,
+    with the test binary as a browser that never answers;
+  - `TestRunSummary_CountsWhatDidNotRunApart`,
+    `TestDescribe_NamesTheBrowserAndItsProfile`,
+    `TestClick_TheLogSaysWhetherTheMatchWasExact`;
   - Python: `test_close_is_bounded_when_the_engine_never_answers`;
   - Node: "does not wait past its deadline for an engine that never
     answers close".

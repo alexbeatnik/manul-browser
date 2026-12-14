@@ -937,11 +937,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 
 		winner := best.Element
 		conf := best.Explain.Score.Total
+		// What matched, not how much: a query that is only the start of the
+		// text scores up to 0.75, and 'Заявки' on "Заявки 1" was called a
+		// "High confidence match".
 		label := "Context reuse"
-		if conf >= ThresholdHighConfidence {
-			label = "High confidence match"
-		} else if conf >= ThresholdAmbiguous {
-			label = "Keyword match"
+		if conf >= ThresholdAmbiguous {
+			label = "Partial match"
+			if scorer.ExactMatch(best.Explain.Score) {
+				label = "Exact match"
+			}
 		}
 		rt.logger.HeuristicDetail(conf, fmt.Sprintf("%s — '%s' → %s (ID=%d)", label, targetPath, winner.Name, winner.ID))
 

@@ -8,6 +8,12 @@ import (
 	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 )
 
+// ErrNotRun marks a hunt that ran no step: it never got a page, or the run
+// ended before it began. A run counts it apart from the failures — a browser
+// that never answered kept thirty hunts from starting, and the run reported
+// "30/30 hunt file(s) failed".
+var ErrNotRun = errors.New("not run")
+
 // RunWithRetries runs a hunt and, while it fails, runs it again — up to retries
 // more times. It is what `--retries` means, shared by the sequential and
 // parallel paths so the two cannot count differently.

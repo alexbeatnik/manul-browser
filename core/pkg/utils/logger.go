@@ -177,7 +177,7 @@ func (l *Logger) ActionWarn(msg string) {
 
 // HeuristicDetail logs a ⚙️ DOM HEURISTICS detail line (4-space indent).
 func (l *Logger) HeuristicDetail(confidence float64, details string) {
-	l.write("    ⚙️  DOM HEURISTICS: %s (confidence %.3f)", details, confidence)
+	l.write("    ⚙️  DOM HEURISTICS: %s (score %.3f)", details, confidence)
 }
 
 // ActionDetail logs a freeform detail line (4-space indent) with a custom emoji.

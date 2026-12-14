@@ -80,7 +80,7 @@ manul tests/my_flow.hunt
 
 Expected output:
 ```
-Launched chromium (http://127.0.0.1:41873, profile /tmp/manul-chrome)
+Launched Google Chrome (http://127.0.0.1:41873, temporary profile /tmp/manul-chrome-123)
 Manul Browser — tests/my_flow.hunt
 Title: Demo Login
 Commands: 6

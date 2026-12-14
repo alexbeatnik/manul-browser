@@ -82,12 +82,37 @@ func TestRunSequential_AfterGroupRunsWhenThePageCannotBeOpened(t *testing.T) {
 	hunt.SourcePath = "smoke.hunt"
 	logger := utils.NewLoggerTo(io.Discard, nil)
 
-	failed := runSequential(context.Background(), config.Default(), []*dsl.Hunt{hunt}, outputOpts{},
+	// A hunt that never got a page did not run: it is not a failed one.
+	failed, notRun := runSequential(context.Background(), config.Default(), []*dsl.Hunt{hunt}, outputOpts{},
 		"http://127.0.0.1:1", "", "", logger, lifecycle.NewGlobalContext())
-	if failed != 1 {
-		t.Errorf("failed = %d, want 1", failed)
+	if failed != 0 || notRun != 1 {
+		t.Errorf("failed = %d, not run = %d, want 0 and 1", failed, notRun)
 	}
 	if strings.Join(ran, ",") != "before,after" {
 		t.Errorf("hooks ran: %v", ran)
+	}
+}
+
+// A hunt that never ran is not a failed one. A browser that never answered
+// kept thirty hunts from starting, and the run said "30/30 hunt file(s)
+// failed".
+func TestRunSummary_CountsWhatDidNotRunApart(t *testing.T) {
+	for _, tc := range []struct {
+		failed, notRun, total int
+		want                  string
+	}{
+		{0, 0, 3, ""},
+		{2, 0, 3, "2/3 hunt file(s) failed"},
+		{0, 30, 30, "30/30 hunt file(s) not run"},
+		{1, 28, 30, "1/30 hunt file(s) failed, 28 not run"},
+	} {
+		err := runSummaryErr(tc.failed, tc.notRun, tc.total)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != tc.want {
+			t.Errorf("runSummaryErr(%d, %d, %d) = %q, want %q", tc.failed, tc.notRun, tc.total, got, tc.want)
+		}
 	}
 }
