@@ -131,7 +131,7 @@ func Score(query, typeHint, mode string, el *dom.ElementSnapshot, anchor *Anchor
 	// Semantics category: tagSem, typeHint, modeSynergy, crossModePenalty
 	semCat := tagSem + typeHintScore
 
-	isPerfect := exactText == 1.0 || aria == 1.0 || dataQA == 1.0 || labelMatch >= 0.8 || placeholder >= 0.7
+	isPerfect := namedExactly(exactText, aria, dataQA, labelMatch, placeholder)
 	tag := strings.ToLower(el.Tag)
 	role := strings.ToLower(el.Role)
 	isRealButton := tag == "button" || (tag == "input" && (el.InputType == "submit" || el.InputType == "button" || el.InputType == "image" || el.InputType == "reset")) || role == "button"
@@ -379,6 +379,21 @@ func ContainsQuery(query string, el *dom.ElementSnapshot) bool {
 		}
 	}
 	return scoreID(q, el) > 0
+}
+
+// namedExactly reports whether the query names the element as it is
+// written: the whole of its text, aria-label or test id, its label or its
+// placeholder.
+func namedExactly(exactText, aria, dataQA, label, placeholder float64) bool {
+	return exactText == 1.0 || aria == 1.0 || dataQA == 1.0 || label >= 0.8 || placeholder >= 0.7
+}
+
+// ExactMatch reports whether a score came from the query naming the element
+// as it is written, rather than from part of its text: 'Заявки' is exact on
+// "Заявки" and partial on "Заявки 1". A partial match can score as high as
+// 0.75, and the run's log called that a high-confidence one.
+func ExactMatch(s explain.ScoreBreakdown) bool {
+	return namedExactly(s.ExactTextMatch, s.AriaMatch, s.DataQAMatch, s.LabelMatch, s.PlaceholderMatch)
 }
 
 // ── Scoring signal functions ──────────────────────────────────────────────────

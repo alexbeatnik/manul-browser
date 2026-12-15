@@ -101,6 +101,11 @@ func (m *MockPage) CallProbe(ctx context.Context, fn string, arg any) ([]byte, e
 	// Find element matching the target text from arg and return its value/text.
 	if strings.Contains(fn, "classified") && strings.Contains(fn, "allTables") { // Simple detection for extract_data.js
 		params, _ := arg.([]string)
+		if args, ok := arg.([]any); ok && len(args) > 0 {
+			if t, ok := args[0].(string); ok {
+				params = []string{t}
+			}
+		}
 		if len(params) > 0 {
 			target := strings.ToLower(params[0])
 			for _, el := range m.Elements {

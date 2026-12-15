@@ -75,10 +75,9 @@ func TestRuntime_Loops(t *testing.T) {
 	if err != nil {
 		t.Fatalf("REPEAT hunt failed: %v", err)
 	}
-	// Verify i was 2 after the loop
-	val, _ := rt.vars.Resolve("i")
-	if val != "2" {
-		t.Errorf("expected i=2, got %q", val)
+	// The counter belongs to the loop and is not left behind it.
+	if val, ok := rt.vars.Resolve("i"); ok {
+		t.Errorf("i = %q after the loop, want it gone", val)
 	}
 
 	// 2. WHILE loop
@@ -119,7 +118,7 @@ func TestRuntime_Loops(t *testing.T) {
 		t.Fatalf("FOR EACH hunt failed: %v", err)
 	}
 	// Verify last product was Mouse
-	val, _ = rt.vars.Resolve("product")
+	val, _ := rt.vars.Resolve("product")
 	if val != "Mouse" {
 		t.Errorf("expected product=Mouse, got %q", val)
 	}

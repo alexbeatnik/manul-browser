@@ -323,6 +323,14 @@ EXTRACT the 'Username' into {current_user}
 
 Reads the element's text/value and stores it in **LevelRow** scope.
 
+NEAR, INSIDE and ON say where to look, and nothing outside it is read:
+
+```hunt
+EXTRACT 'Price' NEAR 'Snow Leopard' into {price}
+EXTRACT 'Email' INSIDE 'Users' row with 'John' into {email}
+EXTRACT 'Version' ON 'footer' into {version}
+```
+
 ### PRINT
 
 ```hunt
@@ -390,8 +398,13 @@ Conditions supported:
 - Element presence: `'<target>' is present`, `'<target>' is NOT present`
 - Element existence: `button '<target>' exists`, `field '<target>' not exists`
 - Variable equality: `{var} == 'value'`, `{var} != 'value'`
-- Variable containment: `{var} contains 'substring'`
+- Variable containment: `{var} contains 'substring'` (`CONTAINS` in any case)
 - Truthy check: `{var}` (bare variable, true if non-empty and not `"false"`/`"0"`/`"null"`)
+
+Either side of a comparison may be quoted, a `{placeholder}` or a `$name`.
+Placeholders take the values they have when the condition is asked, `@var:`
+values among them. A variable followed by an operator not listed here
+(`{n} > 3`) fails the step.
 
 ### WHILE
 
@@ -412,7 +425,10 @@ REPEAT 5 TIMES as {i}:
     PRINT 'Iteration {i}'
 ```
 
-Default loop variable is `{i}`.
+Default loop variable is `{i}`. It belongs to the loop: after the loop it is
+what it was before, so nested loops may both count with `{i}`. The count may be
+a `{placeholder}`, read when the loop starts — after a `SET`, or from a data
+row. A count below zero fails the step.
 
 ### FOR EACH
 
@@ -448,7 +464,7 @@ Runs **before** the mission body. If setup fails, the mission aborts (fail-fast)
 [END TEARDOWN]
 ```
 
-Runs **always**, even if setup or the mission fails. Variables set during teardown persist until the hunt ends.
+Runs **always**, even if setup or the mission fails, and after Ctrl+C (for at most a minute). Its failure is logged and does not fail a hunt that passed: its steps are in the report and not counted. Variables set during teardown persist until the hunt ends.
 
 ---
 

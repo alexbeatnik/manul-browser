@@ -12,7 +12,7 @@
 
 ```json
 {
-  "version": "0.1.9",
+  "version": "0.2.0",
   "generatedFrom": "pkg/agent/agent.go :: Options, Session, Launch(), Attach(), (*Session).Close/Read/ReadText/Step/Run/Map, Value, Reason, Cand, StepOutcome, RunOutcome, MapBudget, MapElement, MapGroup, PageMap, TruncateText(), DefaultMaxPerGroup",
   "importPath": "github.com/alexbeatnik/manul-browser/core/pkg/agent",
 
@@ -120,7 +120,7 @@
         "ok":          "bool",
         "url":         "string (omitempty)",
         "page":        "string — pages/'s name for url (omitempty)",
-        "total_steps": "int — steps run; one inside IF, REPEAT, WHILE or FOR EACH counts once, and the block that ran it does not count",
+        "total_steps": "int — steps run; one inside IF, REPEAT, WHILE or FOR EACH counts once, and the block that ran it does not count, nor does a step of the hunt's [TEARDOWN], which is in results all the same (until 0.2.0 it was counted, and a failed one failed the run)",
         "passed":      "int",
         "failed":      "int",
         "results":     "[]StepOutcome (omitempty) — per-step compact outcomes, in order",

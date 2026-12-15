@@ -26,7 +26,7 @@
 
 ```json
 {
-  "version": "0.1.9",
+  "version": "0.2.0",
   "generatedFrom": "pkg/runtime/extensions.go :: RegisterGoCall(), RegisterCustomControl(), GetGoCall(), GetCustomControl(), ResetRuntimeRegistries(), GoCallHandler, GoCallInvocation, CustomControlHandler, CustomControlInvocation; pkg/runtime :: [SETUP]/[TEARDOWN] execution; pkg/runtime/variables.go :: ScopedVariables, Level",
 
   "fileHooks": {
@@ -41,8 +41,8 @@
       },
       "TEARDOWN": {
         "markers": ["[TEARDOWN]", "[END TEARDOWN]"],
-        "timing": "Runs AFTER the mission (pass or fail). Only executes if [SETUP] succeeded.",
-        "failureBehavior": "Logged but does not override the mission result.",
+        "timing": "Runs AFTER the mission, whether [SETUP] and the mission passed or failed, and after a run that was cancelled, on a context of its own bounded to a minute (until 0.2.0 on the cancelled one, where every line failed without running).",
+        "failureBehavior": "Logged but does not override the mission result: its lines are in the results and not counted in total, passed or failed (until 0.2.0 a failed line failed a passed hunt).",
         "allowedInstructions": ["CALL GO", "PRINT"]
       }
     },

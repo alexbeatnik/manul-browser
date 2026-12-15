@@ -39,6 +39,9 @@ type Worker struct {
 
 	allocator *PortAllocator
 	port      int
+	// launch is what the browser was launched with, to launch it again when
+	// it stops answering. Empty for an adopted page.
+	launch browser.LaunchOptions
 
 	closeOnce sync.Once
 }
@@ -79,7 +82,8 @@ func NewWorker(ctx context.Context, opts Options) (*Worker, error) {
 		return nil, fmt.Errorf("worker: acquire port: %w", err)
 	}
 
-	proc, err := browser.Launch(ctx, workerLaunchOptions(opts, port))
+	launchOpts := workerLaunchOptions(opts, port)
+	proc, err := browser.Launch(ctx, launchOpts)
 	if err != nil {
 		opts.Allocator.Release(port)
 		return nil, fmt.Errorf("worker: launch browser: %w", err)
@@ -122,6 +126,7 @@ func NewWorker(ctx context.Context, opts Options) (*Worker, error) {
 		first:     page,
 		allocator: opts.Allocator,
 		port:      port,
+		launch:    launchOpts,
 	}, nil
 }
 
@@ -211,8 +216,19 @@ func (w *Worker) resetRuntime(ctx context.Context) error {
 		})
 		if ok {
 			fresh, err := b.IsolatedPage(ctx)
+			if browser.Unanswered(err) && w.proc != nil && ctx.Err() == nil {
+				// A browser that does not answer is launched again, once
+				// for this hunt. It was waited for for ever.
+				if rerr := w.relaunch(ctx); rerr != nil {
+					err = fmt.Errorf("%w; launching it again: %v", err, rerr)
+				} else if b, ok = w.browser.(interface {
+					IsolatedPage(context.Context) (browser.Page, error)
+				}); ok {
+					fresh, err = b.IsolatedPage(ctx)
+				}
+			}
 			if err != nil {
-				return fmt.Errorf("open a browser context for the hunt: %w", err)
+				return fmt.Errorf("%w: open a browser context for the hunt: %w", runtime.ErrNotRun, err)
 			}
 			if w.isolated != nil {
 				_ = w.isolated.Close()
@@ -221,6 +237,32 @@ func (w *Worker) resetRuntime(ctx context.Context) error {
 		}
 	}
 	w.runtime = runtime.New(w.cfg, w.page, w.logger)
+	return nil
+}
+
+// relaunch closes the worker's browser and launches one like it in its place.
+func (w *Worker) relaunch(ctx context.Context) error {
+	w.logger.Warn("the browser does not answer; launching it again")
+	for _, p := range []browser.Page{w.isolated, w.first} {
+		if p != nil {
+			_ = p.Close()
+		}
+	}
+	w.isolated, w.first, w.page = nil, nil, nil
+	_ = w.proc.Close()
+	w.proc = nil
+	proc, err := browser.Launch(ctx, w.launch)
+	if err != nil {
+		return err
+	}
+	br := browser.Connect(proc.Endpoint())
+	page, err := br.FirstPage(ctx)
+	if err != nil {
+		_ = proc.Close()
+		return err
+	}
+	w.proc, w.browser, w.first, w.page = proc, br, page, page
+	w.cfg.CDPEndpoint = proc.Endpoint()
 	return nil
 }
 

@@ -19,6 +19,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv(hookScriptEnv) != "" {
 		os.Exit(failingSetupScript(os.Getenv("MANUL_TEST_MARKER")))
 	}
+	if log := os.Getenv(fakeChromeEnv); log != "" {
+		os.Exit(fakeChrome(log, os.Args[1:]))
+	}
 	os.Exit(m.Run())
 }
 

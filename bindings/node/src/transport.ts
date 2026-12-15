@@ -163,28 +163,33 @@ export class Transport {
    * Shut the engine down, politely first.
    *
    * `close` gives the engine a chance to release its browser; only a process
-   * that ignores that is killed. Safe to call twice.
+   * that ignores that is killed. `timeoutMs` bounds all of it, the wait for
+   * the reply to `close` included: that wait came first and had no bound, so
+   * an engine that stopped answering was waited for for ever. Safe to call
+   * twice.
    */
   async close(timeoutMs = 5000): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
-
-    try {
-      await this.#dispatch('close');
-    } catch {
-      // The engine may already be gone; that is the outcome we wanted anyway.
-    }
-    try {
-      this.#proc.stdin.end();
-    } catch {
-      /* already closed */
-    }
 
     const timer = new Promise<'timeout'>((resolve) => {
       const t = setTimeout(() => resolve('timeout'), timeoutMs);
       // Do not hold the event loop open just to wait for a kill deadline.
       if (typeof t.unref === 'function') t.unref();
     });
+
+    await Promise.race([
+      this.#dispatch('close').catch(() => {
+        // The engine may already be gone; that is the outcome we wanted anyway.
+      }),
+      timer,
+    ]);
+    try {
+      this.#proc.stdin.end();
+    } catch {
+      /* already closed */
+    }
+
     if ((await Promise.race([this.#exited, timer])) === 'timeout') {
       this.#proc.kill();
       await this.#exited;

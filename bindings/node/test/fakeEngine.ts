@@ -16,6 +16,8 @@
  * - `garbage`  answers the first request with a line that is not JSON;
  * - `die`      exits with status 5 on the first request, without answering;
  * - `stubborn` ignores `close` and the end of its input, so only a kill stops it.
+ * - `mute`     never answers `close`, as an engine that has stopped answering:
+ *              it answers after 30 s, so a close that waits fails, not hangs.
  */
 
 import { createInterface } from 'node:readline';
@@ -253,6 +255,13 @@ async function handle(msg: Record<string, Json>): Promise<void> {
       return ok('https://example.com/');
 
     case 'close':
+      if (mode === 'mute') {
+        setTimeout(() => {
+          ok({});
+          process.exit(0);
+        }, 30_000);
+        return;
+      }
       ok({});
       if (mode === 'stubborn') return;
       process.exit(0);

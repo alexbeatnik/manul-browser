@@ -149,6 +149,10 @@ type Command struct {
 	VerifyNegated bool
 	// VerifyState is the element state to verify (checked, visible, …).
 	VerifyState string
+	// Soft is true for a VERIFY SOFTLY whose check is not CmdVerifySoft's —
+	// the field form, VERIFY SOFTLY 'Email' has text 'x': a failure is
+	// collected as a soft error and the hunt goes on.
+	Soft bool
 
 	// ExtractVar is the variable name to store EXTRACT results into.
 	ExtractVar string
@@ -509,22 +513,29 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		upper := strings.ToUpper(trimmed)
 
 		// SETUP / TEARDOWN block markers
+		// A block marker ends every IF or loop still open: the IF of a
+		// [SETUP] went on taking the mission's lines, indented under their
+		// STEP, and a VERIFY that should have failed never ran.
 		if upper == "[SETUP]" {
 			inSetup = true
 			inTeardown = false
+			stack = nil
 			continue
 		}
 		if upper == "[END SETUP]" || upper == "[END_SETUP]" {
 			inSetup = false
+			stack = nil
 			continue
 		}
 		if upper == "[TEARDOWN]" {
 			inTeardown = true
 			inSetup = false
+			stack = nil
 			continue
 		}
 		if upper == "[END TEARDOWN]" || upper == "[END_TEARDOWN]" {
 			inTeardown = false
+			stack = nil
 			continue
 		}
 
@@ -551,8 +562,17 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		// A line may be numbered ("1. STEP 1: Login", "2. CLICK 'Save'"). The
 		// number stays on a STEP label, which is shown as written, and comes
 		// off a command, which is matched by its first word.
+		// A STEP header, like a command, closes the blocks opened at its
+		// indentation or deeper; the lines under it are the step's, not the
+		// IF's before it.
+		closeBlocks := func() {
+			for len(stack) > 0 && indent <= stack[len(stack)-1].indent {
+				stack = stack[:len(stack)-1]
+			}
+		}
 		if body := stripListNumber(trimmed); body != trimmed {
 			if isStepHeader(body, strings.ToUpper(body)) {
+				closeBlocks()
 				currentStep = strings.TrimSuffix(trimmed, ":")
 				continue
 			}
@@ -560,6 +580,7 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 			upper = strings.ToUpper(body)
 		}
 		if isStepHeader(trimmed, upper) {
+			closeBlocks()
 			currentStep = strings.TrimSuffix(trimmed, ":")
 			continue
 		}
@@ -567,14 +588,20 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 			break
 		}
 
-		for len(stack) > 0 && indent <= stack[len(stack)-1].indent {
-			stack = stack[:len(stack)-1]
-		}
+		closeBlocks()
 
-		expanded := applyVars(hunt, trimmed)
-		if needsCountAtParseTime(upper) {
-			// The one place a value has to be known before the hunt runs.
-			expanded = expandBraces(trimmed, hunt.Vars, nil)
+		// A REPEAT's count and a WAIT's seconds take @var: values here like
+		// any line, but not one the hunt assigns to: REPEAT {n} TIMES after
+		// SET {n} = 2 ran the @var:'s 0 times, and a data row's {n} gave way
+		// to the @var: too. Both resolve what is left when they run.
+		//
+		// A condition is not expanded at all: it is read as written when it
+		// is asked, so IF {role} == 'admin' still says which side is the
+		// variable — expanded, it was admin == 'admin', a condition of no
+		// known form.
+		expanded := trimmed
+		if !isConditionLine(upper) {
+			expanded = applyVars(hunt, trimmed)
 		}
 
 		if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") || upper == "ELSE:" || upper == "ELSE" {
@@ -608,8 +635,8 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 				kind := "elif"
 				cond := ""
 				if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") {
-					// Expanded, as IF's condition is: @var: values reached IF
-					// and not the branches after it.
+					// As written, as IF's condition is: the runtime puts in
+					// the values when it asks.
 					rest := stripPrefix(expanded, "ELSE IF ", "ELIF ")
 					cond = strings.TrimSuffix(strings.TrimSpace(rest), ":")
 				} else {
@@ -852,14 +879,15 @@ func lazyVarNames(lines []string) map[string]bool {
 	return lazy
 }
 
-// needsCountAtParseTime reports whether a line holds a number the parser reads
-// itself — the count of a REPEAT, the seconds of a plain WAIT.
-func needsCountAtParseTime(upper string) bool {
-	if strings.HasPrefix(upper, "REPEAT ") {
-		return true
+// isConditionLine reports whether a line opens a block with a condition: IF,
+// ELIF, ELSE IF or WHILE. The runtime reads a condition as written.
+func isConditionLine(upper string) bool {
+	for _, p := range []string{"IF ", "ELIF ", "ELSE IF ", "WHILE "} {
+		if strings.HasPrefix(upper, p) {
+			return true
+		}
 	}
-	return strings.HasPrefix(upper, "WAIT ") &&
-		!strings.HasPrefix(upper, "WAIT FOR ") && !strings.HasPrefix(upper, "WAIT UNTIL ")
+	return false
 }
 
 // parseCommand parses a single DSL line at the given line number.
@@ -1026,7 +1054,10 @@ func parseCommandLine(line string) Command {
 			strings.Contains(maskedUpper, " HAS VALUE ") ||
 			strings.Contains(maskedUpper, " HAS PLACEHOLDER ")):
 		cmd.Type = CmdVerifyField
-		rest := stripPrefix(line, "VERIFY ")
+		// VERIFY SOFTLY 'Email' has text 'x' is still soft: it was read as
+		// the hard check, and its failure stopped the hunt.
+		cmd.Soft = strings.HasPrefix(upper, "VERIFY SOFTLY ")
+		rest := stripPrefix(line, "VERIFY SOFTLY ", "VERIFY ")
 		// The target is what comes before HAS, quoted or not: the first
 		// quoted text of the line was the expected value when the target was
 		// written bare (VERIFY Email has value "a@b.com").

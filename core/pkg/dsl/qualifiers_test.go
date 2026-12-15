@@ -44,9 +44,9 @@ func TestQualifiers_OnEveryActionAndEachBounded(t *testing.T) {
 	}
 }
 
-// ELIF and ELSE IF take @var: values as IF does: their condition was parsed
-// before the line was expanded.
-func TestParse_ElifExpandsVarsAsIfDoes(t *testing.T) {
+// ELIF and ELSE IF keep their condition as IF does: as written, for the
+// runtime to give @var: values when it asks.
+func TestParse_ConditionsAreKeptAsWritten(t *testing.T) {
 	h, err := Parse(strings.NewReader("@var: {mode} = dark\nSTEP 1: x\n    IF '{mode}' == 'light':\n        PRINT \"l\"\n    ELIF '{mode}' == 'dark':\n        PRINT \"d\"\n    ELSE IF '{mode}' == 'dim':\n        PRINT \"m\"\nDONE.\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -65,9 +65,12 @@ func TestParse_ElifExpandsVarsAsIfDoes(t *testing.T) {
 		}
 	}
 	walk(h.Commands)
-	joined := strings.Join(conds, " | ")
-	if strings.Contains(joined, "{mode}") || !strings.Contains(joined, "'dark' == 'dark'") || !strings.Contains(joined, "'dark' == 'dim'") {
-		t.Errorf("conditions: %q", conds)
+	// Every branch as written, IF's included: the runtime gives {mode} its
+	// value when it asks. Expanded at parse time, IF {mode} == 'dark' became
+	// dark == 'dark', which no condition form reads.
+	want := []string{"'{mode}' == 'light'", "'{mode}' == 'light'", "'{mode}' == 'dark'", "'{mode}' == 'dim'"}
+	if strings.Join(conds, " | ") != strings.Join(want, " | ") {
+		t.Errorf("conditions: %q, want %q", conds, want)
 	}
 }
 

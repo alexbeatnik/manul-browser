@@ -168,7 +168,7 @@ func (p *WorkerPool) Run(ctx context.Context, hunts []*dsl.Hunt) ([]PoolResult, 
 					results[idx] = PoolResult{
 						WorkerID: worker.ID(),
 						Hunt:     hunts[idx],
-						Err:      runCtx.Err(),
+						Err:      fmt.Errorf("%w: %w", runtime.ErrNotRun, runCtx.Err()),
 					}
 					recordErr(runCtx.Err())
 					continue
@@ -214,7 +214,7 @@ func (p *WorkerPool) Run(ctx context.Context, hunts []*dsl.Hunt) ([]PoolResult, 
 	if firstErr != nil {
 		for i := range results {
 			if results[i].Hunt == nil {
-				results[i] = PoolResult{WorkerID: 0, Hunt: hunts[i], Err: firstErr}
+				results[i] = PoolResult{WorkerID: 0, Hunt: hunts[i], Err: fmt.Errorf("%w: %w", runtime.ErrNotRun, firstErr)}
 			}
 		}
 	}
@@ -239,6 +239,8 @@ func (p *WorkerPool) runHunt(ctx context.Context, w *Worker, hunt *dsl.Hunt) (*e
 		firstFailed *explain.HuntResult
 		firstErr    error
 		anyFailed   bool
+		// ran is false while no row got a page: the hunt did not run.
+		ran bool
 	)
 	for _, row := range rows {
 		res, runErr := runtime.RunWithRetries(ctx, p.opts.Config.Retries, func(int) (*explain.HuntResult, error) {
@@ -252,6 +254,7 @@ func (p *WorkerPool) runHunt(ctx context.Context, w *Worker, hunt *dsl.Hunt) (*e
 		})
 		all = append(all, res)
 		last = res
+		ran = ran || res != nil || !errors.Is(runErr, runtime.ErrNotRun)
 		if (runErr != nil || res == nil || !res.Success) && !anyFailed {
 			anyFailed, firstFailed, firstErr = true, res, runErr
 		}
@@ -259,6 +262,9 @@ func (p *WorkerPool) runHunt(ctx context.Context, w *Worker, hunt *dsl.Hunt) (*e
 
 	if hunt.DataFile == "" {
 		all = nil
+	}
+	if !ran {
+		return nil, all, firstErr
 	}
 	if anyFailed {
 		return firstFailed, all, firstErr

@@ -3,11 +3,13 @@ package cdp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -359,27 +361,52 @@ func (c *Conn) deletePending(id int64) {
 
 // ListTargets queries the Chrome HTTP endpoint and returns all available targets.
 func ListTargets(ctx context.Context, endpoint string) ([]Target, error) {
+	var targets []Target
+	if err := getJSON(ctx, endpoint, "/json/list", &targets); err != nil {
+		return nil, fmt.Errorf("list targets: %w", err)
+	}
+	return targets, nil
+}
+
+// getJSON asks the browser's HTTP endpoint for path and decodes the answer
+// into v. A context without a deadline waits ResponseTimeout, as a call over
+// the socket does, and then fails with ErrNoAnswer. It waited for ever: a
+// Chrome that took the connection and never answered /json/version held a
+// run for two and a half hours, with no error.
+func getJSON(ctx context.Context, endpoint, path string, v any) error {
 	url := endpoint
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		url = fmt.Sprintf("http://%s", endpoint)
 	}
-	url = strings.TrimSuffix(url, "/") + "/json/list"
+	url = strings.TrimSuffix(url, "/") + path
 
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	reqCtx := ctx
+	var wait time.Duration
+	if _, ok := ctx.Deadline(); !ok {
+		wait = ResponseTimeout()
+		var cancel context.CancelFunc
+		reqCtx, cancel = context.WithTimeout(ctx, wait)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(reqCtx, "GET", url, nil)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	unanswered := func(err error) error {
+		if wait > 0 && ctx.Err() == nil && errors.Is(reqCtx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("%w at %s in %s", ErrNoAnswer, url, wait)
+		}
+		return err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("list targets: %w", err)
+		return unanswered(err)
 	}
 	defer resp.Body.Close()
-
-	var targets []Target
-	if err := json.NewDecoder(resp.Body).Decode(&targets); err != nil {
-		return nil, fmt.Errorf("decode targets: %w", err)
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		return unanswered(fmt.Errorf("decode %s: %w", path, err))
 	}
-	return targets, nil
+	return nil
 }
 
 // BrowserWSURL returns Chrome's browser-level DevTools WebSocket endpoint
@@ -387,26 +414,11 @@ func ListTargets(ctx context.Context, endpoint string) ([]Target, error) {
 // commands like Target.createTarget / Target.closeTarget — needed to open and
 // reap a background tab.
 func BrowserWSURL(ctx context.Context, endpoint string) (string, error) {
-	url := endpoint
-	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		url = fmt.Sprintf("http://%s", endpoint)
-	}
-	url = strings.TrimSuffix(url, "/") + "/json/version"
-
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("browser ws url: %w", err)
-	}
-	defer resp.Body.Close()
 	var v struct {
 		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
-		return "", fmt.Errorf("decode browser ws url: %w", err)
+	if err := getJSON(ctx, endpoint, "/json/version", &v); err != nil {
+		return "", fmt.Errorf("browser ws url: %w", err)
 	}
 	if v.WebSocketDebuggerURL == "" {
 		return "", fmt.Errorf("cdp: no browser-level webSocketDebuggerUrl")

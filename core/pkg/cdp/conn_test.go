@@ -669,3 +669,39 @@ func TestCallFunctionOn_AResultThatDoesNotDecodeIsAnError(t *testing.T) {
 		t.Fatalf("got %v and no error", v)
 	}
 }
+
+// A browser that takes the connection for its endpoint and never answers
+// fails the request after the response timeout. It was waited for for ever:
+// a Chrome that never answered /json/version held a run for two and a half
+// hours, with no error.
+func TestDiscovery_ABrowserThatNeverAnswersIsNotWaitedForForEver(t *testing.T) {
+	defer SetResponseTimeout(ResponseTimeout())
+	SetResponseTimeout(150 * time.Millisecond)
+
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	for name, ask := range map[string]func() error{
+		"/json/version": func() error { _, err := BrowserWSURL(context.Background(), srv.URL); return err },
+		"/json/list":    func() error { _, err := ListTargets(context.Background(), srv.URL); return err },
+	} {
+		started := time.Now()
+		done := make(chan error, 1)
+		go func() { done <- ask() }()
+		select {
+		case err := <-done:
+			if !errors.Is(err, ErrNoAnswer) {
+				t.Errorf("%s: %v, want ErrNoAnswer", name, err)
+			}
+			if waited := time.Since(started); waited > 2*time.Second {
+				t.Errorf("%s: waited %s", name, waited)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: still waiting after 5s", name)
+		}
+	}
+}

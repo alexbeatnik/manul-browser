@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.1.9",
+  "version": "0.2.0",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {
@@ -71,7 +71,7 @@
         { "signal": "name_attr substring match",         "boost": 0.0125, "scaledApprox": 1000 },
         { "signal": "Icon class match",                  "boost": "varies" }
       ],
-      "secondReturn": "isPerfect: bool — True when an exact high-confidence match was found (used by semantics channel)"
+      "secondReturn": "isPerfect: bool — True when the query names the element as it is written: its whole text, aria-label or test id, its label (>= 0.8) or its placeholder (>= 0.7) (used by semantics channel). scorer.ExactMatch asks the same of a breakdown, and the run's log line for a resolved element says 'Exact match' when it holds and 'Partial match' when it does not, with the score. Until 0.2.0 it said 'High confidence match' for any score of 0.15 or more, a query that was only the start of the text included ('Заявки' on \"Заявки 1\", 0.72–0.75)."
     },
     {
       "name": "attributes",

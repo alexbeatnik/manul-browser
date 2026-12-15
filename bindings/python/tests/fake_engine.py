@@ -11,6 +11,7 @@ Behaviour is steered by env vars so a single script can play every part:
     FAKE_NO_READY   exit before the ready event       (set to 1)
     FAKE_JUNK_READY emit a non-JSON first line        (set to 1)
     FAKE_DIE_AFTER  exit after N requests
+    FAKE_MUTE_CLOSE never answer close, nor exit (set to 1)
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import json
 import os
 import re
 import sys
+import time
 
 
 def out(obj: dict) -> None:
@@ -114,6 +116,10 @@ def main() -> int:
             out({"id": rid, "ok": False, "error": {"code": code, "message": msg}})
 
         if cmd == "close":
+            if os.environ.get("FAKE_MUTE_CLOSE"):
+                # An engine that has stopped answering. It does answer after
+                # 30 s, so a close that waits for it fails a test, not hangs it.
+                time.sleep(30)
             out({"id": rid, "ok": True, "result": {}})
             return 0
 

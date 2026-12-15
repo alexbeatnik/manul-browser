@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.1.9",
+  "version": "0.2.0",
   "generatedFrom": "cmd/manul :: main(), _run_hunt_file(), parse_hunt_file(), sync_main(); pkg/config :: _KEY_MAP, global config constants; pkg/scan :: scan_main(); pkg/record :: record_main(); pkg/daemon :: daemon_main()",
   "entryPoints": {
     "console_script": "manul",
@@ -19,7 +19,7 @@
     {
       "id": "run",
       "syntax": "manul <path> [more paths]",
-      "description": "Run .hunt files. Accepts .hunt files, directories of .hunt files, or '.' for CWD — as many as are given, each file once, in the order given and sorted within a directory. A directory contributes the .hunt files directly in it, not those of its subdirectories. It launches a browser or attaches to one as the configuration resolves it: --cdp, then browser_mode / MANUL_BROWSER_MODE and cdp_endpoint / MANUL_CDP_ENDPOINT (MANUL_CONFIG_CONTRACT.md). Until 0.1.9 only --cdp was read, and a configuration that said attach launched a browser of its own. When some files do not parse, the error counts them on both sides: 'N/M hunt file(s) failed' with M the files given.",
+      "description": "Run .hunt files. Accepts .hunt files, directories of .hunt files, or '.' for CWD — as many as are given, each file once, in the order given and sorted within a directory. A directory contributes the .hunt files directly in it, not those of its subdirectories. It launches a browser or attaches to one as the configuration resolves it: --cdp, then browser_mode / MANUL_BROWSER_MODE and cdp_endpoint / MANUL_CDP_ENDPOINT (MANUL_CONFIG_CONTRACT.md). Until 0.1.9 only --cdp was read, and a configuration that said attach launched a browser of its own. When some files do not parse, the error counts them on both sides: 'N/M hunt file(s) failed' with M the files given. A hunt that never ran is counted apart from the failures — 'N/M hunt file(s) failed, K not run', or 'K/M hunt file(s) not run' when none failed: one that no page could be opened for, and those the run did not reach after Ctrl+C. Until 0.2.0 they were failures, and a run whose browser never answered reported '30/30 hunt file(s) failed' for thirty hunts that never started. A browser the run launched that stops answering is launched again, and the hunt asks the new one; if that one does not answer either, the run ends there and the hunts left are not run. The line that says a browser was launched names the browser that was found — Google Chrome, Chromium, Microsoft Edge, Firefox — where it answers and its profile, 'temporary profile <dir>' for one the launch made (until 0.2.0: 'Launched chromium (…, profile )' whatever was found). With --workers each worker launches its browser again in the same way.",
       "positionalArgs": [
         {
           "name": "path",
