@@ -39,12 +39,15 @@ need neither Chrome nor a compiled binary and finish in about a second.
 What needs a real browser is in `core/e2e`, behind a build tag:
 
 ```bash
-cd core && go test -tags e2e ./e2e/                     # Chrome and Firefox, whichever are installed
+cd core && go test -tags e2e -timeout 30m ./e2e/         # Chrome and Firefox, whichever are installed
 cd core && MANUL_E2E_BROWSERS=firefox go test -tags e2e ./e2e/
 ```
 
 It builds `manul`, serves `e2e/testdata/site` from two local origins and runs
 every hunt in `e2e/testdata/hunts` through the CLI; CI runs it on both browsers.
+Both browsers take eight to ten minutes, which is go test's default limit for a
+test binary: without `-timeout` the run is killed partway, every test so far
+passed, as 0.2.1's first CI run was. A single browser fits in it.
 A hunt that must fail says so with `# expect-fail: <text>`, and one whose PRINT
 output matters with `# expect-output: <text>`. Every hunt there was checked to
 fail on the engine before its fix — a fixture the old engine passes proves

@@ -122,7 +122,11 @@ jobs:
           # Named, so a browser missing from the image fails the job instead
           # of being skipped.
           MANUL_E2E_BROWSERS: chromium,firefox
-        run: go test -tags e2e -count=1 -v ./e2e/
+        # go test stops a test binary after 10 minutes unless told otherwise,
+        # and the suite outgrew that: 0.2.1's e2e reached TestRecord at 10m
+        # and was killed with every test so far passing. Each hunt has a
+        # bound of its own (huntTimeout), so a hang still fails on its own.
+        run: go test -tags e2e -count=1 -v -timeout 30m ./e2e/
 
   cross-build:
     name: Cross-compile

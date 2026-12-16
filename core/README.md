@@ -555,7 +555,7 @@ cd manul-browser/core
 go build ./...                                   # build everything
 go test ./...                                    # full unit + synthetic suite
 go test -race ./pkg/worker/...                   # concurrency safety
-go test -tags e2e ./e2e/                         # every hunt in e2e/ on real Chrome and Firefox
+go test -tags e2e -timeout 30m ./e2e/            # every hunt in e2e/ on real Chrome and Firefox
 ```
 
 ### Development guides
