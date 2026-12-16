@@ -34,7 +34,7 @@
     {
       "id": "scan",
       "syntax": "manul scan <URL> [--output <file>]",
-      "description": "Scan a URL for interactive elements and generate a draft .hunt file.",
+      "description": "Scan a URL for interactive elements and generate a draft .hunt file. An address without a scheme is opened over https; one with a scheme keeps it — file:///page.html, about: and data: included; until 0.2.0 https:// was put before anything not http, and file:///page.html became https://file:///page.html. The draft holds what a person can reach and read, as map does: nothing in an [inert] subtree, nothing behind an open modal, and no text set at font-size 0 in a label; until 0.2.0 it drafted steps for all three.",
       "positionalArgs": [
         {
           "name": "url",
@@ -47,7 +47,7 @@
     {
       "id": "record",
       "syntax": "manul record <URL> [output_file]",
-      "description": "Record browser interactions and generate a .hunt file. The output file is the second argument or --output (default tests/recorded_mission.hunt); both, naming different files, is an error. Until 0.1.9 the second argument was ignored. The recorder runs in every document the page loads and sends each interaction as it happens, so a link followed, a reload or another site is recorded too; until 0.1.9 only the document open when Enter was pressed was read.",
+      "description": "Record browser interactions and generate a .hunt file. The output file is the second argument or --output (default tests/recorded_mission.hunt); both, naming different files, is an error. Until 0.1.9 the second argument was ignored. The recorder runs in every document the page loads and sends each interaction as it happens, so a link followed, a reload or another site is recorded too; until 0.1.9 only the document open when Enter was pressed was read. A URL without a scheme is opened over https, and one with a scheme keeps it (file:///page.html was opened as https://file:///page.html until 0.2.0). Labels and values are quoted so that the steps read back as recorded: in double quotes when an apostrophe would end a single-quoted text, and a text area's line breaks as spaces with a comment saying so; until 0.2.0 a value ending in an apostrophe lost it and a line break split the step. Ctrl+C stops the recording, closes the browser and writes nothing; it used to kill the engine with the browser and its profile still there.",
       "positionalArgs": [
         {
           "name": "url",
@@ -66,7 +66,7 @@
     {
       "id": "daemon",
       "syntax": "manul daemon <directory>",
-      "description": "Run scheduled .hunt files (those with @schedule: headers) as a long-running daemon. --var and MANUL_VAR_* set variables as for run. A flag overrides manul.config.json and MANUL_* only when it is passed: it used to copy every default across, so \"headless\": true and \"browser\": \"firefox\" from the config were undone. A scheduled run launches the browser the configuration describes, channel, executable_path and browser_args included; until 0.1.9 those three were left out.",
+      "description": "Run scheduled .hunt files (those with @schedule: headers) as a long-running daemon. --var and MANUL_VAR_* set variables as for run. A flag overrides manul.config.json and MANUL_* only when it is passed: it used to copy every default across, so \"headless\": true and \"browser\": \"firefox\" from the config were undone. A scheduled run launches the browser the configuration describes, channel, executable_path and browser_args included; until 0.1.9 those three were left out. A browser it cannot launch (--browser, browser or MANUL_BROWSER) exits 1 before the daemon starts; until 0.2.0 the daemon started and failed each hunt at its scheduled time. A .hunt file that cannot be read is named on stderr and not scheduled, as one with a bad @schedule is; it was left out without a word. A failed row is retried as retries says, as run does; until 0.2.0 it ran once. A browser that does not answer ends that run's remaining rows, which are not run; the next run at the hunt's time launches a browser of its own.",
       "positionalArgs": [
         {
           "name": "directory",
@@ -84,8 +84,8 @@
     },
     {
       "id": "controls",
-      "syntax": "manul controls list",
-      "description": "List the custom controls registered in this process with RegisterCustomControl, as 'page → target' lines. The released binary registers none, so it prints 'No custom controls registered.'; nothing is scanned from disk. Controls supplied by a --hooks script or a language binding exist only for the run that registered them.",
+      "syntax": "manul controls list [--hooks <file>]",
+      "description": "List the custom controls registered in this process, as 'page → target' lines. The binary registers none of its own: with --hooks it starts that hook script (as run's --hooks does), lists what the script registers and stops it; without, it says so and points at --hooks. Nothing is scanned from disk. With no subcommand it lists, as 'default' below says; until 0.2.0 it exited 1 with 'subcommand required', and there was no --hooks, so the list was always empty.",
       "positionalArgs": [
         {
           "name": "subcommand",
@@ -98,7 +98,7 @@
     {
       "id": "pages",
       "syntax": "manul pages [list|migrate]",
-      "description": "Inspect and migrate the per-site page registry. `list` prints the registry directory (pages/ under the CWD); the mappings are in the JSON fragments themselves. `migrate <legacy-pages.json>` splits a legacy pre-0.0.9.30 pages.json into pages/<safe_netloc>.json fragments and renames the original to pages.json.bak.",
+      "description": "Inspect and migrate the per-site page registry. `list` prints every address the registry under pages/ (in the CWD) names, site by site — the JSON fragments' keys and the page files' @url, those that work on any site under 'any site' — as 'key → page' lines, or says the registry is empty; until 0.2.0 it printed the directory and a hint to read the fragments. `migrate <legacy-pages.json>` splits a legacy pre-0.0.9.30 pages.json into pages/<safe_netloc>.json fragments and renames the original to pages.json.bak.",
       "positionalArgs": [
         {
           "name": "subcommand",
@@ -111,13 +111,13 @@
     {
       "id": "schema",
       "syntax": "manul schema [--json]",
-      "description": "Agent command. Emits the DSL grammar + agent JSON shapes (verbs, hunt_rules, step_outcome, page_map, failure_reasons, agent_commands) as a compact JSON contract for an external LLM driver. No browser needed; payload on stdout, logs on stderr. --json is accepted for symmetry (output is always JSON).",
+      "description": "Agent command. Emits the DSL grammar + agent JSON shapes (verbs, hunt_rules, step_outcome, page_map, failure_reasons, agent_commands) as a compact JSON contract for an external LLM driver. No browser needed; payload on stdout, logs on stderr. --json is accepted for symmetry (output is always JSON). Every verb's syntax is one the parser reads, each placeholder landing in the step; until 0.2.0 four were not: DRAG was given as 'Drag '<label>' to '<target>'', which parsed with neither end, DOUBLE CLICK and RIGHT CLICK in hyphenated forms that are not commands, and SCROLL with 'to '<label>'', which scrolled the window. A positional argument exits 1 ('unexpected argument'); until 0.2.0 it was ignored.",
       "positionalArgs": []
     },
     {
       "id": "map",
       "syntax": "manul map [--cdp <url>] [--tab <url-substr>] [--max-per-group <n>] [--include-unlabeled]",
-      "description": "Agent command. Attaches to an already-running Chrome over CDP (default http://127.0.0.1:9222) and emits a compact, landmark-grouped JSON map of the open page ({url, groups:[{name, elements:[{label, role, editable?}], truncated?}]}), deduped and per-group capped (default 8). Groups are ordered Page → content landmarks → chrome. A form control's label is the text of the <label> bound to it when it has one. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
+      "description": "Agent command. Attaches to an already-running Chrome over CDP (default http://127.0.0.1:9222) and emits a compact, landmark-grouped JSON map of the open page ({url, groups:[{name, elements:[{label, role, editable?}], truncated?}]}), deduped and per-group capped (default 8). Groups are ordered Page → content landmarks → chrome. A form control's label is the text of the <label> bound to it when it has one. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to. Flags may come in any order, and a positional argument exits 1 ('unexpected argument'); until 0.2.0 parsing stopped at the first one and dropped the rest, flags included.",
       "positionalArgs": []
     },
     {
@@ -135,7 +135,7 @@
     {
       "id": "read-text",
       "syntax": "manul read-text ['<css>'] [--cdp <url>] [--tab <url-substr>] [--max-chars <n>]",
-      "description": "Agent command, since 0.1.8: the MCP tool read_text under the CLI, by its name. Attaches over CDP and returns the sanitized visible text of the open page, or of the CSS region the selector names → {text, selector}, optionally truncated to --max-chars (default: no limit). With a selector it is read --selector; without one it reads the whole page, which read could not. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
+      "description": "Agent command, since 0.1.8: the MCP tool read_text under the CLI, by its name. Attaches over CDP and returns the sanitized visible text of the open page, or of the CSS region the selector names — without transparent text or text set at font-size 0, and a hidden word is taken out only where it stands as a word (until 0.2.0 text at size 0 was kept, and a hidden 'in' was cut out of 'Please log in to continue') → {text, selector}, optionally truncated to --max-chars (default: no limit). With a selector it is read --selector; without one it reads the whole page, which read could not. Since 0.1.9 it reads manul.config.json and MANUL_* as run does — timeout, response_timeout and the rest; it ran with the defaults whatever they said — and without --cdp it attaches to cdp_endpoint / MANUL_CDP_ENDPOINT, else http://127.0.0.1:9222. The debugger stays off: it would prompt on the stdout the JSON goes to.",
       "positionalArgs": [
         {
           "name": "selector",
@@ -271,7 +271,7 @@
       "minimum": 0,
       "configKey": "retries",
       "envVar": "MANUL_RETRIES",
-      "description": "Retry failed hunt files up to N times, sequentially or with --workers. Each attempt starts from a fresh runtime on the same page. A hunt that passes on a retry is marked 'flaky' (result fields flaky and attempts, run_history status 'flaky') and counts as passed; a data-driven hunt retries row by row.",
+      "description": "Retry failed hunt files up to N times, sequentially or with --workers. Each attempt starts from a fresh runtime on the same page. A hunt that passes on a retry is marked 'flaky' (result fields flaky and attempts, run_history status 'flaky') and counts as passed; a data-driven hunt retries row by row. The daemon retries a scheduled hunt the same way, from retries / MANUL_RETRIES (until 0.2.0 it did not).",
       "appliesTo": ["run"]
     },
     {
@@ -378,7 +378,7 @@
       "flag": "--help",
       "aliases": ["-h"],
       "type": "boolean",
-      "description": "Print usage information and exit.",
+      "description": "Print usage information and exit. As the first argument (--help, -help, -h, or the word help) it prints the usage of every subcommand; until 0.2.0 --help and -h there were taken for flags of run and printed run's flags alone. After a subcommand it prints that subcommand's flags.",
       "appliesTo": ["run", "scan", "record", "daemon"]
     }
   ],

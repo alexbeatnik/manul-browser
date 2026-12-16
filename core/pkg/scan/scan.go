@@ -14,12 +14,14 @@ import (
 	"time"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
+	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
-// SCAN_JS is the JavaScript payload executed in the browser to discover
-// interactive elements.
-const SCAN_JS = `() => {
-    function isHidden(el) {
+// reachable is what both scans leave out, by the snapshot probe's rules: the
+// hidden, what a person cannot reach, and text drawn at font-size 0. It was
+// in the full scan alone, and the draft manul scan writes had steps for the
+// page under an open window and for a swatch's "hex".
+const reachable = `    function isHidden(el) {
         if (el.getAttribute('aria-hidden') === 'true') return true;
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) return true;
@@ -29,7 +31,81 @@ const SCAN_JS = `() => {
         } catch (_) {}
         return false;
     }
-    // The <label> bound to a form control, by for= or by wrapping it: what a
+    // What a person cannot reach is not on the map, by the snapshot probe's
+    // rule (pkg/heuristics/snapshot_probe.js): an element in an [inert]
+    // subtree, or one outside an open modal that something covers — outside
+    // a native modal <dialog>, everything. Found testing Freetter, whose map
+    // listed the page under a window beside the window's own buttons.
+    function upward(n) { return n.parentElement || (n.getRootNode && n.getRootNode().host) || null; }
+    function within(el, container) {
+        for (let n = el; n; n = upward(n)) if (n === container) return true;
+        return false;
+    }
+    function isInert(el) {
+        for (let n = el; n; n = upward(n)) if (n.hasAttribute && n.hasAttribute('inert')) return true;
+        return false;
+    }
+    const activeModal = (() => {
+        let found = null;
+        for (const d of document.querySelectorAll('dialog, [aria-modal="true"]')) {
+            let modal = false;
+            if (d.tagName === 'DIALOG') {
+                try { modal = d.open && d.matches(':modal'); } catch (_) { modal = false; }
+            }
+            if (!modal && d.getAttribute('aria-modal') === 'true') modal = !isHidden(d);
+            if (modal) found = d;
+        }
+        return found;
+    })();
+    const nativeModal = activeModal && activeModal.tagName === 'DIALOG';
+    function isCovered(el) {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !top || !within(top, el);
+    }
+    function unreachable(el) {
+        if (isInert(el)) return true;
+        if (!activeModal || within(el, activeModal)) return false;
+        return nativeModal || isCovered(el);
+    }
+    // The text a person sees in el: its innerText without the text drawn at
+    // font-size 0. Allo writes "hex" into each colour swatch at size 0, and
+    // Comfy's rating link repeats its score in a star at size 0; the map
+    // listed 'hex' five times and '4.9 4.9 218'. It goes text node by text
+    // node, because a container at size 0 whose children set a size of their
+    // own — the way inline-blocks are packed without gaps — shows them all.
+    // The same function is in pkg/heuristics' snapshot probe, so a label the
+    // map gives is the text a step matches.
+    const __manulSizes = new WeakMap();
+    function shownText(el) {
+        const text = el.innerText || el.textContent || '';
+        if (!text.trim() || text.length > 300) return text;
+        let out = text;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node, seen = 0;
+        while ((node = walker.nextNode()) && seen++ < 64) {
+            const t = node.nodeValue.trim();
+            const p = node.parentElement;
+            if (!t || !p) continue;
+            let size = __manulSizes.get(p);
+            if (size === undefined) {
+                const f = parseFloat(getComputedStyle(p).fontSize);
+                size = isNaN(f) ? 16 : f;
+                __manulSizes.set(p, size);
+            }
+            if (size < 1) {
+                const i = out.indexOf(t);
+                if (i >= 0) out = out.slice(0, i) + out.slice(i + t.length);
+            }
+        }
+        return out;
+    }
+`
+
+// SCAN_JS is the JavaScript payload executed in the browser to discover
+// interactive elements.
+const SCAN_JS = `() => {
+` + reachable + `    // The <label> bound to a form control, by for= or by wrapping it: what a
     // person calls the field. Without this a labelled input was listed under
     // its name attribute ("my-text") and a <select> under its own options.
     function labelText(el) {
@@ -51,7 +127,7 @@ const SCAN_JS = `() => {
             if (nextSib && nextSib.tagName === 'LABEL') return nextSib.innerText.trim();
         }
         // A <select>'s text is its options, not its name.
-        const text = tag === 'SELECT' ? '' : (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        const text = tag === 'SELECT' ? '' : shownText(el).replace(/\s+/g, ' ').trim();
         if (text && text.length <= 80) return text;
         const aria = el.getAttribute('aria-label') || '';
         if (aria.trim()) return aria.trim();
@@ -95,7 +171,7 @@ const SCAN_JS = `() => {
         for (const el of candidates) {
             if (seen.has(el)) continue;
             seen.add(el);
-            if (isHidden(el)) continue;
+            if (isHidden(el) || unreachable(el)) continue;
             const kind = classify(el);
             if (!kind) continue;
             const label = bestLabel(el);
@@ -197,9 +273,7 @@ func BuildHunt(url string, elements []Element) string {
 // ScanPage opens url in a headless browser, runs the DOM scanner, and returns
 // the scanned elements. browserName selects the engine ("" = chromium).
 func ScanPage(ctx context.Context, url string, headless bool, browserName string) ([]Element, error) {
-	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		url = "https://" + url
-	}
+	url = utils.WithScheme(url)
 
 	opts := browser.DefaultLaunchOptions()
 	opts.Browser = browserName
@@ -256,54 +330,7 @@ func decodeScan(raw []byte, v any) error {
 // FULL_SCAN_JS discovers all interactive elements grouped by semantic page regions
 // (forms, navigation, main, dialog, etc.) including Shadow DOM.
 const FULL_SCAN_JS = `() => {
-    function isHidden(el) {
-        if (el.getAttribute('aria-hidden') === 'true') return true;
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 && r.height === 0) return true;
-        try {
-            const st = window.getComputedStyle(el);
-            if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return true;
-        } catch (_) {}
-        return false;
-    }
-    // What a person cannot reach is not on the map, by the snapshot probe's
-    // rule (pkg/heuristics/snapshot_probe.js): an element in an [inert]
-    // subtree, or one outside an open modal that something covers — outside
-    // a native modal <dialog>, everything. Found testing Freetter, whose map
-    // listed the page under a window beside the window's own buttons.
-    function upward(n) { return n.parentElement || (n.getRootNode && n.getRootNode().host) || null; }
-    function within(el, container) {
-        for (let n = el; n; n = upward(n)) if (n === container) return true;
-        return false;
-    }
-    function isInert(el) {
-        for (let n = el; n; n = upward(n)) if (n.hasAttribute && n.hasAttribute('inert')) return true;
-        return false;
-    }
-    const activeModal = (() => {
-        let found = null;
-        for (const d of document.querySelectorAll('dialog, [aria-modal="true"]')) {
-            let modal = false;
-            if (d.tagName === 'DIALOG') {
-                try { modal = d.open && d.matches(':modal'); } catch (_) { modal = false; }
-            }
-            if (!modal && d.getAttribute('aria-modal') === 'true') modal = !isHidden(d);
-            if (modal) found = d;
-        }
-        return found;
-    })();
-    const nativeModal = activeModal && activeModal.tagName === 'DIALOG';
-    function isCovered(el) {
-        const r = el.getBoundingClientRect();
-        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return !top || !within(top, el);
-    }
-    function unreachable(el) {
-        if (isInert(el)) return true;
-        if (!activeModal || within(el, activeModal)) return false;
-        return nativeModal || isCovered(el);
-    }
-    // The <label> bound to a form control, by for= or by wrapping it: what a
+` + reachable + `    // The <label> bound to a form control, by for= or by wrapping it: what a
     // person calls the field. Without this a labelled input was listed under
     // its name attribute ("my-text") and a <select> under its own options.
     function labelText(el) {
@@ -314,38 +341,6 @@ const FULL_SCAN_JS = `() => {
             if (t) return t;
         }
         return '';
-    }
-    // The text a person sees in el: its innerText without the text drawn at
-    // font-size 0. Allo writes "hex" into each colour swatch at size 0, and
-    // Comfy's rating link repeats its score in a star at size 0; the map
-    // listed 'hex' five times and '4.9 4.9 218'. It goes text node by text
-    // node, because a container at size 0 whose children set a size of their
-    // own — the way inline-blocks are packed without gaps — shows them all.
-    // The same function is in pkg/heuristics' snapshot probe, so a label the
-    // map gives is the text a step matches.
-    const __manulSizes = new WeakMap();
-    function shownText(el) {
-        const text = el.innerText || el.textContent || '';
-        if (!text.trim() || text.length > 300) return text;
-        let out = text;
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        let node, seen = 0;
-        while ((node = walker.nextNode()) && seen++ < 64) {
-            const t = node.nodeValue.trim();
-            const p = node.parentElement;
-            if (!t || !p) continue;
-            let size = __manulSizes.get(p);
-            if (size === undefined) {
-                const f = parseFloat(getComputedStyle(p).fontSize);
-                size = isNaN(f) ? 16 : f;
-                __manulSizes.set(p, size);
-            }
-            if (size < 1) {
-                const i = out.indexOf(t);
-                if (i >= 0) out = out.slice(0, i) + out.slice(i + t.length);
-            }
-        }
-        return out;
     }
     function bestLabel(el) {
         const tag  = (el.tagName || '').toUpperCase();
@@ -618,9 +613,7 @@ func BuildHuntFull(url string, groups map[string][]FullElement) string {
 // (including Shadow DOM), and returns elements grouped by semantic region.
 // browserName selects the engine ("" = chromium).
 func ScanPageFull(ctx context.Context, url string, headless bool, browserName string) (map[string][]FullElement, error) {
-	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		url = "https://" + url
-	}
+	url = utils.WithScheme(url)
 
 	opts := browser.DefaultLaunchOptions()
 	opts.Browser = browserName

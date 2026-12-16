@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -241,9 +240,9 @@ const whatIfHelp = `
 // runWhatIfREPL drives the interactive dry-run loop during a debug pause.
 // It returns the step chosen via !execute, or "" if the user quit.
 //
-// It reads from the caller's scanner rather than opening its own, so no input
-// buffered by the debug prompt is lost when control passes back and forth.
-func (rt *Runtime) runWhatIfREPL(ctx context.Context, sc *bufio.Scanner, currentStep string) string {
+// It reads the debug prompt's lines rather than opening a reader of its own,
+// so no input is lost when control passes back and forth.
+func (rt *Runtime) runWhatIfREPL(ctx context.Context, lines <-chan string, currentStep string) string {
 	out := os.Stdout
 	fmt.Fprint(out, whatIfHelp)
 	if currentStep != "" {
@@ -258,11 +257,17 @@ func (rt *Runtime) runWhatIfREPL(ctx context.Context, sc *bufio.Scanner, current
 		fmt.Fprint(out, "  🔮 what-if> ")
 		_ = out.Sync()
 
-		if !sc.Scan() {
+		var line string
+		ok := false
+		select {
+		case line, ok = <-lines:
+		case <-ctx.Done():
+		}
+		if !ok {
 			fmt.Fprintln(out, "    Exiting What-If REPL.")
 			return ""
 		}
-		input := strings.TrimSpace(sc.Text())
+		input := strings.TrimSpace(line)
 		if input == "" {
 			continue
 		}

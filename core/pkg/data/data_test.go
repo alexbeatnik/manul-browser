@@ -241,3 +241,17 @@ func TestRowsFor(t *testing.T) {
 		t.Error("a data file that is not there should be an error")
 	}
 }
+
+// An extension in capitals is the same type of file: users.CSV was refused
+// as unsupported.
+func TestLoadFile_TheExtensionInAnyCase(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "users.CSV"), []byte("username\nalice\n"), 0644)
+	_ = os.WriteFile(filepath.Join(dir, "users.Json"), []byte(`[{"username": "bob"}]`), 0644)
+	for name, want := range map[string]string{"users.CSV": "alice", "users.Json": "bob"} {
+		rows, err := LoadFile(name, dir)
+		if err != nil || len(rows) != 1 || rows[0]["username"] != want {
+			t.Errorf("%s: %v %v", name, rows, err)
+		}
+	}
+}

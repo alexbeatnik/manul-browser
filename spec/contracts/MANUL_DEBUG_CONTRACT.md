@@ -5,14 +5,14 @@
 >
 > **Wire protocol stability.** This file is the authoritative byte-level spec
 > for the stdin/stdout debug protocol: pause marker, explain-next marker,
-> command tokens, 1-based step index. 0.2.1 adds one command, `vars`, and one
+> command tokens, 1-based step index. 0.1.3 added one command, `vars`, and one
 > marker for its answer; nothing that existed changed. The What-If REPL below is
 > **terminal-only** and introduces no new markers, so no pipe-mode driver
 > needs to change.
 
 ```json
 {
-  "version": "0.2.1",
+  "version": "0.2.0",
   "generatedFrom": "pkg/runtime/debug.go :: shouldPause(), debugPrompt(), debugPromptTTY(), debugPromptPipe(), injectDebugModal(), debugHighlight(), explainStep(), buildExplainNextResult(), explainNextPayload; pkg/runtime/whatif.go :: WhatIfResult, evaluateWhatIf(), runWhatIfREPL(), pickWhatIfStep(), takeWhatIfReplacement(), isWhatIfSystemStep(); pkg/runtime/runtime.go :: runCommands() replacement loop; pkg/config/config.go :: DebugMode, BreakLines, ExplainMode",
 
   "config": {
@@ -51,12 +51,14 @@
       "If debugContinue is set: pause only when breakLines[cmd.LineNum] matches (which re-arms debugContinue=false); otherwise skip.",
       "If both breakLines and breakSteps are empty: pause on every step (plain DebugMode).",
       "Otherwise: pause when breakLines[cmd.LineNum] OR breakSteps[idx] matches.",
-      "A step substituted by the What-If REPL is never paused on again — the decision was already made at this breakpoint."
+      "A step substituted by the What-If REPL is never paused on again — the decision was already made at this breakpoint.",
+      "A CLICK that the dropdown shortcut takes (a dropdown or option named without NEAR, ON or INSIDE) pauses before it clicks, without a highlight: the pause came after an element was resolved, which the shortcut never does, and until 0.2.0 such a step ran without pausing."
     ]
   },
 
   "promptModes": {
     "selection": "debugPrompt() routes to TTY mode when stdin is a TTY, otherwise to extension (line-protocol) mode.",
+    "input": "One reader of stdin for the whole process (debugLines), line by line, shared by every pause and the What-If REPL. Until 0.2.0 each pause started a reader of its own, and one that ended without a line — an abort from the browser, a cancelled run — left its reader waiting: it took the next line, and the next pause waited for ever. At the end of stdin every pause goes on as on 'next'.",
     "tty": {
       "function": "debugPromptTTY()",
       "ui": "Readline prompt ('  > '). Injects the in-browser modal and prints the command list.",
@@ -83,7 +85,7 @@
       "format": "\\x00MANUL_DEBUG_VARS\\x00<json>\\n",
       "payload": "A flat JSON object of every runtime variable as it stands at this pause, name → string value, the most specific scope winning. {} when there are none.",
       "emittedOn": "The 'vars' command. The pause marker is re-emitted after it, as after every non-terminal command.",
-      "since": "0.2.1. An engine without it treats 'vars' as any unknown token: it re-emits the pause marker and nothing else, so a driver may always ask and should simply not expect an answer."
+      "since": "0.1.3 — this file said 0.2.1, a version no engine had, from 0.1.3 to 0.2.0, and its own version stayed 0.2.1 while every other contract followed the engine. An engine without it treats 'vars' as any unknown token: it re-emits the pause marker and nothing else, so a driver may always ask and should simply not expect an answer."
     },
     "commandSemantics": {
       "next":         "Pause again at the next step (appends a one-shot breakStep at idx+1). Empty line == next.",

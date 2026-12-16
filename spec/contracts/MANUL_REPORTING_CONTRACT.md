@@ -31,7 +31,7 @@
         { "name": "duration_ms",  "type": "float",          "default": 0.0,                      "description": "Execution time in milliseconds." },
         { "name": "error",        "type": "str | null",     "default": null,                     "description": "Error message or traceback on failure." },
         { "name": "screenshot",   "type": "str | null",     "default": null,                     "description": "Path of the PNG saved for this step under screenshots/, relative to the working directory and with forward slashes (JSON key screenshot_path; controlled by the screenshot mode)." },
-        { "name": "logical_step", "type": "str | null",     "default": null,                     "description": "Active STEP label when this action ran (e.g. 'STEP 2: Login')." }
+        { "name": "logical_step", "type": "str | null",     "default": null,                     "description": "Active STEP label when this action ran (e.g. 'STEP 2: Login'); step_block in the engine's JSON. A step of [SETUP] or [TEARDOWN] carries '[SETUP]' or '[TEARDOWN]'. In 0.2.0 and before, a teardown step carried the STEP before it and a setup step none, so a failed cleanup, which since 0.2.0 does not fail the hunt, was placed in a STEP of a hunt that passed." }
       ]
     },
 

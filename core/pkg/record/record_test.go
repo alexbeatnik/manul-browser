@@ -1,8 +1,14 @@
 package record
 
 import (
+	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 )
 
 func TestEventToDSL(t *testing.T) {
@@ -141,5 +147,61 @@ func TestBuildHunt_KeepsTheLastValueTyped(t *testing.T) {
 		"STEP 4:\n    Fill 'Username' field with 'root'\n"
 	if !strings.Contains(hunt, want) {
 		t.Fatalf("recording does not replay what was typed:\n%s", hunt)
+	}
+}
+
+// What the recorder writes reads back as what was done. A value ending in an
+// apostrophe lost it between single quotes, and a text area's line break
+// split the step in two, the second half not a command.
+func TestBuildHunt_ReadsBackAsRecorded(t *testing.T) {
+	events := []Event{
+		{Type: "click", Data: map[string]any{"target": "Don't save", "tag": "BUTTON"}},
+		{Type: "fill", Data: map[string]any{"target": "Name", "value": "O'Brien"}},
+		{Type: "fill", Data: map[string]any{"target": "Note", "value": "ends with '"}},
+		{Type: "fill", Data: map[string]any{"target": "The Boys' Club", "value": "Ada"}},
+		{Type: "fill", Data: map[string]any{"target": "Bio", "value": "line one\nline two"}},
+	}
+	h, err := dsl.Parse(strings.NewReader(buildHunt("http://x.test/", events)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type step struct{ typ, target, value string }
+	want := []step{
+		{"NAVIGATE", "", ""},
+		{"CLICK", "Don't save", ""},
+		{"FILL", "Name", "O'Brien"},
+		{"FILL", "Note", "ends with '"},
+		{"FILL", "The Boys' Club", "Ada"},
+		{"FILL", "Bio", "line one line two"},
+	}
+	if len(h.Commands) != len(want) {
+		t.Fatalf("got %d commands, want %d: %+v", len(h.Commands), len(want), h.Commands)
+	}
+	for i, w := range want {
+		c := h.Commands[i]
+		if string(c.Type) != w.typ || c.Target != w.target || c.Value != w.value {
+			t.Errorf("step %d: %s %q %q, want %s %q %q", i, c.Type, c.Target, c.Value, w.typ, w.target, w.value)
+		}
+	}
+}
+
+// The wait for Enter ends with the run. It read on after a cancelled run.
+func TestWaitForEnter_EndsWithTheContext(t *testing.T) {
+	r, w := io.Pipe()
+	defer w.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- waitForEnter(ctx, r) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting for Enter after the run ended")
+	}
+	if err := waitForEnter(context.Background(), strings.NewReader("\n")); err != nil {
+		t.Errorf("Enter: %v", err)
 	}
 }

@@ -19,7 +19,8 @@ import (
 // must clear before the next step means anything, or a widget that renders after
 // an XHR the DSL has no other handle on.
 const (
-	// defaultWaitTimeout is the ceiling for an explicit wait.
+	// defaultWaitTimeout is the ceiling for an explicit wait, unless the
+	// configured timeout is longer (explicitWait).
 	defaultWaitTimeout = 15 * time.Second
 	// waitPollInterval is a compromise: tight enough that a wait rarely costs
 	// more than it must, loose enough not to hammer CDP with snapshots.
@@ -49,7 +50,8 @@ func (rt *Runtime) waitForElement(ctx context.Context, cmd dsl.Command) error {
 		return fmt.Errorf("WAIT FOR %q: unknown state %q (want visible, hidden, enabled, disabled or disappear)", target, state)
 	}
 
-	deadline := time.Now().Add(defaultWaitTimeout)
+	limit := rt.explicitWait()
+	deadline := time.Now().Add(limit)
 	var lastErr error
 
 	for {
@@ -72,10 +74,10 @@ func (rt *Runtime) waitForElement(ctx context.Context, cmd dsl.Command) error {
 			}
 			if lastErr != nil {
 				return fmt.Errorf("WAIT FOR %q %s: timed out after %s: %w",
-					target, awaited, defaultWaitTimeout, lastErr)
+					target, awaited, limit, lastErr)
 			}
 			return fmt.Errorf("WAIT FOR %q %s: timed out after %s",
-				target, awaited, defaultWaitTimeout)
+				target, awaited, limit)
 		}
 
 		select {
@@ -152,7 +154,8 @@ func (rt *Runtime) waitForSelector(ctx context.Context, selector string) error {
 	sel, _ := json.Marshal(selector)
 	js := `(() => { try { return document.querySelector(` + string(sel) + `) !== null; } catch (e) { return "bad-selector"; } })()`
 
-	deadline := time.Now().Add(defaultWaitTimeout)
+	limit := rt.explicitWait()
+	deadline := time.Now().Add(limit)
 	for {
 		rt.followTabs(ctx)
 		raw, err := rt.page.EvalJS(ctx, js)
@@ -171,7 +174,7 @@ func (rt *Runtime) waitForSelector(ctx context.Context, selector string) error {
 		}
 
 		if time.Now().After(deadline) {
-			return fmt.Errorf("WAIT FOR SELECTOR %q: timed out after %s", selector, defaultWaitTimeout)
+			return fmt.Errorf("WAIT FOR SELECTOR %q: timed out after %s", selector, limit)
 		}
 
 		select {
@@ -180,4 +183,11 @@ func (rt *Runtime) waitForSelector(ctx context.Context, selector string) error {
 		case <-time.After(waitPollInterval):
 		}
 	}
+}
+
+// explicitWait is how long WAIT FOR and WAIT FOR SELECTOR wait: 15 s, or the
+// configured timeout when it is longer. With timeout 30000 a CLICK waited 30 s
+// for its target and an explicit wait for the same one gave up after 15.
+func (rt *Runtime) explicitWait() time.Duration {
+	return max(defaultWaitTimeout, rt.cfg.DefaultTimeout)
 }

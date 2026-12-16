@@ -174,3 +174,12 @@ func TestImport_ANestedUseIsBoundInItsOwnFile(t *testing.T) {
 		}
 	}
 }
+
+// A block's name may be quoted, as a label is. USE 'LogIn' looked for a block
+// named 'login' with its quotes, and the hunt failed to expand.
+func TestUse_AQuotedNameIsTheBlocksName(t *testing.T) {
+	h := importHunt(t, loginLibrary, "@import: LogIn from 'lib.hunt'\nUSE 'LogIn'\n")
+	if len(h.Commands) != 1 || h.Commands[0].Type != CmdFill {
+		t.Errorf("USE 'LogIn' expanded to %+v", h.Commands)
+	}
+}

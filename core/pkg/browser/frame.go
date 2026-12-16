@@ -117,6 +117,13 @@ func (f *framedPage) Focus(ctx context.Context, id int, xpath string) error {
 	return err
 }
 
+// ScrollPage scrolls a container of the frame: the top-level page was asked
+// with the frame's XPath, found nothing, and the step passed.
+func (f *framedPage) ScrollPage(ctx context.Context, direction, container string) error {
+	_, err := f.EvalJS(ctx, pagejs.ScrollPage(direction, container))
+	return err
+}
+
 func (f *framedPage) SetInputValue(ctx context.Context, id int, xpath, value string) error {
 	_, err := f.EvalJS(ctx, pagejs.SetInputValue(id, xpath, value))
 	return err

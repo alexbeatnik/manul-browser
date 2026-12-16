@@ -236,6 +236,9 @@ func (w *Worker) resetRuntime(ctx context.Context) error {
 			w.isolated, w.page = fresh, fresh
 		}
 	}
+	if w.runtime != nil {
+		w.runtime.Close()
+	}
 	w.runtime = runtime.New(w.cfg, w.page, w.logger)
 	return nil
 }
@@ -287,6 +290,9 @@ func (w *Worker) Close() error {
 	}
 	var firstErr error
 	w.closeOnce.Do(func() {
+		if w.runtime != nil {
+			w.runtime.Close()
+		}
 		closed := map[browser.Page]bool{}
 		for _, p := range []browser.Page{w.isolated, w.page, w.first} {
 			if p == nil || closed[p] {

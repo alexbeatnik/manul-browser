@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +24,9 @@ import (
 // exit codes, the thing the feature is actually about — without needing Python
 // or Node on the machine running the tests.
 const scriptModeEnv = "MANUL_TEST_HOOK_MODE"
+
+// childPidEnv names the file the "spawn" script writes its child's pid to.
+const childPidEnv = "MANUL_TEST_HOOK_CHILD_PID"
 
 func TestMain(m *testing.M) {
 	if mode := os.Getenv(scriptModeEnv); mode != "" {
@@ -52,6 +57,17 @@ func runFakeScript(mode string) int {
 
 	case "garbage":
 		fmt.Println("this is not JSON")
+		readReply()
+		return 0
+
+	case "spawn":
+		// Starts a process of its own, says where, and then hangs as
+		// "stuck" does.
+		child := exec.Command("sleep", "30")
+		if err := child.Start(); err != nil {
+			return 4
+		}
+		_ = os.WriteFile(os.Getenv(childPidEnv), []byte(strconv.Itoa(child.Process.Pid)), 0o644)
 		readReply()
 		return 0
 

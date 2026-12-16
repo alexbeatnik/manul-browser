@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
@@ -15,6 +17,42 @@ import (
 )
 
 var ErrDebugStop = errors.New("debug: stop requested")
+
+// debugInput is the one reader of the debugger's input, for every pause of
+// the process. Each pause made a scanner of its own on os.Stdin, and one that
+// ended without a line — an abort from the browser, a cancelled run — left
+// its reader blocked there: the next pause's reader raced it, and a line
+// typed for the next pause could go to the one that was over. from is
+// os.Stdin unless a test set it before the first pause.
+var debugInput struct {
+	once  sync.Once
+	from  io.Reader
+	lines chan string
+}
+
+// debugLines is the debugger's input a line at a time; it is closed at the
+// end of the input.
+func debugLines() <-chan string {
+	debugInput.once.Do(func() {
+		from := debugInput.from
+		if from == nil {
+			from = os.Stdin
+		}
+		lines := make(chan string)
+		debugInput.lines = lines
+		go func() {
+			sc := bufio.NewScanner(from)
+			// The extension line-buffer safety cap is 1 MB; match it so long
+			// tokens don't trigger ErrTooLong.
+			sc.Buffer(make([]byte, 1024), 1024*1024)
+			for sc.Scan() {
+				lines <- sc.Text()
+			}
+			close(lines)
+		}()
+	})
+	return debugInput.lines
+}
 
 func (rt *Runtime) shouldPause(cmd dsl.Command, idx int) bool {
 	if rt.debugContinue {
@@ -220,23 +258,12 @@ func (rt *Runtime) debugPromptTTY(ctx context.Context, cmd dsl.Command, idx int)
 	}
 	defer rt.removeDebugModal(ctx)
 
-	sc := bufio.NewScanner(os.Stdin)
-	// The extension line-buffer safety cap is 1 MB; match it so long tokens don't trigger ErrTooLong.
-	sc.Buffer(make([]byte, 1024), 1024*1024)
-	inputCh := make(chan string, 1)
-
+	lines := debugLines()
 	readNext := func() {
-		go func() {
-			rt.logger.Info("\n[DEBUG] paused at: %s", cmd.Raw)
-			rt.logger.Info("  Commands: next | continue | debug-stop | highlight <xpath> | explain | e (explain-next) | w (what-if) | abort")
-			fmt.Fprint(os.Stdout, "  > ")
-			os.Stdout.Sync()
-			if sc.Scan() {
-				inputCh <- strings.TrimSpace(sc.Text())
-			} else {
-				inputCh <- "next"
-			}
-		}()
+		rt.logger.Info("\n[DEBUG] paused at: %s", cmd.Raw)
+		rt.logger.Info("  Commands: next | continue | debug-stop | highlight <xpath> | explain | e (explain-next) | w (what-if) | abort")
+		fmt.Fprint(os.Stdout, "  > ")
+		os.Stdout.Sync()
 	}
 	readNext()
 
@@ -257,7 +284,11 @@ func (rt *Runtime) debugPromptTTY(ctx context.Context, cmd dsl.Command, idx int)
 				rt.logger.Warn("debug: abort from browser")
 				return ErrDebugStop
 			}
-		case token := <-inputCh:
+		case line, ok := <-lines:
+			token := "next"
+			if ok {
+				token = strings.TrimSpace(line)
+			}
 			switch {
 			case token == "" || token == "next":
 				rt.clearDebugHighlight(ctx)
@@ -289,9 +320,9 @@ func (rt *Runtime) debugPromptTTY(ctx context.Context, cmd dsl.Command, idx int)
 				fmt.Fprint(os.Stdout, rt.evaluateWhatIf(ctx, cmd.Raw).FormatReport())
 				readNext()
 			case token == "w" || token == "what-if":
-				// The reader goroutine has already delivered its token and
-				// exited, so the scanner is free for the REPL to borrow.
-				if chosen := rt.runWhatIfREPL(ctx, sc, cmd.Raw); chosen != "" {
+				// The REPL reads the same lines, so nothing typed is lost
+				// when control passes back and forth.
+				if chosen := rt.runWhatIfREPL(ctx, lines, cmd.Raw); chosen != "" {
 					rt.whatIfExecuteStep = chosen
 					return errWhatIfReplace
 				}
@@ -441,22 +472,7 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 	}
 	defer rt.removeDebugModal(ctx)
 
-	sc := bufio.NewScanner(os.Stdin)
-	sc.Split(bufio.ScanLines)
-	// The extension line-buffer safety cap is 1 MB; match it so long tokens don't trigger ErrTooLong.
-	sc.Buffer(make([]byte, 1024), 1024*1024)
-
-	inputCh := make(chan string, 1)
-	readNext := func() {
-		go func() {
-			if sc.Scan() {
-				inputCh <- sc.Text()
-			} else {
-				inputCh <- "next"
-			}
-		}()
-	}
-	readNext()
+	lines := debugLines()
 
 	emitExplain := func(stepText string) {
 		payload := rt.buildExplainNextResult(ctx, stepText, cmd)
@@ -486,7 +502,11 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 				rt.logger.Warn("debug: abort from browser")
 				return ErrDebugStop
 			}
-		case token := <-inputCh:
+		case line, ok := <-lines:
+			token := "next"
+			if ok {
+				token = line
+			}
 			raw := strings.TrimRight(token, "\r\n")
 			trimmed := strings.TrimSpace(raw)
 			lower := strings.ToLower(trimmed)
@@ -523,7 +543,6 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 				js := `(function(){var el=document.querySelector('[data-manul-debug-highlight="true"]');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});})();`
 				rt.page.EvalJS(ctx, js)
 				emitPauseMarker()
-				readNext()
 
 			case strings.HasPrefix(lower, "highlight "):
 				xpath := strings.TrimPrefix(trimmed, "highlight ")
@@ -532,7 +551,6 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 					rt.logger.Warn("debug: highlight failed: %v", err)
 				}
 				emitPauseMarker()
-				readNext()
 
 			case lower == "vars":
 				// What the hunt has in hand at this pause. A driver that shows
@@ -541,7 +559,6 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 				fmt.Fprint(os.Stdout, debugVarsMarker(rt.Vars()))
 				os.Stdout.Sync()
 				emitPauseMarker()
-				readNext()
 
 			case lower == "what-if" || lower == "w":
 				// stdin carries control tokens in protocol mode, so an
@@ -549,12 +566,10 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 				// rather than consuming the extension's next token.
 				rt.logger.Info("debug: the what-if REPL is terminal-only; use explain-next here")
 				emitPauseMarker()
-				readNext()
 
 			case lower == "explain-next" || lower == "explain":
 				emitExplain(cmd.Raw)
 				emitPauseMarker()
-				readNext()
 
 			case strings.HasPrefix(lower, "explain-next "):
 				// Contract §4.3: `explain-next {"step":"<override>"}\n`.
@@ -568,11 +583,9 @@ func (rt *Runtime) debugPromptPipe(ctx context.Context, cmd dsl.Command, idx int
 				}
 				emitExplain(stepText)
 				emitPauseMarker()
-				readNext()
 
 			default:
 				emitPauseMarker()
-				readNext()
 			}
 		}
 	}

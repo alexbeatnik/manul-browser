@@ -70,7 +70,7 @@
     "note": "All DSL keywords are case-insensitive at runtime. classify_step() converts step text to uppercase before pattern matching; detect_mode() converts to lowercase for verb detection. Any mix of cases is accepted (e.g. 'navigate', 'Navigate', 'NAVIGATE' all work). The canonical form shown in labels and examples is ALL UPPERCASE."
   },
   "quoting": {
-    "rule": "A target, value or text is written in single or double quotes. An opening quote has no letter or digit just before it, and a closing quote none just after it, so an apostrophe between letters belongs to the text: CLICK the 'It's Only the Himalayas' link targets \"It's Only the Himalayas\", FILL 'Ім'я' field with 'O'Brien' fills \"Ім'я\" with \"O'Brien\". A label whose apostrophe is followed by a space or ends a word, such as 'The Boys' Club', is written in double quotes."
+    "rule": "A target, value or text is written in single or double quotes. An opening quote has no letter or digit just before it, and a closing quote none just after it, so an apostrophe between letters belongs to the text: CLICK the 'It's Only the Himalayas' link targets \"It's Only the Himalayas\", FILL 'Ім'я' field with 'O'Brien' fills \"Ім'я\" with \"O'Brien\". A label whose apostrophe is followed by a space or ends a word, such as 'The Boys' Club', is written in double quotes. Empty quotes, '' or \"\", are an empty text: FILL 'Email' field with '' NEAR 'Billing' fills the Email field near Billing with nothing; until 0.2.0 it typed ' NEAR 'Billing."
   },
   "elementTypeHint": {
     "rule": "optional_but_recommended",
@@ -102,7 +102,7 @@
       "uiText": "SWITCH TO TAB 1",
       "snippet": "SWITCH TO TAB ${1:1}",
       "regex": "\\bSWITCH\\s+(?:TO\\s+)?TAB\\s",
-      "description": "Makes another open tab the one the next steps run on, and brings it to the front. The argument is a position — 1 is the tab the hunt began on, then each tab a step opened, in the order they were opened, counting open tabs only — or quoted text, which picks the first open tab whose title or URL contains it, ignoring case. SWITCH TAB is the same verb. Only the tab the hunt began on and the tabs it has followed are counted; other tabs the browser has open are not. A position past the last open tab, text no tab has, or an argument that is neither fails the step. Following a newly opened tab needs no SWITCH; going back to one that is still open does.",
+      "description": "Makes another open tab the one the next steps run on, and brings it to the front. The argument is a position — 1 is the tab the hunt began on, then each tab a step opened, in the order they were opened, counting open tabs only — or quoted text, which picks the first open tab whose title or URL contains it, ignoring case. SWITCH TAB is the same verb. Only the tab the hunt began on and the tabs it has followed are counted; other tabs the browser has open are not. A position past the last open tab, text no tab has, or an argument that is neither fails the step. Following a newly opened tab needs no SWITCH; going back to one that is still open does. The tabs a hunt followed are closed with its page, and a tab that closed is let go of at once; until 0.2.0 each one's connection stayed open as long as the engine, and a session or daemon that ran many hunts gathered them.",
       "category": "navigation"
     },
     {
@@ -131,7 +131,7 @@
       "uiText": "CHECK the checkbox for ''",
       "snippet": "CHECK the checkbox for '${1:target}'",
       "regex": null,
-      "description": "Checks a checkbox element. Detected by the 'check' verb (case-insensitive). The target may be the box itself, its <label>, or a caption beside it in the same cell, row or block, or text in the same element as the box (<div><input type=checkbox> Agree to the <a>Terms</a></div>). Afterwards the state is read off the control that was acted on; only if the page cannot report it is the box looked up again by name, and a retry never touches a checkbox that does not carry the target. Several boxes whose captions are bare text in one element (<input type=checkbox> checkbox 1<br><input type=checkbox> checkbox 2) are told apart by the text after each box, up to the next box or line break — that text is the box's own label when it has no <label>, so such a box is found by its caption whether or not anything around it is; when the target names an element holding several boxes and none is captioned with it, the step fails with failure_reason not_found instead of acting on the first. Interaction mode: clickable.",
+      "description": "Checks a checkbox element. Detected by the 'check' verb (case-insensitive). The target may be the box itself, its <label>, or a caption beside it in the same cell, row or block, or text in the same element as the box (<div><input type=checkbox> Agree to the <a>Terms</a></div>). Afterwards the state is read off the control that was acted on; only if the page cannot report it is the box looked up again by name, and a retry never touches a checkbox that does not carry the target. Several boxes whose captions are bare text in one element (<input type=checkbox> checkbox 1<br><input type=checkbox> checkbox 2) are told apart by the text after each box, up to the next box or line break — that text is the box's own label when it has no <label>, so such a box is found by its caption whether or not anything around it is; when the target names an element holding several boxes and none is captioned with it, the step fails with failure_reason not_found instead of acting on the first. An element with role=\"switch\" is a box as role=\"checkbox\" is; until 0.2.0 it was not, and CHECK 'Email alerts' on a switch checked the nearest real box instead. Interaction mode: clickable.",
       "category": "interaction",
       "interactionMode": "clickable"
     },
@@ -151,7 +151,7 @@
       "uiText": "FILL '' field with ''",
       "snippet": "FILL '${1:target}' field with '${2:value}'",
       "regex": null,
-      "description": "Types text into a resolved input/textarea element. Detected by the 'fill' verb (case-insensitive). Element type hint (field, input) is optional but recommended. The element typed into must be a field that takes text (an input, textarea, editable element, or a <select>): a caption, heading or table header that matches the target is how the field beside or below it is found, and a step that resolves to no field fails with failure_reason not_found instead of passing with the value written nowhere. A text field the target names that is disabled fails the step with failure_reason action_failed and says so, rather than resolving to some text that mentions it. An <input> or <textarea> is scrolled to the middle of its scrolling boxes first, and if something else is still on top of its centre after about 1.5s the step fails naming it and nothing is typed. Interaction mode: input. An editor is an editing host however contenteditable makes it — \"\", \"true\" or \"plaintext-only\" (isContentEditable, its parent not); only \"true\" counted until 0.1.9.",
+      "description": "Types text into a resolved input/textarea element. Detected by the 'fill' verb (case-insensitive). Element type hint (field, input) is optional but recommended. The element typed into must be a field that takes text (an input, textarea, editable element, or a <select>): a caption, heading or table header that matches the target is how the field beside or below it is found, and a step that resolves to no field fails with failure_reason not_found instead of passing with the value written nowhere. A text field the target names that is disabled fails the step with failure_reason action_failed and says so, rather than resolving to some text that mentions it. An <input> or <textarea> is scrolled to the middle of its scrolling boxes first, and if something else is still on top of its centre after about 1.5s the step fails naming it and nothing is typed. Interaction mode: input. When the element resolved is not itself a field but holds one — a wrapper with role=\"textbox\" — the value goes into the first field inside it that takes text: hidden inputs, checkboxes, radios, buttons and file inputs are passed over; until 0.2.0 the first <input> of any type was, and a hidden one before the visible field took the value. An editor is an editing host however contenteditable makes it — \"\", \"true\" or \"plaintext-only\" (isContentEditable, its parent not); only \"true\" counted until 0.1.9.",
       "category": "interaction",
       "interactionMode": "input"
     },
@@ -191,7 +191,7 @@
       "uiText": "DRAG '' and drop it into ''",
       "snippet": "DRAG '${1:source}' and drop it into '${2:destination}'",
       "regex": null,
-      "description": "Drags one element and drops it onto another. Detected by the 'drag' + 'drop' verbs (case-insensitive). A source or destination that nothing on the page matches fails the step with failure_reason not_found. The drag is a pointer drag — press on the source, moves across, release on the target — which is what pointer-event libraries listen to, and on Chromium also starts a native HTML5 drag. Firefox starts none from WebDriver actions, so there a source that is or sits inside an element with draggable=\"true\" is dragged by dispatching the HTML5 drag events in the page instead: dragstart and drag on it, dragenter and dragover on the target, drop only if dragover was cancelled (a target that does not cancel it refuses the drop, as in a browser), then dragend, all sharing one DataTransfer. That substitution is made in the innermost frame under the drag, same-origin or cross-origin, so a draggable inside an iframe is dragged the same way; a drag whose two ends are in different frames is sent to the page as it is. Before the pointer goes down, the text selection of the source's document is cleared: a drag selects the text it crosses, and on Firefox a press on selected text starts a drag of that text, which took the mouse events — the second tile dragged onto a board never let go. The press is checked as a click's is: one that lands on another element, because the page moved, is stopped before the page sees it — no drag starts — and both ends are measured again, at most 3 times. A drag dispatched as HTML5 events (Firefox, a draggable source) makes no pointer events and is not checked. Interaction mode: drag.",
+      "description": "Drags one element and drops it onto another. Detected by the 'drag' + 'drop' verbs (case-insensitive). A source or destination that nothing on the page matches fails the step with failure_reason not_found. The drag is a pointer drag — press on the source, moves across, release on the target — which is what pointer-event libraries listen to, and on Chromium also starts a native HTML5 drag. Firefox starts none from WebDriver actions, so there a source that is or sits inside an element with draggable=\"true\" is dragged by dispatching the HTML5 drag events in the page instead: dragstart and drag on it, dragenter and dragover on the target, drop only if dragover was cancelled (a target that does not cancel it refuses the drop, as in a browser), then dragend, all sharing one DataTransfer. That substitution is made in the innermost frame under the drag, same-origin or cross-origin, so a draggable inside an iframe is dragged the same way. A drag whose two ends are in different frames fails the step with failure_reason action_failed, saying so, and nothing is pressed: a drag goes from one element to another within one frame. Until 0.2.0 it was attempted and failed with an exception from the page. Before the pointer goes down, the text selection of the source's document is cleared: a drag selects the text it crosses, and on Firefox a press on selected text starts a drag of that text, which took the mouse events — the second tile dragged onto a board never let go. The press is checked as a click's is: one that lands on another element, because the page moved, is stopped before the page sees it — no drag starts — and both ends are measured again, at most 3 times. A drag dispatched as HTML5 events (Firefox, a draggable source) makes no pointer events and is not checked. Interaction mode: drag.",
       "category": "interaction",
       "interactionMode": "drag"
     },
@@ -201,7 +201,7 @@
       "uiText": "SCROLL DOWN",
       "snippet": "SCROLL DOWN${1: inside the ${2:container}}",
       "regex": "\\bSCROLL\\b",
-      "description": "Scrolls the main page down by one viewport height, or scrolls a container to the bottom when 'inside the <container>' is appended. The container is resolved like any other target and may be a {placeholder}; one that is not on the page fails the step with failure_reason not_found rather than scrolling whatever ranked first. SCROLL INSIDE '<container>' without a direction scrolls the container down; the first word was dropped as a direction, INSIDE with it, and the window scrolled (until 0.1.9).",
+      "description": "Scrolls the main page down by one viewport height, or scrolls a container to the bottom when 'inside the <container>' is appended. The container is resolved like any other target and may be a {placeholder}; one that is not on the page fails the step with failure_reason not_found rather than scrolling whatever ranked first. A container inside an iframe is scrolled in its own frame; until 0.2.0 the step looked for it in the top document, found nothing there to scroll, and passed. SCROLL INSIDE '<container>' without a direction scrolls the container down; the first word was dropped as a direction, INSIDE with it, and the window scrolled (until 0.1.9).",
       "category": "navigation"
     },
     {
@@ -219,8 +219,8 @@
       "uiText": "WAIT FOR '' to be visible",
       "snippet": "WAIT FOR '${1:target}' to ${2|be visible,be hidden,disappear|}",
       "regex": "^\\s*(?:\\d+\\.\\s*)?WAIT\\s+FOR\\s+(?P<quote>[\"'])(?P<target>.+?)(?P=quote)\\s+TO\\s+(?:(?:BE\\s+(?P<state_be>VISIBLE|HIDDEN))|(?P<state_disappear>DISAPPEAR))\\s*$",
-      "description": "Explicit wait for a quoted element to reach a desired state. States: visible (the default), hidden / disappear, enabled, disabled. Polls every 250ms for up to 15s, invalidating the snapshot cache each time so the wait can see the change it is waiting for. A state other than these fails the step at once. Presence is judged at ThresholdAmbiguous — the same bar the rest of the engine uses to call a target resolved — because the scorer always ranks something and 'a top candidate exists' is not 'the target is present'. Only an element that carries the target whole can be the one awaited: as a phrase in its text, label, placeholder, aria-label, title, name, value or test id, or as its id. Sharing a word with the target is not enough, or 'A checkbox' would stay present for as long as any sentence on the page mentioned checkboxes.",
-      "timeout": "15s",
+      "description": "Explicit wait for a quoted element to reach a desired state. States: visible (the default), hidden / disappear, enabled, disabled. Polls every 250ms for up to 15s, or for the configured timeout when that is longer (until 0.2.0 it was 15s whatever the timeout, and with timeout 30000 a CLICK waited 30s for its target while WAIT FOR for the same one gave up after 15), invalidating the snapshot cache each time so the wait can see the change it is waiting for. A state other than these fails the step at once. Presence is judged at ThresholdAmbiguous — the same bar the rest of the engine uses to call a target resolved — because the scorer always ranks something and 'a top candidate exists' is not 'the target is present'. Only an element that carries the target whole can be the one awaited: as a phrase in its text, label, placeholder, aria-label, title, name, value or test id, or as its id. Sharing a word with the target is not enough, or 'A checkbox' would stay present for as long as any sentence on the page mentioned checkboxes.",
+      "timeout": "15s, or the configured timeout when longer",
       "pollInterval": "250ms",
       "category": "wait"
     },
@@ -230,8 +230,8 @@
       "uiText": "WAIT FOR SELECTOR ''",
       "snippet": "WAIT FOR SELECTOR '${1:css-selector}'",
       "regex": "\\bWAIT\\s+FOR\\s+SELECTOR\\b",
-      "description": "Explicit wait for a CSS selector to appear in the DOM. Bypasses the scorer entirely — the caller gave an exact selector, so it is honoured literally. Prefer it over WAIT FOR when targeting by tag or class rather than visible text (e.g. 'ytd-video-renderer'). Parsed ahead of the other WAIT FOR forms, which would otherwise swallow it.",
-      "timeout": "15s",
+      "description": "Explicit wait for a CSS selector to appear in the DOM. Bypasses the scorer entirely — the caller gave an exact selector, so it is honoured literally. Prefer it over WAIT FOR when targeting by tag or class rather than visible text (e.g. 'ytd-video-renderer'). Parsed ahead of the other WAIT FOR forms, which would otherwise swallow it. It waits as long as WAIT FOR: 15s, or the configured timeout when that is longer.",
+      "timeout": "15s, or the configured timeout when longer",
       "invalidSelector": "Reported immediately rather than after the timeout: a selector that cannot parse will never match, so waiting out 15s would only delay the message.",
       "category": "wait"
     },
@@ -241,7 +241,7 @@
       "uiText": "WAIT FOR RESPONSE \"\"",
       "snippet": "WAIT FOR RESPONSE \"${1:url_pattern}\"",
       "regex": "\\bWAIT\\s+FOR\\s+RESPONSE\\b",
-      "description": "Blocks until a network response whose URL ends with the pattern arrives (suffix match, on both the CDP and the BiDi backend), for at most nav_timeout; the step fails when none does. A response to a request the previous action started counts even when it came back before the step: the action waits for its requests (CLICK, PRESS, SELECT), so a click that fetched at once had its answer before WAIT FOR RESPONSE began, which then waited out nav_timeout. The page records the addresses its last action's fetch and XMLHttpRequest requests were answered from, and the step passes at once on one ending with the pattern. Otherwise only responses that arrive after the step has started are seen, as one started later — from a timer — is. Firefox reports a response only for a request that began while the session was subscribed, so a BiDi page subscribes to network.responseCompleted when it opens rather than when the wait starts.",
+      "description": "Blocks until a network response whose URL ends with the pattern arrives (suffix match, on both the CDP and the BiDi backend), for at most nav_timeout; the step fails when none does. The URL without its query and fragment counts too: '/api/users' matches https://host/api/users?page=2. Until 0.2.0 it did not, and the step waited out nav_timeout for a response that had come; MOCK still matches the whole URL, query included. A response to a request the previous action started counts even when it came back before the step: the action waits for its requests (CLICK, PRESS, SELECT), so a click that fetched at once had its answer before WAIT FOR RESPONSE began, which then waited out nav_timeout. The page records the addresses its last action's fetch and XMLHttpRequest requests were answered from, and the step passes at once on one ending with the pattern. Otherwise only responses that arrive after the step has started are seen, as one started later — from a timer — is. Firefox reports a response only for a request that began while the session was subscribed, so a BiDi page subscribes to network.responseCompleted when it opens rather than when the wait starts.",
       "category": "wait"
     },
     {
@@ -468,7 +468,7 @@
       "uiText": "USE Login",
       "snippet": "USE ${1:BlockName}",
       "regex": "^\\s*(?:\\d+\\.\\s*)?USE\\b",
-      "description": "Expands an imported STEP block inline at parse time. The block must have been imported via @import:. Aliased names (from 'as' clause) are supported. Case-insensitive matching. USE <page>.<block> runs a block of the page file in pages/ whose @page: is <page>, with no @import: see @page:. A page or block that is not there fails the parse with a message naming it. A USE inside an imported block names a block of the file it was imported from — one of that file's own, or one that file imports, its own winning a shared name — and only a name that file does not have is left to the importing hunt (until 0.2.0 every USE inside one was resolved in the importing hunt: a block imported through another import was lost, and a hunt's own block of the same name ran instead).",
+      "description": "Expands an imported STEP block inline at parse time. The block must have been imported via @import:. Aliased names (from 'as' clause) are supported. Case-insensitive matching. The name may be quoted, as a label is: USE 'Login' is USE Login (until 0.2.0 the quotes were part of the name, and no block was found). USE <page>.<block> runs a block of the page file in pages/ whose @page: is <page>, with no @import: see @page:. A page or block that is not there fails the parse with a message naming it. A USE inside an imported block names a block of the file it was imported from — one of that file's own, or one that file imports, its own winning a shared name — and only a name that file does not have is left to the importing hunt (until 0.2.0 every USE inside one was resolved in the importing hunt: a block imported through another import was lost, and a hunt's own block of the same name ran instead).",
       "category": "structure"
     },
     {
@@ -513,7 +513,7 @@
       "uiText": "FOR EACH {item} IN {items}:",
       "snippet": "FOR EACH {${1:var}} IN {${2:collection}}:\n        ${3:action}",
       "regex": "^\\s*(?:\\d+\\.\\s*)?FOR\\s+EACH\\s+\\{?\\w+\\}?\\s+IN\\s+\\{?\\w+\\}?\\s*:\\s*$",
-      "description": "Iterate over comma-separated values from a variable. On each iteration the loop variable is set to the next value. Nesting supported. A collection that is not the name of a variable is taken as the list itself, which is also what a collection declared with @var: is by the time the loop runs: @var: values are substituted into the line at parse time, unless the hunt assigns to the name or is data-driven (see @var:).",
+      "description": "Iterate over comma-separated values from a variable. On each iteration the loop variable is set to the next value. Nesting supported. The loop variable is the loop's own, as REPEAT's counter is: after the loop it has the value it had before, or none; until 0.2.0 it kept the last item, over a value of the same name and over an outer loop's. A collection that is not the name of a variable is taken as the list itself, which is also what a collection declared with @var: is by the time the loop runs: @var: values are substituted into the line at parse time, unless the hunt assigns to the name or is data-driven (see @var:).",
       "category": "control_flow"
     },
     {
@@ -599,7 +599,7 @@
       "label": "@var:",
       "uiText": "@var: {key} = value",
       "snippet": "@var: {${1:key}} = ${2:value}",
-      "description": "Declares a variable pre-populated into runtime memory before any step runs. Available as {key} placeholder in all steps. A value may use variables declared above it; they are resolved once, in file order. The value is written into each line at parse time unless the hunt can change it: a name the hunt assigns to anywhere (SET {key} = …, … into {key}, FOR EACH {key} IN …, REPEAT … as {key}) stays a placeholder that the runtime resolves, starting from the declared value, and in a hunt with @data: every name does, so a column of the data file overrides the declaration of the same name."
+      "description": "Declares a variable pre-populated into runtime memory before any step runs. Available as {key} placeholder in all steps. The declarations are the hunt's own: a runtime that runs several hunts — a session's, a worker's — starts each with its own @var: values and its imports', and none of the hunt before's; until 0.2.0 they were kept, and a hunt that declared no {role} ran with the last one's. A value may use variables declared above it; they are resolved once, in file order. The value is written into each line at parse time unless the hunt can change it: a name the hunt assigns to anywhere (SET {key} = …, … into {key}, FOR EACH {key} IN …, REPEAT … as {key}) stays a placeholder that the runtime resolves, starting from the declared value, and in a hunt with @data: every name does, so a column of the data file overrides the declaration of the same name."
     },
     {
       "id": "script",
@@ -613,7 +613,7 @@
       "label": "@data:",
       "uiText": "@data: data/file.json",
       "snippet": "@data: ${1:path/to/file.json}",
-      "description": "Points to a JSON (array-of-objects) or CSV file for data-driven testing. The engine reruns the entire mission for each row, injecting values as {placeholders}."
+      "description": "Points to a JSON (array-of-objects) or CSV file for data-driven testing, told apart by the extension in any case (users.CSV was refused until 0.2.0). The engine reruns the entire mission for each row, injecting values as {placeholders}."
     },
     {
       "id": "schedule",
@@ -651,7 +651,7 @@
       "openTag": "[SETUP]",
       "closeTag": "[END SETUP]",
       "snippet": "[SETUP]\n    PRINT \"${1:Preparing setup}\"\n    CALL GO ${2:module}.${3:function}${4: with args: \"${5:arg}\"}${6: into {${7:variable}}}\n[END SETUP]",
-      "description": "Block of PRINT and CALL GO lines executed BEFORE the browser launches. If any line fails, the mission is marked as broken and browser steps are skipped. Teardown still runs when setup fails. Target functions must be synchronous."
+      "description": "Block of PRINT and CALL GO lines executed BEFORE the browser launches. If any line fails, the mission is marked as broken and browser steps are skipped. Teardown still runs when setup fails. Target functions must be synchronous. Its steps report step_block '[SETUP]' (in 0.2.0 and before, none)."
     },
     {
       "id": "teardown",
@@ -659,7 +659,7 @@
       "openTag": "[TEARDOWN]",
       "closeTag": "[END TEARDOWN]",
       "snippet": "[TEARDOWN]\n    PRINT \"${1:Cleaning up}\"\n    CALL GO ${2:module}.${3:function}${4: with args: \"${5:arg}\"}\n[END TEARDOWN]",
-      "description": "Cleanup block executed after the mission body in a finally block. It runs whether [SETUP] and the mission passed or failed — a setup that got halfway still has something to clean up. Failure is logged but does not override the mission result: its steps are in the results and not counted in total, passed or failed (until 0.2.0 a failed cleanup failed a passed hunt). A run that was cancelled still runs it, on a context of its own bounded to a minute; until 0.2.0 it ran on the cancelled one, and every step of it failed without running."
+      "description": "Cleanup block executed after the mission body in a finally block. It runs whether [SETUP] and the mission passed or failed — a setup that got halfway still has something to clean up. Failure is logged but does not override the mission result: its steps are in the results and not counted in total, passed or failed (until 0.2.0 a failed cleanup failed a passed hunt). A run that was cancelled still runs it, on a context of its own bounded to a minute; until 0.2.0 it ran on the cancelled one, and every step of it failed without running. Its steps report step_block '[TEARDOWN]'; in 0.2.0 and before they reported the STEP before the block, which placed a failed cleanup in a STEP of a hunt that passed."
     }
   ],
   "interactionModes": [

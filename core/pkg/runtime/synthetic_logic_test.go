@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
@@ -113,14 +114,23 @@ func TestRuntime_Loops(t *testing.T) {
 			},
 		},
 	}
-	_, err = rt.RunHunt(ctx, huntForEach)
+	resForEach, err := rt.RunHunt(ctx, huntForEach)
 	if err != nil {
 		t.Fatalf("FOR EACH hunt failed: %v", err)
 	}
-	// Verify last product was Mouse
-	val, _ := rt.vars.Resolve("product")
-	if val != "Mouse" {
-		t.Errorf("expected product=Mouse, got %q", val)
+	// Every product, in order; and the loop's variable is gone after it, as
+	// a REPEAT's counter is (it was left at Mouse until 0.2.0).
+	var products []string
+	for _, r := range resForEach.Results {
+		if r.CommandType == string(dsl.CmdPrint) {
+			products = append(products, r.ActionValue)
+		}
+	}
+	if strings.Join(products, ",") != "Product: Laptop,Product: Headphones,Product: Mouse" {
+		t.Errorf("printed %v", products)
+	}
+	if val, ok := rt.vars.Resolve("product"); ok {
+		t.Errorf("product is still %q after the loop", val)
 	}
 
 	// 4. Nested loops

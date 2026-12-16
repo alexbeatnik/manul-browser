@@ -1,0 +1,9 @@
+@title: A drag between frames says it is one
+# expect-fail: in different frames
+# The source is inside the iframe and the target is the page around it. Both
+# were measured in the source's frame, and the step failed saying the drop
+# target was not on the page.
+STEP 1: Drag out of the frame
+    NAVIGATE to @SITE@/dndframe.html
+    DRAG 'Write report' and drop it into 'Embedded board'
+DONE.

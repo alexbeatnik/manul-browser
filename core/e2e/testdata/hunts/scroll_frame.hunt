@@ -1,0 +1,7 @@
+@title: A container in a frame is scrolled in its frame
+STEP 1: Scroll the list
+    NAVIGATE to @SITE@/scrollframe.html
+    VERIFY that 'list at the top' is present
+    SCROLL DOWN inside the 'Messages'
+    VERIFY that 'list scrolled' is present
+DONE.

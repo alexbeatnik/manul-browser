@@ -283,6 +283,180 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
+## 📜 Release Notes: Unreleased
+
+Not released yet; the version is still 0.2.0. An audit of 0.2.0 found
+the bugs below, and each fix comes with a test or an e2e hunt that fails
+on 0.2.0.
+
+**Changes a suite may notice**
+
+These are fixes, but they change what a run does or reports:
+
+- `WAIT FOR` and `WAIT FOR SELECTOR` wait 15 s, or the configured
+  `timeout` when it is longer. They gave up after 15 s whatever the
+  timeout said, while a CLICK on the same target waited the full timeout.
+- A `FOR EACH` variable is gone after the loop, as a `REPEAT` counter is,
+  and a value of the same name it covered is back. It used to keep the
+  last item.
+- A hunt's `@var:` values are its own. A runtime that runs several hunts
+  (a session's, a worker's) kept the hunt before's.
+- `WAIT FOR RESPONSE '/api/users'` matches `…/api/users?page=2`. MOCK
+  still matches the whole URL, query included.
+- A target that ends with a role word is matched without it, as before,
+  but a role word earlier in the target is part of the name.
+  `CLICK 'Link account'` clicked an "Account" button.
+- `manul map`, `manul schema` and `manul serve` refuse an argument they
+  do not take, instead of ignoring it.
+- `manul serve --cdp <url>` attaches to that browser whatever the config
+  says, unless `--launch` is given.
+- `manul daemon` retries a failed scheduled hunt as `retries` says, as
+  `manul run` does. It ran each one once.
+- `manul schema` gives the syntax the parser reads for DRAG, DOUBLE CLICK,
+  RIGHT CLICK and SCROLL. An agent that followed it wrote steps that
+  failed.
+
+**Fixes**
+
+- **A step of `[SETUP]` or `[TEARDOWN]` reports its own block.** Its
+  `step_block` is `[SETUP]` or `[TEARDOWN]`. A teardown step used to carry
+  the STEP before it, and a setup step none. Since 0.2.0 a failed cleanup
+  no longer fails the hunt, so the VS Code extension's Test Explorer,
+  which places results by their block, showed STEP 1 failed in a hunt
+  that had passed.
+- **Steps:**
+  - CHECK and UNCHECK act on a `role="switch"`. CHECK 'Email alerts' on a
+    switch checked the nearest real checkbox instead.
+  - FILL into a wrapper (`role="textbox"` around the field) types into the
+    first field in it that takes text. A hidden input before the real one
+    took the value.
+  - DRAG between two frames fails and says so. It used to fail with an
+    exception from the page.
+  - SCROLL inside a container in an iframe scrolls it. The step looked in
+    the top document, scrolled nothing, and passed.
+- **The debugger:**
+  - A CLICK that the dropdown shortcut takes pauses under `--debug`. It
+    clicked and moved on without pausing. It also waits for what the
+    click set off, as any CLICK does, instead of a fixed 300 or 200 ms.
+  - Every pause reads one shared stdin reader. A pause that ended without
+    a line, such as an abort from the browser, left a reader of its own
+    behind; that reader took the next line, and the next pause waited for
+    ever.
+- **Tabs:** the tabs a hunt followed are closed with its page, and a tab
+  that closed is let go of at once. Each kept a connection open for as
+  long as the engine ran, and a session or daemon gathered them.
+- **The hunt file** is where relative paths are looked for only while the
+  hunt runs. After it, a session's steps still looked beside that file.
+- **The DSL:**
+  - Empty quotes are an empty value. `FILL 'Email' with '' NEAR 'Billing'`
+    typed `' NEAR 'Billing` and had no NEAR.
+  - `USE 'Login'` with the name quoted finds the block. The quotes were
+    part of the name, and the hunt failed to expand.
+  - A `@data:` file's extension counts in any case. `users.CSV` was
+    refused.
+- **pages/:** an address on a site that a wrapped fragment does not name
+  goes into a block of its own site, and the fragment's other site blocks
+  are written back as they were. The address went into one taken at
+  random, and the fragment was rewritten with that block alone: the other
+  sites were gone from the disk.
+- **Hook scripts:**
+  - A script the engine gives up on — no `ready` in time, a cancelled run,
+    no exit after its input closed — is killed with its process group, so
+    whatever it started goes too. Only its pid was killed.
+  - A script whose handshake failed is waited for. It stayed a zombie for
+    as long as the engine ran.
+- **`manul daemon`:**
+  - A `.hunt` file that cannot be read is named on stderr. It left the
+    schedule without a word.
+  - A browser that does not answer ends the run's remaining rows. Each
+    one waited out the browser in turn; the next run launches a new one.
+- **`manul record`:**
+  - Labels and values are quoted so the steps read back as recorded. A
+    value ending in an apostrophe lost it, and a text area's line break
+    split the step in two.
+  - It opens `file:///page.html` as given, not as
+    `https://file:///page.html`.
+  - Ctrl+C stops the recording and closes the browser, writing nothing. It
+    killed the engine with the browser and its profile still there.
+- **Firefox:**
+  - Closing a page with a MOCK removes the intercept before it stops
+    listening. In the old order, a request the browser blocked in between
+    was answered by nobody and hung.
+  - Closing a page also takes away its subscriptions and preload script.
+    They gathered on the one shared connection, one set per hunt.
+- **MOCK:** a rule replaced while a request was being answered could be
+  read half-written: a data race.
+- **read_text** (`manul read-text`) leaves out text set at font-size 0,
+  and takes a hidden word out only where it stands as a word. "Please log
+  in to continue" with a hidden "in" elsewhere came out as "Please log to
+  continue".
+- **`manul scan`:**
+  - It drafts only what a person can reach and read, as `map` does: not
+    what is inert, behind an open modal, or set at font-size 0.
+  - It opens `file:///page.html` as given, not as
+    `https://file:///page.html`.
+- **The CLI:**
+  - `manul --help`, `-help` and `-h` print the help. They were taken for
+    a hunt file to run.
+  - `manul pages list` lists the pages the registry names. It printed
+    nothing.
+  - `manul controls list --hooks <file>` lists the custom controls a hook
+    script registers. Without a script the list was always empty, and
+    there was no way to give one.
+  - `manul daemon` refuses an unknown `--browser` before it starts. It
+    used to start and fail each hunt at its scheduled time. It now also lets
+    go of its Ctrl+C handler when it ends.
+- **The contracts:**
+  - The debug contract said version 0.2.1, a version no engine had. A
+    test now holds every contract's version, the Python package's and the
+    Node package's to the engine's.
+  - `conformance/README.md` and `spec/protocol.md` say the conformance
+    suite has not been written. They called it required.
+
+**Tests**
+
+- `pkg/runtime/regressions_021_test.go`:
+  - `TestSetupAndTeardownStepsReportTheirOwnBlock`;
+  - `TestDebug_APauseThatEndsWithoutALineLeavesTheNextItsInput`;
+  - `TestDebug_ADropdownShortcutPausesFirst`;
+  - `TestForEach_TheLoopVariableIsTheLoopsOwn`;
+  - `TestRunHunt_AHuntDoesNotInheritTheLastOnesVars`;
+  - `TestRunHunt_TheHuntsFileIsForgottenAfterIt`;
+  - `TestExplicitWait_IsAtLeastTheConfiguredTimeout`.
+- Blocks 5 and 7 of the audit:
+  - `TestSchema_EverySyntaxParsesWithEveryPlaceholder`;
+  - `TestQualifiers_OnEveryActionAndEachBounded` (two new cases),
+    `TestUse_AQuotedNameIsTheBlocksName`;
+  - `TestLoadFile_TheExtensionInAnyCase`;
+  - `TestRegistry_AutoPopulateKeepsEverySiteOfAWrappedFragment`;
+  - `TestAScriptGivenUpOnIsKilledWithItsChildren`,
+    `TestAFailedHandshakeLeavesNoZombie`;
+  - `TestCollectScheduledHunts_AHuntThatDoesNotParseIsNamed`,
+    `TestRunRows_RetriesAFailedRow`,
+    `TestRunRows_ABrowserThatDoesNotAnswerEndsTheRun`;
+  - `TestBuildHunt_ReadsBackAsRecorded`,
+    `TestWaitForEnter_EndsWithTheContext`.
+- Other unit tests:
+  - `TestTabs_TheRuntimeLetsGoOfTheTabsItFollowed`;
+  - `TestVersion_TheContractsAndBindingsCarryTheEngines`;
+  - `TestMockTable_AnAnswerDoesNotRaceAReplacedRule`;
+  - `TestBiDiPageClose_SendsOnWhatTheInterceptStillBlocked`,
+    `TestBiDiPageClose_TakesAwayWhatThePageAdded`;
+  - `TestWaitForResponse_MatchesAnAddressWithAQuery`, on CDP and BiDi;
+  - `TestWithScheme_KeepsTheSchemeAnAddressHas` (now in `pkg/utils`, for
+    scan and record);
+  - `TestIsImplicitRun_HelpIsNotARun`,
+    `TestListPages_PrintsWhatTheRegistryNames`,
+    `TestServeMode_CDPAttachesWhateverTheConfigSays`,
+    `TestFlagsOnly_RefusesAPositionalArgument`,
+    `TestDaemon_RefusesAnUnknownBrowserAtOnce`,
+    `TestControlsList_ListsWhatAHookScriptRegisters`.
+- e2e hunts: `switch`, `wrapped_field`, `role_words`,
+  `dnd_between_frames`, `scroll_frame`.
+- Other e2e tests: `TestCLI_ScanDraftsOnlyWhatAPersonCanReach`, and
+  `TestCLI_ReadTextIsTheMCPToolsReadText` now reads
+  `hidden_words.html` too.
+
 ## 📜 Release Notes: 0.2.0
 
 Fixes. A review of 0.1.9 reproduced 16 bugs, and all 16 are fixed here.

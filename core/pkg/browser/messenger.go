@@ -53,7 +53,8 @@ func (p *CDPPage) OnEveryDocument(ctx context.Context, fn string, handle func(st
 func (p *BiDiPage) OnEveryDocument(ctx context.Context, fn string, handle func(string)) (func(), error) {
 	channel := fmt.Sprintf("manul-%s-%d", p.contextID, messengerSeq.Add(1))
 	sub := p.conn.Subscribe()
-	if err := bidi.SubscribeEvents(ctx, p.conn, []string{"script.message"}, []string{p.contextID}); err != nil {
+	subID, err := bidi.SubscribeEvents(ctx, p.conn, []string{"script.message"}, []string{p.contextID})
+	if err != nil {
 		sub.Close()
 		return nil, fmt.Errorf("browser: subscribe script.message: %w", err)
 	}
@@ -89,12 +90,12 @@ func (p *BiDiPage) OnEveryDocument(ctx context.Context, fn string, handle func(s
 	}()
 	return func() {
 		sub.Close()
-		if added.Script != "" {
-			// The connection is the browser's, shared with other pages: the
-			// script goes with the recording, not with the connection.
-			rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_, _ = p.conn.Call(rctx, "script.removePreloadScript", map[string]any{"script": added.Script})
-		}
+		// The connection is the browser's, shared with other pages: the
+		// script and the subscription go with the recording, not with the
+		// connection.
+		rctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = bidi.RemovePreloadScript(rctx, p.conn, added.Script)
+		_ = bidi.Unsubscribe(rctx, p.conn, subID)
 	}, nil
 }

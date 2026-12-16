@@ -2,13 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/lifecycle"
+	"github.com/alexbeatnik/manul-browser/core/pkg/pages"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
@@ -115,4 +122,156 @@ func TestRunSummary_CountsWhatDidNotRunApart(t *testing.T) {
 			t.Errorf("runSummaryErr(%d, %d, %d) = %q, want %q", tc.failed, tc.notRun, tc.total, got, tc.want)
 		}
 	}
+}
+
+// --help and -h print the usage of every subcommand. They start with "-",
+// and were taken for a flag of run: `manul --help` printed run's flags alone.
+func TestIsImplicitRun_HelpIsNotARun(t *testing.T) {
+	for _, arg := range []string{"--help", "-help", "-h", "help"} {
+		if isImplicitRun(arg) {
+			t.Errorf("%s is taken for run", arg)
+		}
+	}
+	for _, arg := range []string{"--headless", "-workers", "x.hunt", "."} {
+		if !isImplicitRun(arg) {
+			t.Errorf("%s is not taken for run", arg)
+		}
+	}
+}
+
+// pages list prints what the registry names. It printed the directory and a
+// hint to cat the fragments, whatever they held.
+func TestListPages_PrintsWhatTheRegistryNames(t *testing.T) {
+	dir := t.TempDir()
+	frag := `{"site": "https://shop.example/", "Domain": "Shop", "/login": "Sign in"}`
+	if err := os.WriteFile(filepath.Join(dir, "shop.example.json"), []byte(frag), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	page := "@page: Checkout\n@url: /checkout\n\nSTEP 1: Pay\n    CLICK 'Pay'\n"
+	if err := os.WriteFile(filepath.Join(dir, "checkout.hunt"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	listPages(&out, pages.NewRegistry(dir))
+	for _, want := range []string{"https://shop.example/", "Domain  → Shop", "/login  → Sign in", "any site", "/checkout  → Checkout"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is not in:\n%s", want, out.String())
+		}
+	}
+
+	out.Reset()
+	listPages(&out, pages.NewRegistry(t.TempDir()))
+	if !strings.HasPrefix(out.String(), "No pages under ") {
+		t.Errorf("an empty registry printed %q", out.String())
+	}
+}
+
+// --cdp implies --attach, whatever the configuration's browser_mode says.
+func TestServeMode_CDPAttachesWhateverTheConfigSays(t *testing.T) {
+	cfg := config.Default()
+	cfg.BrowserMode = config.ModeLaunch
+	serveMode(&cfg, "http://127.0.0.1:9333", false, false)
+	if cfg.BrowserMode != config.ModeAttach || cfg.CDPEndpoint != "http://127.0.0.1:9333" {
+		t.Errorf("--cdp with browser_mode launch: mode %q, endpoint %q", cfg.BrowserMode, cfg.CDPEndpoint)
+	}
+	cfg = config.Default()
+	serveMode(&cfg, "", false, true)
+	if cfg.BrowserMode != config.ModeLaunch {
+		t.Errorf("--launch: mode %q", cfg.BrowserMode)
+	}
+}
+
+// map, schema and serve take no positional argument and refuse one. They
+// stopped at the first and dropped the rest: `manul map extra --tab shop`
+// attached to the first tab.
+func TestFlagsOnly_RefusesAPositionalArgument(t *testing.T) {
+	if err := cmdSchema([]string{"extra"}); err == nil || !strings.Contains(err.Error(), `unexpected argument "extra"`) {
+		t.Errorf("schema extra: %v", err)
+	}
+	if err := cmdMap([]string{"extra", "--tab", "shop"}); err == nil || !strings.Contains(err.Error(), `unexpected argument "extra"`) {
+		t.Errorf("map extra --tab shop: %v", err)
+	}
+}
+
+// The daemon refuses an engine it cannot launch before it starts. It started,
+// and failed each hunt at its scheduled time.
+func TestDaemon_RefusesAnUnknownBrowserAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.hunt"), []byte("@schedule: every 1 hour\nSTEP 1:\n    WAIT 1\nDONE.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmdDaemon([]string{dir, "--browser", "netscape"}) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "unsupported browser") {
+			t.Errorf("got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the daemon started with --browser netscape")
+	}
+}
+
+// Every line manul schema gives an agent is a step the parser reads, and
+// every placeholder in it lands in the command. "Drag '<label>' to
+// '<target>'" parsed with neither end, "Double-click the '<label>'" was not
+// a command at all, and "Scroll to '<label>'" scrolled the window.
+func TestSchema_EverySyntaxParsesWithEveryPlaceholder(t *testing.T) {
+	placeholder := regexp.MustCompile(`<[^<>]+>`)
+	for _, v := range engineSchema()["verbs"].([]schemaVerb) {
+		// A placeholder that only takes a word of a kind gets one, and is
+		// not looked for afterwards.
+		literal := map[string]string{"<METHOD>": "GET", "<n>": "2", "<seconds>": "2"}
+		n := 0
+		filled := placeholder.ReplaceAllStringFunc(v.Syntax, func(p string) string {
+			if lit, ok := literal[p]; ok {
+				return lit
+			}
+			n++
+			return fmt.Sprintf("zq%d", n)
+		})
+		// [optional] parts are included; a|b alternatives are tried each.
+		filled = strings.NewReplacer("[", "", "]", "").Replace(filled)
+		for _, line := range syntaxAlternatives(filled) {
+			if v.Verb == "IF" || v.Verb == "WHILE" {
+				line = strings.Replace(line, "zq1", "{zq1} == 'b'", 1)
+			}
+			h, err := dsl.Parse(strings.NewReader(line + "\n    PRINT 'body'\n"))
+			if err != nil || len(h.Commands) == 0 {
+				t.Errorf("%s: %q does not parse: %v", v.Verb, line, err)
+				continue
+			}
+			cmd := h.Commands[0]
+			if cmd.Type == dsl.CmdUnknown {
+				t.Errorf("%s: %q is not a command", v.Verb, line)
+				continue
+			}
+			cmd.Raw, cmd.Verb, cmd.Body = "", "", nil
+			fields, _ := json.Marshal(cmd)
+			for i := 1; i <= n; i++ {
+				if tok := fmt.Sprintf("zq%d", i); strings.Contains(line, tok) && !strings.Contains(string(fields), tok) {
+					t.Errorf("%s: %q drops %s: %s", v.Verb, line, tok, fields)
+				}
+			}
+		}
+	}
+}
+
+// syntaxAlternatives expands every word written a|b into one line each.
+func syntaxAlternatives(s string) []string {
+	out := []string{""}
+	for _, w := range strings.Fields(s) {
+		alts := []string{w}
+		if strings.Contains(w, "|") && !strings.Contains(w, "{") {
+			alts = strings.Split(w, "|")
+		}
+		var next []string
+		for _, o := range out {
+			for _, a := range alts {
+				next = append(next, strings.TrimSpace(o+" "+a))
+			}
+		}
+		out = next
+	}
+	return out
 }

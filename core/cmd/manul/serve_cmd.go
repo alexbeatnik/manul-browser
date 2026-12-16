@@ -29,7 +29,7 @@ func cmdServe(args []string) error {
 		fmt.Fprintf(os.Stderr, "usage: manul serve [--stdio] [--attach|--launch] [--cdp <url>]\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
-	if _, err := parseInterleaved(fs, args); err != nil {
+	if err := flagsOnly(fs, args); err != nil {
 		return err
 	}
 	if !*stdio {
@@ -43,15 +43,7 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return fmt.Errorf("serve: load config: %w", err)
 	}
-	if *cdpEndpoint != "" {
-		cfg.CDPEndpoint = *cdpEndpoint
-	}
-	switch {
-	case *attach:
-		cfg.BrowserMode = config.ModeAttach
-	case *launch:
-		cfg.BrowserMode = config.ModeLaunch
-	}
+	serveMode(&cfg, *cdpEndpoint, *attach, *launch)
 	// A flag overrides the configuration only when it was passed, and then
 	// either way: copied across only when true, --headless=false could not
 	// turn off a configured headless, as under manul run.
@@ -86,4 +78,20 @@ func cmdServe(args []string) error {
 		Config:        cfg,
 		Logger:        logger,
 	})
+}
+
+// serveMode applies serve's --cdp, --attach and --launch to the
+// configuration. --cdp implies --attach, as its help says and as under
+// manul-mcp; it was only implied when the configuration named no mode, so
+// with browser_mode launch in manul.config.json --cdp launched a browser.
+func serveMode(cfg *config.Config, cdp string, attach, launch bool) {
+	if cdp != "" {
+		cfg.CDPEndpoint = cdp
+	}
+	switch {
+	case attach || (cdp != "" && !launch):
+		cfg.BrowserMode = config.ModeAttach
+	case launch:
+		cfg.BrowserMode = config.ModeLaunch
+	}
 }

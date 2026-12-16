@@ -27,6 +27,9 @@ func Focus(id int, xpath string) string {
 	`, id, xpath)
 }
 
+// typedField selects the controls that take typed text.
+const typedField = `input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]):not([type=file]), textarea, select, [contenteditable]:not([contenteditable=false])`
+
 // SetInputValue sets the value of an input element resolved by ID or XPath.
 // Uses the native HTMLInputElement/HTMLTextAreaElement value setter to
 // bypass framework-level overrides (React, Vue, etc.) that intercept
@@ -40,18 +43,22 @@ func SetInputValue(id int, xpath, value string) string {
 			// and "plaintext-only" make an editor as "true" does, and one of
 			// them was passed over for an input beside it.
 			if (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA' && el.tagName !== 'SELECT' && !el.isContentEditable) {
+				// A field that takes text: the first input of a wrapper was
+				// often the hidden one its form posts, or a box, and an editor
+				// inside one was not looked for.
+				var field = %[4]q;
 				if (el.tagName === 'LABEL' && el.htmlFor) {
 					targetEl = document.getElementById(el.htmlFor) || targetEl;
 				} else {
-					var child = el.querySelector('input, textarea, select');
+					var child = el.querySelector(field);
 					if (child) {
 						targetEl = child;
 					} else if (el.nextElementSibling) {
-						var next = el.nextElementSibling.matches('input, textarea, select') ? el.nextElementSibling : el.nextElementSibling.querySelector('input, textarea, select');
+						var next = el.nextElementSibling.matches(field) ? el.nextElementSibling : el.nextElementSibling.querySelector(field);
 						if (next) targetEl = next;
 					} else if (el.parentElement && el.parentElement.nextElementSibling) {
 						var nextParent = el.parentElement.nextElementSibling;
-						var pChild = nextParent.matches('input, textarea, select') ? nextParent : nextParent.querySelector('input, textarea, select');
+						var pChild = nextParent.matches(field) ? nextParent : nextParent.querySelector(field);
 						if (pChild) targetEl = pChild;
 					}
 				}
@@ -104,7 +111,7 @@ func SetInputValue(id int, xpath, value string) string {
 			// step, not a fill that quietly did nothing.
 			throw new Error("Element not found");
 		}
-	`, id, xpath, value)
+	`, id, xpath, value, typedField)
 }
 
 // checkable is the JS that walks from a resolved element to the checkbox or
@@ -881,11 +888,28 @@ func ResponseSeen(pattern string) string {
 	return fmt.Sprintf(`(() => {
 		var net = window.__manulNet, want = %q;
 		var done = (net && net.cur && net.cur.done) || [];
+		var ends = function (s) { return s.length >= want.length && s.slice(s.length - want.length) === want; };
 		for (var i = 0; i < done.length; i++) {
-			if (done[i].length >= want.length && done[i].slice(done[i].length - want.length) === want) return 1;
+			var u = done[i], q = u.search(/[?#]/);
+			if (ends(u) || (q >= 0 && ends(u.slice(0, q)))) return 1;
 		}
 		return 0;
 	})()`, pattern)
+}
+
+// ResponseMatches is WAIT FOR RESPONSE's rule, which ResponseSeen keeps in
+// the page: the pattern ends the response's address, or the address without
+// its query and fragment. With the address alone, '/api/users' never matched
+// '/api/users?page=2', and the step waited out nav_timeout for a response
+// that had come.
+func ResponseMatches(url, pattern string) bool {
+	if strings.HasSuffix(url, pattern) {
+		return true
+	}
+	if i := strings.IndexAny(url, "?#"); i >= 0 {
+		return strings.HasSuffix(url[:i], pattern)
+	}
+	return false
 }
 
 // CloseActionWindow ends the time in which a request the page starts counts

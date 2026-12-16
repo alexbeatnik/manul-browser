@@ -123,7 +123,7 @@
         "max_chars": { "type": "integer", "required": false, "default": 20000 }
       },
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
-      "does": "read with a selector, which is agent.Session.ReadText — manul read-text on the command line: the visible text of the page, or of the region the CSS selector names; transparent text is left out.",
+      "does": "read with a selector, which is agent.Session.ReadText — manul read-text on the command line: the visible text of the page, or of the region the CSS selector names; transparent text and text set at font-size 0 are left out, each where it stands as a word.",
       "result": "The text, cut at max_chars by the engine with '[+N chars truncated]'. isError for a selector that is not valid CSS, and for one that matches nothing or nothing visible.",
       "refuses": "A negative max_chars."
     },

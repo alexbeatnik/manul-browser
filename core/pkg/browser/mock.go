@@ -98,6 +98,9 @@ func (t *mockTable) patterns() []string {
 func (t *mockTable) answer(method, url string, header func(name string) string) *mockAnswer {
 	method = strings.ToUpper(method)
 
+	// The rule is copied under the lock: a MOCK of the same method and
+	// pattern replaces it in place, and a pointer into the table was read
+	// after the lock was let go.
 	t.mu.Lock()
 	var hit *MockRule
 	covered := false
@@ -107,7 +110,8 @@ func (t *mockTable) answer(method, url string, header func(name string) string) 
 		}
 		covered = true
 		if t.rules[i].rule.Method == method {
-			hit = &t.rules[i].rule
+			rule := t.rules[i].rule
+			hit = &rule
 			break
 		}
 	}

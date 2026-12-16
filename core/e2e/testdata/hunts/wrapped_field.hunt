@@ -1,0 +1,6 @@
+@title: A field inside a wrapper takes the text, not a hidden input beside it
+STEP 1: role="textbox" on a wrapper
+    NAVIGATE to @SITE@/wrapped_field.html
+    FILL 'Coupon code' field with 'SAVE10'
+    VERIFY that 'Coupon: SAVE10' is present
+DONE.

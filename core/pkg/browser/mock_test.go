@@ -2,6 +2,7 @@ package browser
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -26,9 +27,11 @@ func headerOf(a *mockAnswer, name string) string {
 }
 
 // The pattern is matched against the end of the URL, with '*' as a wildcard —
-// the rule the predecessor's `**<pattern>` glob gave, and the one WAIT FOR
-// RESPONSE uses. The patch over window.fetch this replaces compared the
-// pattern with the whole URL for equality, so it never matched one.
+// the rule the predecessor's `**<pattern>` glob gave. WAIT FOR RESPONSE also
+// takes an address whose query follows the pattern; a mock does not, since
+// answering a request nobody meant changes the page and waiting for one does
+// not. The patch over window.fetch this replaces compared the pattern with
+// the whole URL for equality, so it never matched one.
 func TestMockTable_MatchesTheEndOfTheURL(t *testing.T) {
 	var table mockTable
 	table.set(MockRule{Method: "get", Pattern: "/todos/1", Body: []byte("one"), ContentType: "application/json"})
@@ -133,4 +136,27 @@ func TestMockTable_Clear(t *testing.T) {
 	if a := table.answer("GET", "https://example.com/api/users", noHeader); a != nil {
 		t.Errorf("answered after clear: %+v", a)
 	}
+}
+
+// A MOCK of the same request replaces its rule in place while the browser's
+// paused requests are answered on another goroutine. answer read the rule
+// through a pointer into the table after letting go of the lock; under -race
+// this test failed.
+func TestMockTable_AnAnswerDoesNotRaceAReplacedRule(t *testing.T) {
+	var table mockTable
+	table.set(MockRule{Method: "GET", Pattern: "/cart", ContentType: "text/plain", Body: []byte("a")})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 500; i++ {
+			table.set(MockRule{Method: "GET", Pattern: "/cart", ContentType: "text/plain", Body: []byte{byte('a' + i%26)}})
+		}
+	}()
+	for i := 0; i < 500; i++ {
+		if a := table.answer("GET", "https://shop.test/cart", headers()); a == nil || len(a.Body) != 1 {
+			t.Fatalf("answer = %+v", a)
+		}
+	}
+	wg.Wait()
 }

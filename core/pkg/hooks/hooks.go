@@ -120,8 +120,10 @@ func Start(ctx context.Context, script string, opts serve.Options) (*Host, error
 	}
 	if err != nil {
 		// The script is still running and still holds the pipes; tearing it down
-		// here keeps a failed handshake from leaving an orphan behind.
+		// here keeps a failed handshake from leaving an orphan behind, and
+		// waiting for it keeps it from staying a zombie as long as the engine.
 		h.terminate()
+		_ = cmd.Wait()
 		if timedOut.Load() {
 			return nil, fmt.Errorf("hook script %s did not announce ready within %s",
 				filepath.Base(path), handshakeTimeout)
@@ -165,7 +167,7 @@ func (h *Host) Close() error {
 
 func (h *Host) terminate() {
 	if h.cmd != nil && h.cmd.Process != nil {
-		_ = h.cmd.Process.Kill()
+		killGroup(h.cmd.Process)
 	}
 }
 

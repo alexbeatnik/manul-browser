@@ -1,0 +1,16 @@
+<!doctype html><html><head><title>Wrapped field</title></head>
+<body style="font-family:sans-serif">
+<!-- A component's field: the role and the name are on a wrapper, the input
+     typed into is inside it, after a hidden one the form posts. FILL set
+     the first input in the wrapper, the hidden one. -->
+<div role="textbox" aria-label="Coupon code">
+  <input type="hidden" name="token" value="t0">
+  <input type="text" id="coupon" style="border:0">
+</div>
+<p id="echo"></p>
+<script>
+document.getElementById('coupon').addEventListener('input', function () {
+  document.getElementById('echo').textContent = 'Coupon: ' + this.value;
+});
+</script>
+</body></html>

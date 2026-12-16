@@ -153,8 +153,11 @@ func (e *ElementSnapshot) IsInteractive(mode string) bool {
 		return e.IsEditable || e.Tag == "input" || e.Tag == "textarea" ||
 			e.Role == "textbox" || e.Role == "spinbutton" || e.Role == "slider"
 	case "checkbox":
+		// A switch is a box with another name, as SetChecked and the scorer
+		// already knew: without it, CHECK on one looked beside it for a box
+		// and checked that instead.
 		return (e.Tag == "input" && (e.InputType == "checkbox" || e.InputType == "radio")) ||
-			e.Role == "checkbox" || e.Role == "radio"
+			e.Role == "checkbox" || e.Role == "radio" || e.Role == "switch"
 	case "select":
 		return e.Tag == "select" || e.Role == "listbox" || e.Role == "combobox"
 	default: // clickable

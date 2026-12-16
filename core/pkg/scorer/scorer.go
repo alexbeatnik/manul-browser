@@ -309,8 +309,8 @@ func MatchesQuery(query string, el *dom.ElementSnapshot) bool {
 	// A word that only names what kind of control it is says nothing about
 	// which one: 'Cross button' shares "button" with 'Host button', the word
 	// overlap was 1/2, and the host page's button was clicked for one inside a
-	// frame the engine cannot enter. The query is matched without those words,
-	// unless they are all it has.
+	// frame the engine cannot enter. The query is matched without those words
+	// at its end, unless they are all it has.
 	if rest := withoutRoleWords(q); rest != "" {
 		q = rest
 	}
@@ -323,14 +323,16 @@ var roleWords = map[string]bool{
 	"dropdown": true, "tab": true, "icon": true,
 }
 
+// withoutRoleWords drops the role words that end q: 'Cross button' names the
+// kind last. One that begins a name is part of it — 'Link account' lost its
+// "link", matched the 'Account' button, and CLICK clicked that while the
+// real one had not appeared yet.
 func withoutRoleWords(q string) string {
-	var kept []string
-	for _, w := range strings.Fields(q) {
-		if !roleWords[w] {
-			kept = append(kept, w)
-		}
+	words := strings.Fields(q)
+	for len(words) > 0 && roleWords[words[len(words)-1]] {
+		words = words[:len(words)-1]
 	}
-	return strings.Join(kept, " ")
+	return strings.Join(words, " ")
 }
 
 func matchesText(q string, el *dom.ElementSnapshot) bool {

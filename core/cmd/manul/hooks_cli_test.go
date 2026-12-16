@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/lifecycle"
@@ -18,6 +19,9 @@ const hookScriptEnv = "MANUL_TEST_CLI_HOOK_SCRIPT"
 func TestMain(m *testing.M) {
 	if os.Getenv(hookScriptEnv) != "" {
 		os.Exit(failingSetupScript(os.Getenv("MANUL_TEST_MARKER")))
+	}
+	if os.Getenv(controlsScriptEnv) != "" {
+		os.Exit(controlsScript())
 	}
 	if log := os.Getenv(fakeChromeEnv); log != "" {
 		os.Exit(fakeChrome(log, os.Args[1:]))
@@ -81,5 +85,54 @@ func TestRun_AfterAllRunsWhenBeforeAllFails(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Error("the after-all hook did not run after the before-all failed")
+	}
+}
+
+// controlsScriptEnv makes this test binary a hook script that registers one
+// custom control and then waits for its input to close.
+const controlsScriptEnv = "MANUL_TEST_CLI_CONTROLS_SCRIPT"
+
+func controlsScript() int {
+	in := bufio.NewScanner(os.Stdin)
+	out := json.NewEncoder(os.Stdout)
+	_ = out.Encode(map[string]any{"id": 1, "cmd": "register", "args": map[string]any{
+		"controls": []map[string]string{{"page": "Checkout", "target": "Card number"}},
+	}})
+	if !in.Scan() {
+		return 1
+	}
+	_ = out.Encode(map[string]any{"id": 2, "cmd": "ready"})
+	for in.Scan() {
+	}
+	return 0
+}
+
+// controls list --hooks lists what the script registers. The binary has no
+// controls of its own, and without a way to load a script the list was
+// always empty.
+func TestControlsList_ListsWhatAHookScriptRegisters(t *testing.T) {
+	runtime.ResetRuntimeRegistries()
+	defer runtime.ResetRuntimeRegistries()
+	t.Setenv(controlsScriptEnv, "1")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := listControls(&out, []string{"--hooks", exe}); err != nil {
+		t.Fatal(err)
+	}
+	// The registry keeps both in lower case.
+	if got := strings.ToLower(out.String()); !strings.Contains(got, "checkout") || !strings.Contains(got, "card number") {
+		t.Errorf("printed %q", out.String())
+	}
+
+	runtime.ResetRuntimeRegistries()
+	out.Reset()
+	if err := listControls(&out, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "--hooks") {
+		t.Errorf("an empty list does not say where controls come from: %q", out.String())
 	}
 }

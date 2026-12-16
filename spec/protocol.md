@@ -173,6 +173,11 @@ This protocol requires one explicit key instead:
 |----------------|----------------------|------------------------|--------|
 | `browser_mode` | `MANUL_BROWSER_MODE` | `--attach` / `--launch`| `launch` (default) · `attach` |
 
+`manul serve --cdp <url>` sets `cdp_endpoint` and means `--attach`, whatever
+`browser_mode` says, unless `--launch` is also given. Until 0.2.0 it meant
+attach only when nothing had set `browser_mode`: with `launch` in
+`manul.config.json` it launched a browser.
+
 - **`launch`** — the engine starts a fresh browser and owns its lifetime; it is
   closed when the session closes. `browser`, `channel`, `executable_path`,
   `browser_args`, `headless` apply.
@@ -324,7 +329,11 @@ The handshake must complete before the first hunt starts. Worker goroutines read
 the extension registries without synchronising against late arrivals, so a
 handler declared afterwards may or may not be seen. A peer has 60 seconds to
 announce `ready`; one that has neither done so nor exited by then is killed and
-the run does not start.
+the run does not start. A peer the engine gives up on is killed with its
+process group — on Unix the peer is started in a group of its own, so whatever
+it started goes too — and waited for. Until 0.2.0 only its pid was killed, a
+child it had started ran on, and the killed peer stayed a zombie for as long as
+the engine ran.
 
 **Then it inverts.** Once ready, every line the engine writes is an `invoke` and
 every line the peer writes is a reply — or a nested `page.eval` / `page.url`,
@@ -338,7 +347,8 @@ do. A peer needs no locking of its own.
 
 **Shutdown.** The engine closes the peer's stdin after the last `after_all`
 hook. The peer should read that EOF as "the run is over" and exit; one that does
-not is killed after ten seconds and its exit status reported.
+not is killed after ten seconds, with its process group, and its exit status
+reported.
 
 Failure behaviour is not uniform, deliberately:
 
@@ -373,7 +383,8 @@ version.
 
 ## Conformance
 
-`conformance/` drives every command in this table through both the one-shot CLI
-and `serve`, against local fixtures, and requires identical result payloads. A
-divergence between the two paths is a bug in `serve`, not an acceptable
-variation.
+Not checked yet. `conformance/` is meant to drive every command in this table
+through both the one-shot CLI and `serve`, against local fixtures, and require
+identical result payloads; it has not been written (`conformance/README.md`),
+so today nothing holds the two paths to the same payloads. A divergence between
+them is still a bug in `serve`, not an acceptable variation.
