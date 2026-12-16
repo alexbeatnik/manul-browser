@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {

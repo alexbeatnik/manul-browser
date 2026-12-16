@@ -12,7 +12,7 @@
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "generatedFrom": "pkg/runtime/debug.go :: shouldPause(), debugPrompt(), debugPromptTTY(), debugPromptPipe(), injectDebugModal(), debugHighlight(), explainStep(), buildExplainNextResult(), explainNextPayload; pkg/runtime/whatif.go :: WhatIfResult, evaluateWhatIf(), runWhatIfREPL(), pickWhatIfStep(), takeWhatIfReplacement(), isWhatIfSystemStep(); pkg/runtime/runtime.go :: runCommands() replacement loop; pkg/config/config.go :: DebugMode, BreakLines, ExplainMode",
 
   "config": {
@@ -85,7 +85,7 @@
       "format": "\\x00MANUL_DEBUG_VARS\\x00<json>\\n",
       "payload": "A flat JSON object of every runtime variable as it stands at this pause, name → string value, the most specific scope winning. {} when there are none.",
       "emittedOn": "The 'vars' command. The pause marker is re-emitted after it, as after every non-terminal command.",
-      "since": "0.1.3 — this file said 0.2.1, a version no engine had, from 0.1.3 to 0.2.0, and its own version stayed 0.2.1 while every other contract followed the engine. An engine without it treats 'vars' as any unknown token: it re-emits the pause marker and nothing else, so a driver may always ask and should simply not expect an answer."
+      "since": "0.1.3 — from 0.1.3 to 0.2.0 this file said 0.2.1, before any engine had that version, and its own version stayed 0.2.1 while every other contract followed the engine. An engine without it treats 'vars' as any unknown token: it re-emits the pause marker and nothing else, so a driver may always ask and should simply not expect an answer."
     },
     "commandSemantics": {
       "next":         "Pause again at the next step (appends a one-shot breakStep at idx+1). Empty line == next.",

@@ -283,11 +283,10 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
-## 📜 Release Notes: Unreleased
+## 📜 Release Notes: 0.2.1
 
-Not released yet; the version is still 0.2.0. An audit of 0.2.0 found
-the bugs below, and each fix comes with a test or an e2e hunt that fails
-on 0.2.0.
+Fixes. An audit of 0.2.0 found the bugs below, and each fix comes with a
+test or an e2e hunt that fails on 0.2.0.
 
 **Changes a suite may notice**
 
