@@ -240,6 +240,9 @@ func (s *Session) Close() error {
 	s.closed = true
 
 	var firstErr error
+	if s.rt != nil {
+		s.rt.Close()
+	}
 	if s.page != nil {
 		if err := s.page.Close(); err != nil {
 			firstErr = err
@@ -542,7 +545,7 @@ func (s *Session) RunSuiteFile(ctx context.Context, path string, globals map[str
 		}
 		rt := runtime.New(s.cfg, page, s.logger)
 		rt.SetGlobalVars(globals)
-		return rt, func() { _ = page.Close() }, nil
+		return rt, func() { rt.Close(); _ = page.Close() }, nil
 	})
 }
 

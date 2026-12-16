@@ -75,12 +75,13 @@ func sharedConn(ctx context.Context, endpoint string) (*bidi.Conn, error) {
 // never reported and every such wait timed out. WaitForResponse now only
 // listens; the subscription is here.
 func newBiDiPage(ctx context.Context, conn *bidi.Conn, contextID string) (*BiDiPage, error) {
-	if err := bidi.SubscribeEvents(ctx, conn, []string{bidi.ResponseCompleted}, []string{contextID}); err != nil {
+	netSub, err := bidi.SubscribeEvents(ctx, conn, []string{bidi.ResponseCompleted}, []string{contextID})
+	if err != nil {
 		return nil, fmt.Errorf("browser: subscribe %s: %w", bidi.ResponseCompleted, err)
 	}
 	// Best effort, as on CDP: see pagejs.RequestWatchFunction.
-	_ = bidi.AddPreloadScript(ctx, conn, pagejs.RequestWatchFunction, []string{contextID})
-	return &BiDiPage{conn: conn, contextID: contextID}, nil
+	preload, _ := bidi.AddPreloadScript(ctx, conn, pagejs.RequestWatchFunction, []string{contextID})
+	return &BiDiPage{conn: conn, contextID: contextID, netSub: netSub, preload: preload}, nil
 }
 
 // FirstPage attaches to the first top-level browsing context.
@@ -211,6 +212,15 @@ type BiDiPage struct {
 	// take away again.
 	intercept string
 	mockSub   *bidi.Subscription
+	// mockSubID is the browser's subscription to blocked requests, which
+	// the first MOCK made.
+	mockSubID string
+	// netSub and preload are the subscription to answered requests and the
+	// request watch's preload script that every page adds when it opens.
+	// The connection is the browser's: a page of a tab that outlives it
+	// (attached, or not isolated) left both behind, one more of each for
+	// every hunt a serve or a daemon ran there.
+	netSub, preload string
 	// release, when set, disposes of what the page was opened in: the user
 	// context of an IsolatedPage, with its tab.
 	release func()
@@ -374,10 +384,12 @@ func (p *BiDiPage) Mock(ctx context.Context, rule MockRule) error {
 		// event the one before it has to be ready for, and a blocked request
 		// nobody hears about is a page that never finishes loading.
 		sub := p.conn.Subscribe()
-		if err := bidi.SubscribeEvents(ctx, p.conn, []string{bidi.BeforeRequestSent}, []string{p.contextID}); err != nil {
+		subID, err := bidi.SubscribeEvents(ctx, p.conn, []string{bidi.BeforeRequestSent}, []string{p.contextID})
+		if err != nil {
 			sub.Close()
 			return fmt.Errorf("browser: subscribe %s: %w", bidi.BeforeRequestSent, err)
 		}
+		p.mockSubID = subID
 		intercept, err := bidi.AddIntercept(ctx, p.conn, p.contextID)
 		if err != nil {
 			sub.Close()
@@ -658,14 +670,22 @@ func (p *BiDiPage) Close() error {
 			p.release = nil
 		}()
 	}
-	if p.mockSub == nil {
-		return nil
-	}
-	p.mocks.clear()
-	p.mockSub.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), mockAnswerTimeout)
 	defer cancel()
-	err := bidi.RemoveIntercept(ctx, p.conn, p.intercept)
-	p.mockSub, p.intercept = nil, ""
+	var err error
+	if p.mockSub != nil {
+		// The intercept goes first, and the listener after it: a request the
+		// browser blocked in between had nobody to send it on, and the page
+		// waited for it until it closed. With no rule left, answerBlocked
+		// sends on whatever is still blocked.
+		p.mocks.clear()
+		err = bidi.RemoveIntercept(ctx, p.conn, p.intercept)
+		p.mockSub.Close()
+		_ = bidi.Unsubscribe(ctx, p.conn, p.mockSubID)
+		p.mockSub, p.intercept, p.mockSubID = nil, "", ""
+	}
+	_ = bidi.Unsubscribe(ctx, p.conn, p.netSub)
+	_ = bidi.RemovePreloadScript(ctx, p.conn, p.preload)
+	p.netSub, p.preload = "", ""
 	return err
 }

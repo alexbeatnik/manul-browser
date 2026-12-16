@@ -39,10 +39,11 @@ func LoadFile(dataPath string, huntDir string) ([]Row, error) {
 		return nil, fmt.Errorf("data file not found: %s (searched in hunt dir, ../data/, and CWD)", dataPath)
 	}
 
-	if filepath.Ext(resolved) == ".json" {
+	// users.CSV is as much a CSV file as users.csv; it was refused.
+	switch strings.ToLower(filepath.Ext(resolved)) {
+	case ".json":
 		return loadJSON(resolved)
-	}
-	if filepath.Ext(resolved) == ".csv" {
+	case ".csv":
 		return loadCSV(resolved)
 	}
 	return nil, fmt.Errorf("unsupported data file type: %s (use .json or .csv)", dataPath)

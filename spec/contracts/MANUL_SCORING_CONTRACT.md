@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {
@@ -129,7 +129,7 @@
     "exempt": "A control found by its position next to a matching label (restrictive pass 3): there the label carries the match and the control is ranked with an empty query, which scores no label, placeholder, aria-label, data-qa or id: those describe the control itself, not the caption it sits beside.",
     "restrictivePasses": "FILL, TYPE, SELECT and CHECK take the best match outright only if it is a control of their kind. Otherwise a match is a caption, and the control is the only one of that kind inside it if there is exactly one, else the nearest one beside it, taken when it scores clearly above the runner-up or sits clearly nearer the caption. A single control of the right kind that carries the target itself, if only in its class name, is not refused for a low score. CHECK, UNCHECK and VERIFY checked/NOT checked then narrow an element holding two or more checkboxes or radios — the caption's container, or a box ranked first beside siblings — to the one box captioned with the target, by its <label> or by the text that follows it up to the next box or line break; a container with several boxes and none so captioned fails the step with failure_reason not_found.",
     "numbers": "A number in the query must appear as a number of its own in the same text signal of the element: 'Under 4 minutes' does not match \"Under 3 minutes\", 'Page 1' does not match \"Page 10\". A number is a run of digits with any '.' or ',' separators inside it, standing as a word of its own — the 4 of \"4K\" and the 2 of \"button2\" are part of a word and are no number. MatchesQuery fails an element no signal of which carries every number of the query, and a text signal whose numbers disagree scores nothing in partial and word-overlap matching. Word overlap otherwise ignores one-character words, which is how YouTube's 'Under 4 minutes' filter used to click the 'Under 3 minutes' one.",
-    "roleWords": "A word that names a kind of control — button, link, field, checkbox, dropdown, tab, icon — says nothing about which one. When the query has such a word and other words besides, it is matched without them: 'Cross button' does not match \"Host button\", and 'Help link' matches a link reading \"Help\". A query that is only a role word is compared as it is."
+    "roleWords": "A word that names a kind of control — button, link, field, checkbox, dropdown, tab, icon — says nothing about which one. When the query ends with such words and has other words before them, it is matched without them: 'Cross button' does not match \"Host button\", and 'Help link' matches a link reading \"Help\". A role word before the end is part of the name: 'Link account' is not 'account'. Until 0.2.0 a role word anywhere was dropped, and 'Link account', not on the page yet, clicked an 'Account' button. A query that is only a role word is compared as it is."
   },
 
   "domScorer": {

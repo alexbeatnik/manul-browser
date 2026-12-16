@@ -26,6 +26,9 @@ func startMockCDP(t *testing.T) (wsURL string, eventsIn chan<- json.RawMessage, 
 	var (
 		mu       sync.Mutex
 		liveConn *websocket.Conn
+		// writeMu: an event and a reply are written from two goroutines, and
+		// a websocket takes one writer at a time.
+		writeMu sync.Mutex
 	)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +49,9 @@ func startMockCDP(t *testing.T) (wsURL string, eventsIn chan<- json.RawMessage, 
 				if c == nil {
 					return
 				}
+				writeMu.Lock()
 				_ = c.WriteMessage(websocket.TextMessage, ev)
+				writeMu.Unlock()
 			}
 		}()
 
@@ -64,7 +69,9 @@ func startMockCDP(t *testing.T) (wsURL string, eventsIn chan<- json.RawMessage, 
 			}
 			resp := msgResp{ID: req.ID, Result: json.RawMessage(`{"ok":true}`)}
 			b, _ := json.Marshal(resp)
+			writeMu.Lock()
 			_ = conn.WriteMessage(websocket.TextMessage, b)
+			writeMu.Unlock()
 		}
 	}))
 
@@ -703,5 +710,39 @@ func TestDiscovery_ABrowserThatNeverAnswersIsNotWaitedForForEver(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s: still waiting after 5s", name)
 		}
+	}
+}
+
+// A response whose address has a query matches the pattern of its path:
+// '/api/users' waited out its timeout for '/api/users?page=2'.
+func TestWaitForResponse_MatchesAnAddressWithAQuery(t *testing.T) {
+	wsURL, events, stop := startMockCDP(t)
+	defer stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := DialTarget(ctx, wsURL)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+
+	done := make(chan error, 1)
+	go func() { done <- WaitForResponse(ctx, c, "/api/users", 2*time.Second) }()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		c.subsMu.Lock()
+		n := len(c.eventSubs)
+		c.subsMu.Unlock()
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the wait never started listening")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	events <- json.RawMessage(`{"method":"Network.responseReceived","params":{"response":{"url":"https://x.test/api/users?page=2"}}}`)
+	if err := <-done; err != nil {
+		t.Fatalf("wait: %v", err)
 	}
 }

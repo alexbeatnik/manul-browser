@@ -103,16 +103,36 @@ func (rt *Runtime) followTabs(ctx context.Context) {
 }
 
 // pruneClosedTabs drops every tab that has been closed, so positions count
-// open tabs only.
+// open tabs only, and lets go of the page the Runtime attached to it.
 func (rt *Runtime) pruneClosedTabs(ctx context.Context) {
 	kept := rt.tabs[:0]
 	for _, p := range rt.tabs {
 		if t, ok := p.(browser.Tabbed); ok && t.TabClosed(ctx) {
+			if p != rt.origin {
+				_ = p.Close()
+			}
 			continue
 		}
 		kept = append(kept, p)
 	}
 	rt.tabs = kept
+}
+
+// Close lets go of every tab the Runtime followed: over CDP each is a socket
+// of its own, over BiDi a subscription and a preload script on the browser's
+// connection. Nothing closed them, and a serve session or a daemon kept one
+// more for every tab a hunt opened. The tabs themselves stay open, and the
+// page the Runtime was made with is its owner's to close. The Runtime is
+// back on that page afterwards.
+func (rt *Runtime) Close() {
+	for _, p := range rt.tabs {
+		if p != rt.origin {
+			_ = p.Close()
+		}
+	}
+	rt.tabs, rt.openerOf, rt.seenTabs, rt.tabsNoted = nil, nil, nil, false
+	rt.page = rt.origin
+	rt.invalidateSnapshot()
 }
 
 func (rt *Runtime) isOpenTab(p browser.Page) bool {

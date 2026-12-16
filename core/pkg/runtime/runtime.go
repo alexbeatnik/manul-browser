@@ -101,6 +101,9 @@ type Runtime struct {
 	openerOf  map[browser.Page]browser.Page
 	seenTabs  map[string]bool
 	tabsNoted bool
+	// origin is the page the Runtime was made with, which its owner closes;
+	// every other page in tabs the Runtime attached, and Close lets go of.
+	origin browser.Page
 }
 
 // New creates a new Runtime bound to the given Config, Page, and Logger.
@@ -112,6 +115,7 @@ func New(cfg config.Config, page browser.Page, logger *utils.Logger) *Runtime {
 	rt := &Runtime{
 		cfg:                  cfg,
 		page:                 page,
+		origin:               page,
 		logger:               logger,
 		vars:                 NewScopedVariables(),
 		pages:                pages.NewRegistry(""),
@@ -158,6 +162,11 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		return nil, fmt.Errorf("runtime: nil hunt")
 	}
 
+	// A hunt's @var: and its imports' are its own. A runtime that runs more
+	// than one — a session's — kept the last hunt's, and a hunt that set no
+	// role ran with the one before's.
+	rt.vars.ClearLevel(LevelMission)
+	rt.vars.ClearLevel(LevelImport)
 	for k, v := range hunt.Vars {
 		rt.vars.Set(k, v, LevelMission)
 	}
@@ -175,7 +184,12 @@ func (rt *Runtime) RunHunt(ctx context.Context, hunt *dsl.Hunt, rowVars ...map[s
 		}
 	}
 
+	// Relative paths — MOCK, UPLOAD, VERIFY VISUAL — are the hunt file's
+	// while it runs. A session's steps after a hunt went on finding theirs
+	// beside that file.
+	prevSource := rt.sourcePath
 	rt.sourcePath = hunt.SourcePath
+	defer func() { rt.sourcePath = prevSource }()
 
 	result := &explain.HuntResult{
 		HuntFile: hunt.SourcePath,
@@ -805,6 +819,26 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		// dropdown on the page whatever the step said.
 		qualified := cmd.NearAnchor != "" || cmd.OnRegion != "" || cmd.InsideContainer != "" || cmd.InsideRowText != ""
 
+		// The shortcuts click before any element is resolved, so a debug
+		// pause this step owes comes first, without a highlight: it came
+		// after resolution, which a shortcut that clicks never reaches, and
+		// the step ran without pausing.
+		shortcut := cmd.Type == dsl.CmdClick && !qualified &&
+			(isDropdownLikeQuery(targetPath) || isLikelyDropdownOptionQuery(targetPath))
+		if shortcut && rt.pendingDebugPause {
+			rt.pendingDebugPause = false
+			if dbgErr := rt.debugPrompt(ctx, cmd, rt.pendingDebugIdx); dbgErr != nil {
+				err = dbgErr
+				break
+			}
+		}
+		// What a shortcut's click sets off is waited for as a CLICK's is. It
+		// slept 300 or 200 ms, too long for a list that opens at once and too
+		// short for an option that asks the server.
+		if shortcut {
+			rt.armNavigationWatch(ctx)
+		}
+
 		if cmd.Type == dsl.CmdClick && !qualified && isDropdownLikeQuery(targetPath) {
 			handled, clickErr := rt.tryClickDropdownTriggerByLabel(ctx, targetPath)
 			rt.acted = rt.acted || handled || clickErr != nil
@@ -816,9 +850,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				res.ActionValue = targetPath
 				res.ProbeMetadata = map[string]any{"resolution_strategy": "dropdown-trigger-direct"}
 				rt.invalidateSnapshot()
-				if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-					err = waitErr
-				}
+				rt.settleNavigation(ctx)
 				break
 			}
 		}
@@ -834,9 +866,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				res.ActionValue = targetPath
 				res.ProbeMetadata = map[string]any{"resolution_strategy": "dropdown-option-direct"}
 				rt.invalidateSnapshot()
-				if waitErr := rt.page.Wait(ctx, 200*time.Millisecond); waitErr != nil {
-					err = waitErr
-				}
+				rt.settleNavigation(ctx)
 				break
 			}
 		}
@@ -1233,6 +1263,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			res.RankedCandidates = append(res.RankedCandidates, r.Explain)
 		}
 		destEl := rankedDest[0].Element
+		// Both are measured, and the drag made, in one frame. With the source
+		// in an iframe and the target around it, the target was looked for in
+		// the source's frame and the step failed with a script error saying
+		// it was not on the page.
+		if srcEl.FrameIndex != destEl.FrameIndex {
+			err = fmt.Errorf("DRAG '%s' into '%s': they are in different frames, and a drag goes from one element to another within one frame", sourcePath, dropPath)
+			res.FailureReason = explain.ReasonActionFailed
+			break
+		}
 
 		// Both centres in one measurement. Measuring them separately scrolls
 		// twice, and the first result is stale by the time the second returns.
@@ -1320,6 +1359,8 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 
 	case dsl.CmdScroll:
 		containerID := ""
+		// The container's own frame scrolls it.
+		scrollOn := rt.page
 		if cmd.ScrollContainer != "" {
 			res.TargetRequired = true
 			container := rt.resolveVariables(cmd.ScrollContainer)
@@ -1349,11 +1390,12 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				res.WinnerXPath = ranked[0].Element.XPath
 				res.WinnerScore = ranked[0].Explain.Score.Total
 				containerID = ranked[0].Element.XPath
+				scrollOn = rt.pageFor(ranked[0].Element)
 			}
 		}
 
 		rt.acted = true
-		if scroller, ok := rt.page.(interface {
+		if scroller, ok := scrollOn.(interface {
 			ScrollPage(context.Context, string, string) error
 		}); ok {
 			err = scroller.ScrollPage(ctx, cmd.ScrollDirection, containerID)
@@ -1369,7 +1411,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 					(document.evaluate("%s", document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue).scrollBy(0, %d)
 				`, strings.ReplaceAll(containerID, `"`, `\"`), amount)
 			}
-			_, err = rt.page.EvalJS(ctx, js)
+			_, err = scrollOn.EvalJS(ctx, js)
 		}
 		if err == nil {
 			rt.invalidateSnapshot()
@@ -1796,15 +1838,28 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			coll = rt.resolveVariables(cmd.ForEachCollection)
 		}
 		items := strings.Split(coll, ",")
+		// The loop's variable is the loop's own, as REPEAT's counter is: it
+		// was left at the last item, over a row's value of the same name
+		// and over an outer FOR EACH's.
+		prev, hadPrev := rt.vars.levels[LevelRow][cmd.ForEachVar]
+		set := false
 		for _, val := range items {
 			val = strings.TrimSpace(val)
 			if val == "" {
 				continue
 			}
 			rt.vars.Set(cmd.ForEachVar, val, LevelRow)
+			set = true
 			err = rt.runBody(ctx, cmd.Body, &res)
 			if err != nil {
 				break
+			}
+		}
+		if set {
+			if hadPrev {
+				rt.vars.Set(cmd.ForEachVar, prev, LevelRow)
+			} else {
+				delete(rt.vars.levels[LevelRow], cmd.ForEachVar)
 			}
 		}
 

@@ -404,7 +404,7 @@ If no match is found the engine **auto-populates** the file with `Auto: domain/p
 ## Testing expectations
 
 - **Default to `-race`:** `go test -race ./...`. CI runs race on every package.
-- **Real browsers:** `go test -tags e2e ./e2e/` runs every hunt in `core/e2e/testdata/hunts` on Chrome and Firefox against a local site; CI runs it with both required. A bug found on a live site gets its smallest local page there.
+- **Real browsers:** `go test -tags e2e -timeout 30m ./e2e/` runs every hunt in `core/e2e/testdata/hunts` on Chrome and Firefox against a local site; CI runs it with both required. A bug found on a live site gets its smallest local page there.
 - **Worker tests use `AdoptWorker`:** `pkg/worker/worker_test.go` dispatches 16
   hunts across 16 adopted workers with `MockPage`. That is the canonical
   pattern for verifying "no state bleed" when adding new Runtime state.

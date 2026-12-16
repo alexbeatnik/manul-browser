@@ -67,7 +67,7 @@ func cmdMap(args []string) error {
 			"  the structural view an agent uses to pick a target by its label.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := flagsOnly(fs, args); err != nil {
 		return err
 	}
 
@@ -109,7 +109,7 @@ func cmdSchema(args []string) error {
 			"  for LLM consumers.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := flagsOnly(fs, args); err != nil {
 		return err
 	}
 	return emitJSON(engineSchema())
@@ -141,17 +141,17 @@ func engineSchema() map[string]any {
 		"verbs": []schemaVerb{
 			{Verb: "NAVIGATE", Syntax: "NAVIGATE to <url>|'<page name>'", Note: "load a page; a name pages/ gives a page goes to its address"},
 			{Verb: "CLICK", Syntax: "Click the '<label>' button|link", Note: "click an element by label"},
-			{Verb: "DOUBLE CLICK", Syntax: "Double-click the '<label>'"},
-			{Verb: "RIGHT CLICK", Syntax: "Right-click the '<label>'"},
+			{Verb: "DOUBLE CLICK", Syntax: "DOUBLE CLICK the '<label>'"},
+			{Verb: "RIGHT CLICK", Syntax: "RIGHT CLICK the '<label>'"},
 			{Verb: "FILL", Syntax: "Fill '<label>' with '<value>'", Note: "set an input; follow with VERIFY"},
 			{Verb: "TYPE", Syntax: "Type '<value>' into '<label>'", Note: "keystroke-by-keystroke"},
 			{Verb: "SELECT", Syntax: "Select '<option>' from the '<label>' dropdown"},
 			{Verb: "CHECK", Syntax: "Check the checkbox for '<label>'"},
 			{Verb: "UNCHECK", Syntax: "Uncheck the checkbox for '<label>'"},
 			{Verb: "HOVER", Syntax: "Hover over the '<label>'"},
-			{Verb: "DRAG", Syntax: "Drag '<label>' to '<target>'"},
+			{Verb: "DRAG", Syntax: "DRAG '<label>' and drop it into '<target>'"},
 			{Verb: "PRESS", Syntax: "Press <key>", Note: "e.g. Press Enter"},
-			{Verb: "SCROLL", Syntax: "Scroll down|up|to '<label>'"},
+			{Verb: "SCROLL", Syntax: "SCROLL down|up [inside '<container>']", Note: "the window by a screen, or a scrolling box to its end"},
 			{Verb: "UPLOAD", Syntax: "Upload '<path>' to '<label>'"},
 			{Verb: "VERIFY", Syntax: "VERIFY '<label>' has value|text \"<expected>\"", Note: "hard assertion"},
 			{Verb: "VERIFY SOFTLY", Syntax: "VERIFY SOFTLY that '<label>' is present", Note: "non-fatal assertion"},

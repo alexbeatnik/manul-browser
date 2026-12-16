@@ -1,0 +1,6 @@
+@title: A role word that begins a name is part of the name
+STEP 1: 'Link account' is not 'Account'
+    NAVIGATE to @SITE@/role_words.html
+    CLICK the 'Link account' button
+    VERIFY that 'Linked' is present
+DONE.

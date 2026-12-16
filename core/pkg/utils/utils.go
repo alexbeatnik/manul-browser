@@ -2,7 +2,10 @@
 // Logger is defined in logger.go.
 package utils
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ResolutionError is returned when the targeting pipeline cannot resolve an element.
 type ResolutionError struct {
@@ -42,4 +45,14 @@ type ParseError struct {
 
 func (e *ParseError) Error() string {
 	return fmt.Sprintf("parse error at line %d (%q): %s", e.Line, e.Text, e.Message)
+}
+
+// WithScheme gives an address without a scheme https://. One with a scheme
+// keeps it: `manul scan` and `manul record` looked only for http and https,
+// and opened file:///page.html as https://file:///page.html.
+func WithScheme(url string) string {
+	if strings.Contains(url, "://") || strings.HasPrefix(url, "about:") || strings.HasPrefix(url, "data:") {
+		return url
+	}
+	return "https://" + url
 }

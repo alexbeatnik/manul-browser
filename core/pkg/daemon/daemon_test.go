@@ -1,14 +1,23 @@
 package daemon
 
 import (
+	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
+	"github.com/alexbeatnik/manul-browser/core/pkg/cdp"
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
+	"github.com/alexbeatnik/manul-browser/core/pkg/data"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
+	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
+	"github.com/alexbeatnik/manul-browser/core/pkg/runtime"
+	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
 func TestParseSchedule(t *testing.T) {
@@ -335,5 +344,83 @@ func TestDaemonLaunchOptions_TakeTheWholeBrowserConfig(t *testing.T) {
 	}
 	if opts.Browser != "chromium" || !opts.Headless || opts.Locale != "uk-UA" || !opts.PlayAudio {
 		t.Errorf("browser %q, headless %v, locale %q, play audio %v", opts.Browser, opts.Headless, opts.Locale, opts.PlayAudio)
+	}
+}
+
+// A scheduled hunt that does not parse is named on stderr, as one with a bad
+// @schedule is. It disappeared from the schedule without a word.
+func TestCollectScheduledHunts_AHuntThatDoesNotParseIsNamed(t *testing.T) {
+	dir := t.TempDir()
+	// A line longer than the reader takes is one way a hunt fails to parse.
+	long := "PRINT '" + strings.Repeat("x", 70*1024) + "'\n"
+	_ = os.WriteFile(filepath.Join(dir, "nightly.hunt"), []byte("@schedule: every 5 minutes\nSTEP 1:\n    "+long), 0644)
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = w
+	hunts, collectErr := CollectScheduledHunts(dir)
+	os.Stderr = stderr
+	_ = w.Close()
+	said, _ := io.ReadAll(r)
+
+	if collectErr != nil || len(hunts) != 0 {
+		t.Fatalf("got %d hunts, %v", len(hunts), collectErr)
+	}
+	if !strings.Contains(string(said), "nightly.hunt") {
+		t.Errorf("stderr does not name the hunt: %q", said)
+	}
+}
+
+func rowsHunt(t *testing.T, src string) *dsl.Hunt {
+	t.Helper()
+	h, err := dsl.Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SourcePath = "nightly.hunt"
+	return h
+}
+
+// A scheduled hunt that fails is run again as many times as retries says, as
+// `manul run` does. The daemon ran it once whatever retries said.
+func TestRunRows_RetriesAFailedRow(t *testing.T) {
+	cfg := config.Default()
+	cfg.Isolate = false
+	cfg.Retries = 2
+	var got []*explain.HuntResult
+	err := runRows(context.Background(), rowsHunt(t, "FROBNICATE the page\n"), []data.Row{nil}, cfg,
+		utils.NewLoggerTo(io.Discard, nil), &runtime.MockPage{}, nil, func(r *explain.HuntResult) { got = append(got, r) })
+	if err == nil {
+		t.Fatal("the hunt passed")
+	}
+	if len(got) != 1 || got[0].Attempts != 3 {
+		t.Fatalf("recorded %d result(s), attempts %v", len(got), got)
+	}
+}
+
+// unansweredPage is a page whose browser has stopped answering.
+type unansweredPage struct{ *runtime.MockPage }
+
+func (unansweredPage) Navigate(context.Context, string) error {
+	return fmt.Errorf("navigate: %w", cdp.ErrNoAnswer)
+}
+
+// A browser that does not answer ends the run: the rows after it are not
+// run on it. Each one waited out the browser in turn.
+func TestRunRows_ABrowserThatDoesNotAnswerEndsTheRun(t *testing.T) {
+	rows := []data.Row{{"n": "1"}, {"n": "2"}, {"n": "3"}}
+	cfg := config.Default()
+	cfg.Isolate = false
+	var got []*explain.HuntResult
+	err := runRows(context.Background(), rowsHunt(t, "NAVIGATE to http://x.test/\n"), rows, cfg,
+		utils.NewLoggerTo(io.Discard, nil), unansweredPage{&runtime.MockPage{}}, nil, func(r *explain.HuntResult) { got = append(got, r) })
+	if !browser.Unanswered(err) {
+		t.Fatalf("got %v", err)
+	}
+	if len(got) != 1 {
+		t.Errorf("%d rows ran on a browser that does not answer", len(got))
 	}
 }

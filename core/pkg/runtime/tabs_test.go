@@ -20,6 +20,7 @@ type tabbedMock struct {
 	tabs        map[string]*tabbedMock
 	opens       map[int]*tabbedMock
 	closesAfter int
+	released    int
 }
 
 func (m *tabbedMock) OpenedTabs(ctx context.Context) ([]browser.Tab, error) {
@@ -41,6 +42,9 @@ func (m *tabbedMock) closed() bool { return m.closesAfter > 0 && len(m.Clicks) >
 func (m *tabbedMock) TabClosed(ctx context.Context) bool { return m.closed() }
 
 func (m *tabbedMock) ActivateTab(ctx context.Context) error { return nil }
+
+// Close counts the times the page was let go of.
+func (m *tabbedMock) Close() error { m.released++; return nil }
 
 func runOn(t *testing.T, page browser.Page, src string) error {
 	t.Helper()
@@ -177,5 +181,51 @@ func TestTabs_ATabOpenedLateIsFollowedWhileVerifyWaits(t *testing.T) {
 	cfg.DefaultTimeout = 3 * time.Second
 	if err := runOnCfg(t, page, cfg, "CLICK the 'Open later' button\nVERIFY that 'Manul Plush' is present\n"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The Runtime lets go of the tabs it followed — a socket each over CDP — and
+// not of the page it was made with, which is its owner's: a tab that closed
+// itself when it is found closed, the rest on Close. Nothing closed them,
+// and a serve session or a daemon kept one for every tab a hunt opened.
+func TestTabs_TheRuntimeLetsGoOfTheTabsItFollowed(t *testing.T) {
+	popup := &tabbedMock{id: "popup", closesAfter: 1, MockPage: &MockPage{
+		URL:      "https://shop.test/signin",
+		Elements: []dom.ElementSnapshot{regEl(1, "button", "Authorize")},
+	}}
+	help := &tabbedMock{id: "help", MockPage: &MockPage{
+		URL:      "https://shop.test/help",
+		Elements: []dom.ElementSnapshot{regEl(1, "button", "Contact")},
+	}}
+	opener := &tabbedMock{id: "main", MockPage: &MockPage{
+		URL:      "https://shop.test/",
+		Elements: []dom.ElementSnapshot{regEl(1, "button", "Sign in"), regEl(2, "button", "Help")},
+	}}
+	opener.opens = map[int]*tabbedMock{1: popup, 2: help}
+	opener.tabs = map[string]*tabbedMock{"popup": popup, "help": help}
+
+	hunt, err := dsl.Parse(strings.NewReader("CLICK the 'Sign in' button\nCLICK the 'Authorize' button\nCLICK the 'Help' button\nCLICK the 'Contact' button\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := New(regConfig(), opener, utils.NewLoggerTo(nopWriter{}, nil))
+	if _, err := rt.RunHunt(context.Background(), hunt); err != nil {
+		t.Fatal(err)
+	}
+	if popup.released != 1 {
+		t.Errorf("the popup that closed itself was let go of %d times, want 1", popup.released)
+	}
+	if help.released != 0 || rt.Page() != help {
+		t.Fatalf("the open tab was let go of during the hunt (%d), or is not the page", help.released)
+	}
+	rt.Close()
+	if help.released != 1 {
+		t.Errorf("the followed tab was let go of %d times on Close, want 1", help.released)
+	}
+	if opener.released != 0 {
+		t.Errorf("the page the Runtime was made with was closed %d times; it is its owner's", opener.released)
+	}
+	if rt.Page() != opener {
+		t.Error("after Close the Runtime is not back on its own page")
 	}
 }

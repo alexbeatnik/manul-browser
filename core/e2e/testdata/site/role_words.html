@@ -1,0 +1,18 @@
+<!doctype html><html><head><title>Role words</title></head>
+<body style="font-family:sans-serif">
+<!-- 'Link account' is a name, and its first word is not the kind of
+     control. The query was matched with "link" taken out wherever it stood,
+     so 'Account' passed for 'Link account' while the real one was not on
+     the page yet. -->
+<button onclick="out.textContent='Account opened'">Account</button>
+<p id="out"></p>
+<script>
+var out = document.getElementById('out');
+setTimeout(function () {
+  var b = document.createElement('button');
+  b.textContent = 'Link account';
+  b.onclick = function () { out.textContent = 'Linked'; };
+  document.body.insertBefore(b, out);
+}, 1000);
+</script>
+</body></html>

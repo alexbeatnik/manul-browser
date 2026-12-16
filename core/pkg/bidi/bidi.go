@@ -9,6 +9,8 @@ import (
 	neturl "net/url"
 	"strings"
 	"time"
+
+	"github.com/alexbeatnik/manul-browser/core/pkg/pagejs"
 )
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -177,25 +179,63 @@ func Ready(ctx context.Context, c *Conn) error {
 
 // SubscribeEvents asks the browser to start sending the named events. BiDi
 // sends no events until this is called — a local Conn.Subscribe alone stays
-// silent. Passing contexts narrows the subscription to those pages.
-func SubscribeEvents(ctx context.Context, c *Conn, events []string, contexts []string) error {
+// silent. Passing contexts narrows the subscription to those pages. It
+// returns the subscription's id, for Unsubscribe; a Firefox older than
+// subscription ids returns none.
+func SubscribeEvents(ctx context.Context, c *Conn, events []string, contexts []string) (string, error) {
 	params := map[string]interface{}{"events": events}
 	if len(contexts) > 0 {
 		params["contexts"] = contexts
 	}
-	_, err := c.Call(ctx, "session.subscribe", params)
+	raw, err := c.Call(ctx, "session.subscribe", params)
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Subscription string `json:"subscription"`
+	}
+	_ = json.Unmarshal(raw, &res)
+	return res.Subscription, nil
+}
+
+// Unsubscribe ends the subscription SubscribeEvents returned the id of, and
+// no other: the connection is the browser's, and another page may want the
+// same events. An empty id does nothing.
+func Unsubscribe(ctx context.Context, c *Conn, id string) error {
+	if id == "" {
+		return nil
+	}
+	_, err := c.Call(ctx, "session.unsubscribe", map[string]interface{}{"subscriptions": []string{id}})
 	return err
 }
 
 // AddPreloadScript has the browser call functionDeclaration in every document
 // the given top-level contexts (and their frames) load from now on, before
-// any script of the document's own.
-func AddPreloadScript(ctx context.Context, c *Conn, functionDeclaration string, contexts []string) error {
+// any script of the document's own. It returns the script's id, for
+// RemovePreloadScript.
+func AddPreloadScript(ctx context.Context, c *Conn, functionDeclaration string, contexts []string) (string, error) {
 	params := map[string]interface{}{"functionDeclaration": functionDeclaration}
 	if len(contexts) > 0 {
 		params["contexts"] = contexts
 	}
-	_, err := c.Call(ctx, "script.addPreloadScript", params)
+	raw, err := c.Call(ctx, "script.addPreloadScript", params)
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Script string `json:"script"`
+	}
+	_ = json.Unmarshal(raw, &res)
+	return res.Script, nil
+}
+
+// RemovePreloadScript takes away a script AddPreloadScript added. An empty
+// id does nothing.
+func RemovePreloadScript(ctx context.Context, c *Conn, id string) error {
+	if id == "" {
+		return nil
+	}
+	_, err := c.Call(ctx, "script.removePreloadScript", map[string]interface{}{"script": id})
 	return err
 }
 
@@ -747,7 +787,7 @@ func WaitForResponse(ctx context.Context, c *Conn, contextID, urlPattern string,
 			if received.Context != contextID {
 				continue
 			}
-			if strings.HasSuffix(received.Response.URL, urlPattern) {
+			if pagejs.ResponseMatches(received.Response.URL, urlPattern) {
 				return nil
 			}
 		}

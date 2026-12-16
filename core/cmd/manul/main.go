@@ -24,6 +24,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -33,6 +34,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/agent"
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
@@ -55,10 +57,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.0"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.2.0`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.1"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.2.1`). Bump this
 // together with the tag.
-const version = "0.2.0"
+const version = "0.2.1"
 
 // afterAllTimeout bounds the after-all hooks of a run that was interrupted
 // or has finished: they run whatever happened, but not for ever.
@@ -154,12 +156,40 @@ func main() {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
-	case "help", "--help", "-h":
+	case "help", "--help", "-help", "-h":
 		printUsage()
 	default:
 		fmt.Fprintf(os.Stderr, "unknown subcommand: %q\n\n", firstArg)
 		printUsage()
 		os.Exit(1)
+	}
+}
+
+// listPages writes every address the pages/ registry names, site by site:
+// the JSON fragments' and the page files'. It printed the directory and a
+// hint to cat the fragments, whatever they held.
+func listPages(w io.Writer, reg *pages.Registry) {
+	entries := reg.Entries()
+	if len(entries) == 0 {
+		fmt.Fprintf(w, "No pages under %s: add a <site>.json fragment or a page file with @page:.\n", reg.Dir())
+		return
+	}
+	fmt.Fprintf(w, "Pages under %s:\n", reg.Dir())
+	for i := 0; i < len(entries); {
+		site := entries[i].Site
+		j, width := i, 0
+		for ; j < len(entries) && entries[j].Site == site; j++ {
+			width = max(width, utf8.RuneCountInString(entries[j].Key))
+		}
+		label := site
+		if site == pages.AnySite {
+			label = "any site"
+		}
+		fmt.Fprintf(w, "\n%s\n", label)
+		for _, e := range entries[i:j] {
+			fmt.Fprintf(w, "  %s%s  → %s\n", e.Key, strings.Repeat(" ", width-utf8.RuneCountInString(e.Key)), e.Name)
+		}
+		i = j
 	}
 }
 
@@ -177,8 +207,16 @@ var subcommands = map[string]bool{
 // isImplicitRun reports whether the first argument starts a run with no `run`
 // subcommand: a flag, or a target that is not also a subcommand's name.
 func isImplicitRun(arg string) bool {
+	if helpFlags[arg] {
+		return false
+	}
 	return strings.HasPrefix(arg, "-") || (!subcommands[arg] && looksLikeTarget(arg))
 }
+
+// helpFlags ask for the usage of every subcommand. They start with "-" as a
+// flag of run does, and were taken for one: `manul --help` printed run's
+// flags alone, and the case in main that prints the usage was never reached.
+var helpFlags = map[string]bool{"--help": true, "-help": true, "-h": true}
 
 // looksLikeTarget returns true if the argument appears to be a .hunt file,
 // a directory path, or "." — i.e. something to run directly.
@@ -852,6 +890,7 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 						on = fresh
 					}
 					rt := newRuntimeWithStreaming(cfg, on, logger, opts, gctx)
+					defer rt.Close()
 					return rt.RunHunt(ctx, hunt, row)
 				})
 				if runErr != nil {
@@ -1036,6 +1075,21 @@ func collectHuntFiles(target string) ([]string, error) {
 // or after positional arguments (Go's flag package stops at the first
 // non-flag, so both orders have to be handled here).
 // Mirrors cmdRun's re-parse loop; returns the positionals in order.
+// flagsOnly parses the flags of a command that takes no positional argument,
+// in any order, and refuses one. map, schema and serve parsed up to the first
+// word that was not a flag and dropped the rest without a word: `manul map
+// extra --tab shop` attached to the first tab.
+func flagsOnly(fs *flag.FlagSet, args []string) error {
+	positionals, err := parseInterleaved(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(positionals) > 0 {
+		return fmt.Errorf("%s: unexpected argument %q", fs.Name(), positionals[0])
+	}
+	return nil
+}
+
 func parseInterleaved(fs *flag.FlagSet, args []string) ([]string, error) {
 	var positionals []string
 	remaining := args
@@ -1110,6 +1164,7 @@ func cmdRunStep(args []string) error {
 	defer page.Close()
 
 	rt := runtime.New(cfg, page, logger)
+	defer rt.Close()
 	// A failed step still has a result, and it is the one a caller asked to
 	// see as JSON: print it, then let the error set the exit code.
 	result, err := rt.RunStep(ctx, step)
@@ -1388,20 +1443,21 @@ func cmdDaemon(args []string) error {
 	if passed["html-report"] {
 		cfg.HTMLReport = *htmlReport
 	}
+	// An engine the daemon cannot launch is refused now, as by run. It was
+	// found at each scheduled time, an error in the log and the daemon
+	// still up, running nothing.
+	if _, err := browser.NormalizeEngine(cfg.Browser); err != nil {
+		return err
+	}
 	logLevel := utils.LogLevelInfo
 	if cfg.Verbose {
 		logLevel = utils.LogLevelDebug
 	}
 	logger := utils.NewLogger(nil).WithLevel(logLevel)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	// Handle Ctrl+C gracefully.
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-sigCh
-		cancel()
-	}()
+	// Ctrl+C stops it, and once it has returned the signals are the
+	// process's again.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	return daemon.RunWithVars(ctx, dir, cfg, logger, runVars)
 }
 
@@ -1422,7 +1478,11 @@ func cmdRecord(args []string) error {
 		fs.Usage()
 		return err
 	}
-	return record.Run(context.Background(), url, out, *headless, *browserType)
+	// Ctrl+C stops the recording and closes the browser and its profile,
+	// rather than killing the engine with them still there.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return record.Run(ctx, url, out, *headless, *browserType)
 }
 
 // recordArgs reads `manul record <URL> [output_file]`: the contract's second
@@ -1525,10 +1585,7 @@ func cmdPages(args []string) error {
 	}
 	switch args[0] {
 	case "list":
-		reg := pages.NewRegistry("")
-		fmt.Printf("Page registry directory: %s\n", reg.Dir())
-		// Reload and dump a summary.
-		fmt.Println("(Use `cat pages/<site>.json` to inspect individual fragments)")
+		listPages(os.Stdout, pages.NewRegistry(""))
 	case "migrate":
 		if len(args) < 2 {
 			fmt.Fprintf(os.Stderr, "Usage: manul pages migrate <legacy-pages.json>\n")
@@ -1549,25 +1606,57 @@ func cmdPages(args []string) error {
 
 // cmdControls handles the `controls` subcommand.
 func cmdControls(args []string) error {
-	if len(args) < 1 {
-		fmt.Fprintf(os.Stderr, "Usage:\n  manul controls list\n")
-		return fmt.Errorf("subcommand required")
+	// list is the default, as the CLI contract says; with no subcommand this
+	// failed with "subcommand required".
+	if len(args) == 0 {
+		args = []string{"list"}
 	}
 	switch args[0] {
 	case "list":
-		list := runtime.ListCustomControls()
-		if len(list) == 0 {
-			fmt.Println("No custom controls registered.")
-			return nil
-		}
-		fmt.Printf("Registered custom controls (%d):\n", len(list))
-		for _, entry := range list {
-			fmt.Printf("  %-30s → %s\n", entry.Page, entry.Target)
-		}
+		return listControls(os.Stdout, args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown controls subcommand: %q\n\n", args[0])
-		fmt.Fprintf(os.Stderr, "Usage:\n  manul controls list\n")
+		fmt.Fprintf(os.Stderr, "Usage:\n  manul controls list [--hooks <file>]\n")
 		return fmt.Errorf("unknown controls subcommand")
+	}
+}
+
+// listControls writes the custom controls registered in this process, and
+// with --hooks those a hook script registers. This binary registers none of
+// its own — they come from a hook script or a program that embeds the engine
+// — so without --hooks the list was always empty, and said nothing of why.
+func listControls(w io.Writer, args []string) error {
+	fs := flag.NewFlagSet("controls list", flag.ContinueOnError)
+	script := fs.String("hooks", "", "hook script whose controls to list (manul_hooks.py, manul_hooks.mjs, or an executable)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("controls list: unexpected argument %q", fs.Arg(0))
+	}
+	if *script != "" {
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		host, err := hooks.Start(context.Background(), *script, serve.Options{EngineVersion: version, Config: cfg})
+		if err != nil {
+			return fmt.Errorf("--hooks: %w", err)
+		}
+		defer func() { _ = host.Close() }()
+	}
+	list := runtime.ListCustomControls()
+	if len(list) == 0 {
+		if *script != "" {
+			fmt.Fprintf(w, "%s registers no custom controls.\n", *script)
+		} else {
+			fmt.Fprintln(w, "No custom controls registered. This binary has none of its own: pass the hook script that registers them with --hooks.")
+		}
+		return nil
+	}
+	fmt.Fprintf(w, "Registered custom controls (%d):\n", len(list))
+	for _, entry := range list {
+		fmt.Fprintf(w, "  %-30s → %s\n", entry.Page, entry.Target)
 	}
 	return nil
 }
@@ -1589,7 +1678,7 @@ Usage:
   manul daemon <directory> [flags]     Run scheduled .hunt files continuously
   manul pages list                     List every site → pattern → label mapping under pages/
   manul pages migrate <file>           Split a legacy pages.json into pages/<site>.json fragments
-  manul controls list                  List all registered @custom_control handlers
+  manul controls list [--hooks <file>] List the custom controls a hook script registers
 
 Core Flags:
   --browser ENGINE    Browser engine: chromium (CDP, default) or firefox (WebDriver BiDi)

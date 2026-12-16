@@ -1,6 +1,9 @@
 # conformance/
 
-**Not started yet.** Blocked on `manul serve` in the same way `bindings/` is.
+**Not started.** Nothing blocks it any more — `manul serve` and both
+bindings exist — but until it is written nothing holds the paths below to the
+same bytes: the bindings' tests run against a fake engine, and `core/e2e`
+drives the CLI alone. The directory holds this README and nothing else.
 
 Not to be confused with `core/e2e`, which exists: that checks what the engine
 *does* in Chrome and Firefox, through the CLI alone. This is about every path

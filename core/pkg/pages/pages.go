@@ -237,6 +237,38 @@ func (r *Registry) matchIn(site, rawURL string) (string, bool) {
 	return bestName, best != ""
 }
 
+// Entry is one address the registry names: the site, the key within it — a
+// path, a page file's pattern, a regular expression or "Domain" — and the
+// page's name.
+type Entry struct {
+	Site, Key, Name string
+}
+
+// Entries is every address the registry names, by site and then by key.
+func (r *Registry) Entries() []Entry {
+	r.Reload()
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []Entry
+	for site, keys := range r.data {
+		for key, name := range keys {
+			out = append(out, Entry{Site: site, Key: key, Name: name})
+		}
+	}
+	for site, globs := range r.globs {
+		for _, g := range globs {
+			out = append(out, Entry{Site: site, Key: g.path, Name: g.name})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Site != out[j].Site {
+			return out[i].Site < out[j].Site
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
+}
+
 // PageDef is a page a page file describes (dsl.PageHeader).
 type PageDef struct {
 	Name string
@@ -442,19 +474,19 @@ func (r *Registry) autoPopulate(rawURL string) string {
 	// Read current on-disk fragment.
 	siteBlock := map[string]string{}
 	fragmentSite := siteRoot
+	// wrapped is the whole fragment when it is in the wrapped form, which can
+	// hold several sites: the address goes into its own site's block, and
+	// the others are written back as they were. A site other than the
+	// address's was taken at random — Go walks a map in no fixed order —
+	// and the fragment was rewritten with that one block, the rest lost.
+	var wrapped map[string]any
 	if data, readErr := os.ReadFile(fragmentPath); readErr == nil {
 		var raw map[string]any
 		if jsonErr := json.Unmarshal(data, &raw); jsonErr == nil {
 			if allDict(raw) && len(raw) > 0 {
-				// Wrapped form.
+				wrapped = raw
 				if _, ok := raw[siteRoot]; ok {
 					siteBlock = dictStringString(raw[siteRoot])
-				} else {
-					for k, v := range raw {
-						fragmentSite = k
-						siteBlock = dictStringString(v)
-						break
-					}
 				}
 			} else {
 				// Lean form.
@@ -493,6 +525,10 @@ func (r *Registry) autoPopulate(rawURL string) string {
 		payload := map[string]any{"site": fragmentSite}
 		for k, v := range siteBlock {
 			payload[k] = v
+		}
+		if wrapped != nil {
+			wrapped[siteRoot] = siteBlock
+			payload = wrapped
 		}
 		if data, marshalErr := json.MarshalIndent(payload, "", "    "); marshalErr == nil {
 			if tmp, err := os.CreateTemp(r.dir, ".fragment-*.tmp"); err == nil {

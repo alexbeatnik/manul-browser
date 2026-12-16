@@ -456,3 +456,32 @@ func TestDecodeRemoteValue_WindowIsItsContext(t *testing.T) {
 		t.Errorf("window = %#v, want its context id", items[0])
 	}
 }
+
+// A response whose address has a query matches the pattern of its path:
+// '/api/users' waited out its timeout for '/api/users?page=2'.
+func TestWaitForResponse_MatchesAnAddressWithAQuery(t *testing.T) {
+	m := startMockBrowser(t, nil)
+	c, ctx := dialMock(t, m)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- WaitForResponse(ctx, c, "ctx-1", "/api/users", 2*time.Second)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		c.subsMu.Lock()
+		n := len(c.eventSubs)
+		c.subsMu.Unlock()
+		if n > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the wait never started listening")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m.events <- json.RawMessage(`{"type":"event","method":"network.responseCompleted","params":{"context":"ctx-1","response":{"url":"https://x.test/api/users?page=2"}}}`)
+	if err := <-done; err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+}

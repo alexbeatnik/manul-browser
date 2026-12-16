@@ -1,0 +1,12 @@
+<!doctype html><html><head><title>Switches</title></head>
+<body style="font-family:sans-serif">
+<!-- A switch is a box too: role="switch", its state in aria-checked. CHECK
+     did not count it as one, and looked beside it for a box that is. -->
+<p><input type="checkbox" id="remember"><label for="remember">Remember me</label></p>
+<p><button type="button" role="switch" aria-checked="false" id="alerts">Email alerts</button></p>
+<script>
+document.getElementById('alerts').addEventListener('click', function () {
+  this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+});
+</script>
+</body></html>

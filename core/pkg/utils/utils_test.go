@@ -111,3 +111,20 @@ func TestParseError_Error(t *testing.T) {
 		})
 	}
 }
+
+// An address keeps the scheme it has. Only http and https were looked for,
+// and file:///page.html was scanned and recorded as https://file:///page.html.
+func TestWithScheme_KeepsTheSchemeAnAddressHas(t *testing.T) {
+	for in, want := range map[string]string{
+		"example.com/login":        "https://example.com/login",
+		"http://localhost:8000/":   "http://localhost:8000/",
+		"https://example.com":      "https://example.com",
+		"file:///tmp/page.html":    "file:///tmp/page.html",
+		"about:blank":              "about:blank",
+		"data:text/html,<p>hi</p>": "data:text/html,<p>hi</p>",
+	} {
+		if got := WithScheme(in); got != want {
+			t.Errorf("WithScheme(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

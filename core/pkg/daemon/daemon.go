@@ -19,6 +19,7 @@ import (
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
 	"github.com/alexbeatnik/manul-browser/core/pkg/data"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
+	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 	"github.com/alexbeatnik/manul-browser/core/pkg/report"
 	"github.com/alexbeatnik/manul-browser/core/pkg/runtime"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
@@ -157,6 +158,10 @@ func CollectScheduledHuntsWithVars(dir string, runVars map[string]string) ([]Sch
 		}
 		hunt, err := dsl.ParseFileWithVars(path, runVars)
 		if err != nil {
+			// A hunt that cannot be read is not scheduled, and says why, as one
+			// with a bad @schedule does. A mistyped @import made a scheduled
+			// hunt vanish without a word.
+			fmt.Fprintf(os.Stderr, "⚠️  %s: %v\n", d.Name(), err)
 			return nil
 		}
 		if hunt.Schedule != "" {
@@ -286,32 +291,58 @@ func executeHunt(ctx context.Context, hunt *dsl.Hunt, cfg config.Config, logger 
 		return fmt.Errorf("load data file %q: %w", hunt.DataFile, err)
 	}
 
+	isolated := func(ctx context.Context) (browser.Page, error) { return b.IsolatedPage(ctx) }
+	return runRows(ctx, hunt, rows, cfg, logger, page, isolated, func(result *explain.HuntResult) {
+		_ = report.AppendRunHistory("reports", result)
+		if cfg.HTMLReport {
+			_, _ = report.GenerateHTML(result, "reports")
+		}
+	})
+}
+
+// runRows runs hunt once for each row on page, or on a page of its own when
+// cfg.Isolate says so, and gives record every result.
+//
+// A failed row is run again up to cfg.Retries times, each attempt on a fresh
+// runtime, as `manul run` and the worker pool do; the daemon ran it once
+// whatever retries said. A browser that does not answer ends the run: the
+// rows after it are not run, and the next run at the hunt's time launches a
+// browser of its own. Each row waited out the browser in turn.
+func runRows(ctx context.Context, hunt *dsl.Hunt, rows []data.Row, cfg config.Config, logger *utils.Logger,
+	page browser.Page, isolated func(context.Context) (browser.Page, error), record func(*explain.HuntResult)) error {
 	var firstErr error
-	for _, row := range rows {
-		// Each row starts clean, as in `manul run` (config.Isolate).
-		on := page
-		if cfg.Isolate {
-			fresh, ierr := b.IsolatedPage(ctx)
-			if ierr != nil {
-				return fmt.Errorf("open a browser context for the hunt: %w", ierr)
+	for i, row := range rows {
+		result, err := runtime.RunWithRetries(ctx, cfg.Retries, func(attempt int) (*explain.HuntResult, error) {
+			if attempt > 1 {
+				logger.Warn("retry %d/%d for %s", attempt-1, cfg.Retries, filepath.Base(hunt.SourcePath))
 			}
-			on = fresh
-		}
-		rt := runtime.New(cfg, on, logger)
-		// A failed run is the one the history most needs, and RunHunt returns
-		// the partial result alongside its error.
-		result, err := rt.RunHunt(ctx, hunt, row)
-		if on != page {
-			_ = on.Close()
-		}
+			// Each row starts clean, as in `manul run` (config.Isolate).
+			on := page
+			if cfg.Isolate {
+				fresh, ierr := isolated(ctx)
+				if ierr != nil {
+					return nil, fmt.Errorf("%w: open a browser context for the hunt: %w", runtime.ErrNotRun, ierr)
+				}
+				defer fresh.Close()
+				on = fresh
+			}
+			rt := runtime.New(cfg, on, logger)
+			defer rt.Close()
+			// A failed run is the one the history most needs, and RunHunt
+			// returns the partial result alongside its error.
+			return rt.RunHunt(ctx, hunt, row)
+		})
 		if result != nil {
-			_ = report.AppendRunHistory("reports", result)
-			if cfg.HTMLReport {
-				_, _ = report.GenerateHTML(result, "reports")
-			}
+			record(result)
 		}
 		if err != nil && firstErr == nil {
 			firstErr = err
+		}
+		if browser.Unanswered(err) {
+			if left := len(rows) - i - 1; left > 0 {
+				logger.Error("the browser does not answer: %d row(s) of %s not run", left, filepath.Base(hunt.SourcePath))
+			}
+			break
 		}
 	}
 	return firstErr

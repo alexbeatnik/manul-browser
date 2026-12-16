@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -493,6 +494,40 @@ func TestRegistry_APageFileNamesItsPageOnASiteWithItsOwnFragment(t *testing.T) {
 	} {
 		if got := r.PageName(url); got != want {
 			t.Errorf("%s = %q, want %q", url, got, want)
+		}
+	}
+}
+
+// A fragment in the wrapped form can hold several sites. An address none of
+// them names went into one taken at random, and the fragment was written
+// back with that block alone: the other sites were gone from the disk.
+func TestRegistry_AutoPopulateKeepsEverySiteOfAWrappedFragment(t *testing.T) {
+	dir := t.TempDir()
+	frag := filepath.Join(dir, "x.test.json")
+	_ = os.WriteFile(frag, []byte(`{"https://x.test/": {"/a": "A"}, "https://x.test/shop/": {"/shop/b": "B"}}`), 0o644)
+
+	if got := NewRegistry(dir).LookupPageName("http://x.test/new"); !strings.HasPrefix(got, "Auto:") {
+		t.Fatalf("got %q", got)
+	}
+	data, err := os.ReadFile(frag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sites map[string]map[string]string
+	if err := json.Unmarshal(data, &sites); err != nil {
+		t.Fatalf("not a wrapped fragment any more: %v\n%s", err, data)
+	}
+	if sites["https://x.test/"]["/a"] != "A" || sites["https://x.test/shop/"]["/shop/b"] != "B" {
+		t.Errorf("a site was lost:\n%s", data)
+	}
+	if sites["http://x.test/"]["http://x.test/new"] == "" {
+		t.Errorf("the address is not under its own site:\n%s", data)
+	}
+
+	r := NewRegistry(dir)
+	for addr, want := range map[string]string{"https://x.test/a": "A", "https://x.test/shop/b": "B"} {
+		if got := r.LookupPageName(addr); got != want {
+			t.Errorf("%s is %q, want %q", addr, got, want)
 		}
 	}
 }

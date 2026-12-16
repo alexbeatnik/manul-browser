@@ -111,7 +111,8 @@ type Command struct {
 	// LineNum is the 1-based source line number in the .hunt file.
 	LineNum int
 
-	// StepBlock is the STEP label this command belongs to (if any).
+	// StepBlock is the STEP label this command belongs to (if any), or
+	// "[SETUP]" / "[TEARDOWN]" for a line of those blocks.
 	StepBlock string
 	// Tags filters execution to specific @tag values.
 	Tags []string
@@ -662,6 +663,15 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		cmd.Raw = trimmed
 		cmd.LineNum = i + 1
 		cmd.StepBlock = currentStep
+		// A line of [SETUP] or [TEARDOWN] belongs to that block, not to the
+		// STEP before it. A teardown after STEP 1 reported "STEP 1: …", and
+		// once a failed cleanup no longer failed the hunt, an editor showed
+		// STEP 1 failed in a hunt that had passed.
+		if inSetup {
+			cmd.StepBlock = "[SETUP]"
+		} else if inTeardown {
+			cmd.StepBlock = "[TEARDOWN]"
+		}
 		cmd.Tags = append([]string{}, currentTags...)
 		currentTags = nil
 
@@ -1374,7 +1384,9 @@ func parseCommandLine(line string) Command {
 			cmd.Type = CmdCallStep
 			cmd.CallStepName = stripPrefix(line, "RUN STEP ", "CALL ")
 		}
-		cmd.CallStepName = strings.TrimSpace(cmd.CallStepName)
+		// A block's name may be quoted, as a label is: USE 'Login' looked
+		// for a block named 'login' with its quotes.
+		cmd.CallStepName = unquote(strings.TrimSpace(cmd.CallStepName))
 
 	// ── DEBUGGING ─────────────────────────────────────────────────────────────
 	// DEBUG is the name the contract lists; PAUSE is its alias.
@@ -1617,11 +1629,16 @@ func firstQuotedOr(s string) string {
 }
 
 // splitLeadingQuoted splits s, which starts with a quoted text, into that text
-// and what follows it; ok is false when s does not start with one.
+// and what follows it; ok is false when s does not start with one. An empty
+// quote is a quoted text: FILL 'Email' with ” NEAR 'Billing' typed
+// "' NEAR 'Billing" and had no NEAR.
 func splitLeadingQuoted(s string) (q, after string, ok bool) {
 	s = strings.TrimSpace(s)
 	if s == "" || (s[0] != '\'' && s[0] != '"') {
 		return "", "", false
+	}
+	if len(s) >= 2 && s[1] == s[0] {
+		return "", s[2:], true
 	}
 	q = extractFirstQuoted(s)
 	end := 1 + len(q)
@@ -1901,6 +1918,20 @@ func isStepHeader(line, upper string) bool {
 // of every quoted span overwritten, so a keyword search cannot match inside a
 // label.
 func MaskQuoted(s string) string { return maskQuoted(s) }
+
+// Quote writes s as a quoted text that the parser reads back as s: in single
+// quotes, or in double quotes when an apostrophe in s would end a
+// single-quoted one — a text ending in an apostrophe, single-quoted, was read
+// back without it. Text with both kinds of such quote cannot be written
+// either way, and is single-quoted.
+func Quote(s string) string {
+	for _, q := range []string{"'", `"`} {
+		if quoted := q + s + q; extractFirstQuoted(quoted) == s {
+			return quoted
+		}
+	}
+	return "'" + s + "'"
+}
 
 // FirstQuoted returns the contents of the first quoted span in s — single or
 // double quotes, an apostrophe inside a word not ending it — or "" when there

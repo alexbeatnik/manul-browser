@@ -9,12 +9,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
+	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
+	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
 // RECORDER_JS runs in every document the page loads, before the document's
@@ -54,23 +57,37 @@ type Event struct {
 
 func eventToDSL(ev Event) string {
 	switch ev.Type {
+	// Labels and values are quoted as the parser reads them back
+	// (dsl.Quote): written between single quotes whatever they held, a value
+	// ending in an apostrophe lost it.
 	case "click":
-		target := fmt.Sprint(ev.Data["target"])
+		target := oneLine(fmt.Sprint(ev.Data["target"]))
 		tag := fmt.Sprint(ev.Data["tag"])
 		if strings.ToUpper(tag) == "A" {
-			return fmt.Sprintf("Click the '%s' link", target)
+			return fmt.Sprintf("Click the %s link", dsl.Quote(target))
 		}
-		return fmt.Sprintf("Click the '%s' button", target)
+		return fmt.Sprintf("Click the %s button", dsl.Quote(target))
 	case "fill":
-		target := fmt.Sprint(ev.Data["target"])
+		target := oneLine(fmt.Sprint(ev.Data["target"]))
 		value := fmt.Sprint(ev.Data["value"])
-		return fmt.Sprintf("Fill '%s' field with '%s'", target, value)
+		step := fmt.Sprintf("Fill %s field with %s", dsl.Quote(target), dsl.Quote(oneLine(value)))
+		if strings.ContainsAny(value, "\r\n") {
+			// A step is one line. The text area's line breaks split the
+			// step, and the half after the first was not a command.
+			step += "  # its line breaks are written as spaces"
+		}
+		return step
 	case "press":
 		key := fmt.Sprint(ev.Data["key"])
 		return fmt.Sprintf("PRESS %s", key)
 	default:
 		return ""
 	}
+}
+
+// oneLine is s with its line breaks as spaces.
+func oneLine(s string) string {
+	return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
 }
 
 func buildHunt(url string, events []Event) string {
@@ -112,9 +129,7 @@ func buildHunt(url string, events []Event) string {
 
 // Run is the entry point for `manul record <URL>`.
 func Run(ctx context.Context, url, outputFile string, headless bool, browserName string) error {
-	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		url = "https://" + url
-	}
+	url = utils.WithScheme(url)
 
 	opts := browser.DefaultLaunchOptions()
 	opts.Browser = browserName
@@ -167,7 +182,10 @@ func Run(ctx context.Context, url, outputFile string, headless bool, browserName
 
 	// Wait for user to press Enter
 	fmt.Println("\n   Recording… (press Enter to stop)")
-	bufio.NewReader(os.Stdin).ReadString('\n')
+	if err := waitForEnter(ctx, os.Stdin); err != nil {
+		stop()
+		return fmt.Errorf("recording stopped, nothing written: %w", err)
+	}
 	stop()
 
 	mu.Lock()
@@ -187,4 +205,21 @@ func Run(ctx context.Context, url, outputFile string, headless bool, browserName
 	fmt.Println(huntText)
 	fmt.Println(strings.Repeat("─", 60))
 	return nil
+}
+
+// waitForEnter returns when a line, or the end of the input, comes from in,
+// or with ctx's error when ctx ends first. The read went on after a
+// cancelled run, and the recording waited for a key that might never come.
+func waitForEnter(ctx context.Context, in io.Reader) error {
+	read := make(chan struct{})
+	go func() {
+		_, _ = bufio.NewReader(in).ReadString('\n')
+		close(read)
+	}()
+	select {
+	case <-read:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "generatedFrom": "pkg/config :: Config, jsonConfig, Default(), Load(), applyJSONFile(), overrideFromEnv(); pkg/pages :: Registry.LookupPageName(); pkg/runtime :: ScopedVariables",
 
   "configFile": {
@@ -224,7 +224,7 @@
       "type": "integer",
       "default": 0,
       "minimum": 0,
-      "description": "Number of times to retry a failed hunt file. Pass on retry marks status as 'flaky'.",
+      "description": "Number of times to retry a failed hunt file: by manul run, its --workers and manul daemon (until 0.2.0 the daemon ran a scheduled hunt once whatever it said). Pass on retry marks status as 'flaky'.",
       "cliFlag": "--retries"
     },
     {
@@ -316,7 +316,7 @@
       "Re-merges every pages/*.json fragment from disk on every call (live edits picked up instantly)",
       "Finds best-matching site block (longest-prefix wins across all fragments); a key of that block names the address first, then a key or pattern of the any-site ('*') fragment — a page file's /path or pattern — and the block's 'Domain' only after both. A site with a fragment of its own was looked up in it alone, so a page file's paths named nothing there and the site's Domain answered for every page.",
       "Within site block, the most specific of: the address itself; the address without its query and fragment; every other key that matches — a plain path key ('/login': starts with '/', no regular-expression characters, a dot is a dot) matches the path from its start, a whole segment at a time, except '/', which is the site's home page alone; a page file's @url pattern matches the whole path, and is as specific as its text without the '*', below a key as long; any other key matches as a regular expression, or failing that as a substring, of the address — the longest such key winning, and of keys as long the first in byte order; then the 'Domain' fallback. Two keys that matched one address used to name it at random, a path key matched anywhere in the address ('/admin' named /blog/admin-tips), and '/' named every page of its site. A JSON key with a '*' in it is a regular expression, as it always was.",
-      "Auto-populates an address on a site with no fragment by writing pages/<safe_netloc>.json: 'Domain' is 'Auto: <host>' and the address, without its query and fragment, is 'Auto: <host>/<path>'. It used to name the whole site after the first address it saw, query and all. The fragment is written to a temporary file and renamed into place, so a parallel worker never reads one half written. Lookups, and so writes, happen only for auto_annotate and `manul pages`."
+      "Auto-populates an address on a site with no fragment by writing pages/<safe_netloc>.json: 'Domain' is 'Auto: <host>' and the address, without its query and fragment, is 'Auto: <host>/<path>'. It used to name the whole site after the first address it saw, query and all. The fragment is written to a temporary file and renamed into place, so a parallel worker never reads one half written. A wrapped fragment stays wrapped: the address goes into the block of its own site, added if need be, and the file's other site blocks are written back as they were. Until 0.2.0 an address none of them named went into one taken at random and the fragment was rewritten with that block alone, the others lost. Lookups, and so writes, happen only for auto_annotate and `manul pages`."
     ],
     "introspection": {
       "cli": "manul pages list",

@@ -62,4 +62,19 @@ func TestCLI_ReadTextIsTheMCPToolsReadText(t *testing.T) {
 	if !strings.HasPrefix(region.Text, "Order") || !strings.Contains(region.Text, "chars truncated") || region.Selector != "h1" {
 		t.Errorf("read-text h1: %+v", region)
 	}
+
+	// Text nobody sees is not read, as VERIFY does not see it: a faded "in"
+	// was taken out of "login" wherever it stood first, and text at
+	// font-size 0 was read.
+	manul("run-step", "NAVIGATE to "+o.site+"/hidden_words.html")
+	var hidden struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(manul("read-text"), &hidden); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(hidden.Text, "Please login to continue") || !strings.Contains(hidden.Text, "The checkout is open") ||
+		strings.Contains(strings.ReplaceAll(hidden.Text, "checkout", ""), "out") {
+		t.Errorf("read-text of hidden words: %q", hidden.Text)
+	}
 }

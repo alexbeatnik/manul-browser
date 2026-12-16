@@ -132,7 +132,8 @@ type ExecutionResult struct {
 	Step string `json:"step"`
 	// StepIndex is the 0-based index of this command within its STEP block.
 	StepIndex int `json:"step_index"`
-	// StepBlock is the STEP N label this command belongs to (empty if ungrouped).
+	// StepBlock is the STEP N label this command belongs to (empty if
+	// ungrouped), or "[SETUP]" / "[TEARDOWN]" for a step of those blocks.
 	StepBlock string `json:"step_block,omitempty"`
 	// Block marks the result of an IF, REPEAT, WHILE or FOR EACH whose body
 	// ran: the body's steps are results of their own, so this one is left out

@@ -1,0 +1,9 @@
+@title: A switch is checked like a box
+STEP 1: role="switch"
+    NAVIGATE to @SITE@/switch.html
+    CHECK 'Email alerts'
+    VERIFY that 'Email alerts' is checked
+    VERIFY that 'Remember me' is NOT checked
+    UNCHECK 'Email alerts'
+    VERIFY that 'Email alerts' is NOT checked
+DONE.

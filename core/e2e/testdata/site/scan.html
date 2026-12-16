@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Scan</title>
+<style>
+  .swatch { font-size: 0; display: inline-block; }
+  .swatch span { display: inline-block; width: 17px; height: 17px; }
+  .layer { position: fixed; inset: 0; background: rgba(0,0,0,.5); padding-top: 120px; }
+  .box { background: #fff; padding: 16px; width: 320px; }
+</style></head>
+<body style="font-family:sans-serif">
+<!-- What manul scan drafts a step for is what a person can reach and read:
+     the page under an open window is inert, and a swatch's "hex" is drawn
+     at font-size 0. The full scan left both out; the draft scan did not. -->
+<main inert>
+  <h1>Shop</h1>
+  <button>Behind the window</button>
+  <a class="swatch" href="#orange"><span style="background:#FFA500">hex</span></a>
+  <a href="#cart">Open cart</a>
+</main>
+<div class="layer"><div class="box" role="dialog" aria-modal="true" aria-label="Cookies">
+  <p>We use cookies.</p>
+  <button>Accept cookies</button>
+  <a href="#silver"><span style="font-size:0">hex</span>Silver</a>
+</div></div>
+</body></html>

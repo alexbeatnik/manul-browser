@@ -138,14 +138,14 @@ func EvaluateInSession(ctx context.Context, c *Conn, sessionID string, contextID
 }
 
 // CallFunctionOn calls a JS function string with a JSON-serialized argument.
-func CallFunctionOn(ctx context.Context, c *Conn, objectId string, arg interface{}) (interface{}, error) {
-	// objectId is the function source; it is evaluated (and, with an arg,
-	// invoked) in the default execution context.
+// fn is the function's source, not a CDP objectId, whatever the name says: it
+// is evaluated (and, with an arg, invoked) in the default execution context.
+func CallFunctionOn(ctx context.Context, c *Conn, fn string, arg interface{}) (interface{}, error) {
 	var expr string
 	if arg == nil {
-		expr = objectId
+		expr = fn
 	} else {
-		expr = fmt.Sprintf("(%s)(%s)", objectId, MustMarshalString(arg))
+		expr = fmt.Sprintf("(%s)(%s)", fn, MustMarshalString(arg))
 	}
 	res, err := c.Call(ctx, "Runtime.evaluate", map[string]interface{}{
 		"expression":    expr,
@@ -650,7 +650,8 @@ func Screenshot(ctx context.Context, c *Conn) ([]byte, error) {
 	return wrap.Data, nil
 }
 
-// WaitForResponse waits for a network response whose URL matches the given pattern.
+// WaitForResponse waits for a network response whose URL matches the given
+// pattern, as pagejs.ResponseMatches decides.
 func WaitForResponse(ctx context.Context, c *Conn, urlPattern string, timeout time.Duration) error {
 	// Open the channel before asking for events, as the BiDi backend does: a
 	// response that lands between the two has nowhere to go, and the wait then
@@ -686,12 +687,9 @@ func WaitForResponse(ctx context.Context, c *Conn, urlPattern string, timeout ti
 						URL string `json:"url"`
 					} `json:"response"`
 				}
-				if err := json.Unmarshal(event.Params, &received); err == nil {
-					// Extremely simple suffix/substring match
-					if len(received.Response.URL) >= len(urlPattern) &&
-						received.Response.URL[len(received.Response.URL)-len(urlPattern):] == urlPattern {
-						return nil
-					}
+				if err := json.Unmarshal(event.Params, &received); err == nil &&
+					pagejs.ResponseMatches(received.Response.URL, urlPattern) {
+					return nil
 				}
 			}
 		}

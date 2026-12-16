@@ -23,23 +23,23 @@ scorer — **never** CSS/XPath. Always quote labels: `Click the 'Login' button`.
 |------|--------|
 | `NAVIGATE` | `NAVIGATE to <url>` |
 | `CLICK` | `Click the '<label>' button` / `link` |
-| `DOUBLE_CLICK` | `Double-click the '<label>'` |
-| `RIGHT_CLICK` | `Right-click the '<label>'` |
+| `DOUBLE_CLICK` | `DOUBLE CLICK the '<label>'` |
+| `RIGHT_CLICK` | `RIGHT CLICK the '<label>'` |
 | `FILL` | `Fill '<label>' with '<value>'` |
 | `TYPE` | `Type '<value>' into '<label>'` |
 | `SELECT` | `Select '<option>' from the '<label>' dropdown` |
 | `CHECK` / `UNCHECK` | `Check the checkbox for '<label>'` |
 | `HOVER` | `Hover over the '<label>'` |
-| `DRAG` | `Drag '<label>' to '<target>'` |
+| `DRAG` | `DRAG '<label>' and drop it into '<target>'` |
 | `PRESS` | `Press <key>` (e.g. `Press Enter`) |
-| `SCROLL` | `Scroll down` / `up` / `to '<label>'` |
+| `SCROLL` | `SCROLL down` / `up`, optionally `inside '<container>'` |
 | `UPLOAD_FILE` | `Upload '<path>' to '<label>'` |
 | `VERIFY` | `VERIFY '<label>' has value\|text "<expected>"` |
 | `VERIFY_SOFT` | non-fatal `VERIFY` |
 | `EXTRACT` | `EXTRACT '<label>' into {var}` |
 | `WAIT` | `WAIT <seconds>` |
-| `WAIT_FOR` | `WAIT_FOR '<label>'` |
-| `WAIT_FOR_RESPONSE` | `WAIT_FOR_RESPONSE <url-substr>` |
+| `WAIT_FOR` | `Wait for '<label>' to be visible\|hidden` |
+| `WAIT_FOR_RESPONSE` | `WAIT FOR RESPONSE <url-substr>` |
 | `SET` | `SET {var} = <value>` |
 | `PRINT` | `PRINT <text\|{var}>` |
 | `SCREENSHOT` | `SCREENSHOT` |

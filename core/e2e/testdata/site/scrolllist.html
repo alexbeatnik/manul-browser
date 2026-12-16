@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Messages</title></head>
+<body style="font-family:sans-serif">
+<div id="list" role="log" aria-label="Messages" style="height:120px;overflow:auto;border:1px solid #888">
+  <p>Message 1</p><p>Message 2</p><p>Message 3</p><p>Message 4</p><p>Message 5</p>
+  <p>Message 6</p><p>Message 7</p><p>Message 8</p><p>Message 9</p><p>Message 10</p>
+</div>
+<p id="state">list at the top</p>
+<script>
+document.getElementById('list').addEventListener('scroll', function () {
+  document.getElementById('state').textContent = 'list scrolled';
+});
+</script>
+</body></html>
