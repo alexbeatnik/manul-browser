@@ -283,6 +283,33 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
+## 📜 Release Notes: Unreleased
+
+Not released yet; the version is still 0.2.1.
+
+**Fixes**
+
+- **CHECK and UNCHECK act on the switch itself, not a box beside it.** A
+  switch in a row of its own (`<div><span>Bluetooth</span><button
+  role="switch">`), or a `<div role="switch">`, next to a real checkbox:
+  `CHECK 'Bluetooth'` ticked the checkbox, and the step passed with the
+  log naming Bluetooth. 0.2.1's fix for switches covered only a switch
+  with no `<div>` around it, and so did its test. The same holds for an
+  element with `role="checkbox"` or `role="radio"`. Found running a
+  real app's suite on 0.2.1.
+- **A failed VERIFY tells an MCP client what it found.** "target 'Wi-Fi'
+  expected state checked, actual state unchecked", as the CLI says. Every
+  failed VERIFY but a field's was told as "the expected text or state is
+  not on the page": also `is NOT present`, which fails because the text is
+  there, and a check of which page is open.
+
+**Tests**
+
+- e2e hunt: `switch_in_div`, a switch in a row and a `<div>` switch, each
+  beside a checkbox; both fail on 0.2.1.
+- `TestDescribeForLLM_SaysWhatAStepReadAndWhatAFieldHolds` covers a state,
+  text that should not be there and the page's name.
+
 ## 📜 Release Notes: 0.2.1
 
 Fixes. An audit of 0.2.0 found the bugs below, and each fix comes with a

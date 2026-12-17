@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Switch in a div</title>
+<!-- A switch in a row of a form, a box in the row before. The switch is a
+     control of its own, and CHECK looked past it, for the nearest <div>
+     (the switch's row, or the switch itself when it is a <div>) and took
+     the first box in what holds it: CHECK 'Bluetooth' ticked 'Сповіщення'
+     and passed, the log naming Bluetooth. -->
+<form>
+  <div class="row"><label><input type="checkbox" id="n"> Сповіщення</label></div>
+  <div class="row"><span>Bluetooth</span>
+    <button type="button" id="b" role="switch" aria-checked="false" aria-label="Bluetooth"></button></div>
+  <div id="w" role="switch" aria-checked="false" tabindex="0">Wi-Fi</div>
+</form>
+<script>
+for (const s of [b, w]) {
+  s.addEventListener('click', () => s.setAttribute('aria-checked', s.getAttribute('aria-checked') === 'true' ? 'false' : 'true'));
+}
+</script>

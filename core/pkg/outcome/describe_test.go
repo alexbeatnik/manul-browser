@@ -130,7 +130,18 @@ func TestDescribeForLLM_SaysWhatAStepReadAndWhatAFieldHolds(t *testing.T) {
 		{StepOutcome{Step: "VERIFY 'Qty' field has value '2'", Action: "verify_field", Reason: ReasonVerifyFailed,
 			Error: `verification failed: 'Qty' has value "1", expected "2"`}, `Why: 'Qty' has value "1", expected "2".`},
 		{StepOutcome{Step: "VERIFY that 'Done' is present", Action: "verify", Reason: ReasonVerifyFailed,
-			Error: "verification failed: 'Done' is not present"}, "is not on the page"},
+			Error: "verification failed: 'Done' is not present"}, "Why: 'Done' is not present."},
+		// "Not on the page" was said of every one of these too: of a switch
+		// that was there and off, and of text that was there and should not be.
+		{StepOutcome{Step: "VERIFY that 'Wi-Fi' is checked", Action: "verify", Reason: ReasonVerifyFailed,
+			Error: "verification failed: target 'Wi-Fi' expected state checked, actual state unchecked"},
+			"Why: target 'Wi-Fi' expected state checked, actual state unchecked."},
+		{StepOutcome{Step: "VERIFY that 'Error' is NOT present", Action: "verify", Reason: ReasonVerifyFailed,
+			Error: "verification failed: 'Error' is present, but expected NOT to be"}, "Why: 'Error' is present, but expected NOT to be."},
+		{StepOutcome{Step: "VERIFY that the page is 'Cart'", Action: "verify", Reason: ReasonVerifyFailed,
+			Error: "verification failed: the page is not 'Cart': it is 'Login' (https://x/login)"}, "Why: the page is not 'Cart': it is 'Login' (https://x/login)."},
+		{StepOutcome{Step: "VERIFY that 'Done' is present", Action: "verify", Reason: ReasonVerifyFailed},
+			"Why: the expected text or state is not on the page."},
 	} {
 		if out := tc.o.DescribeForLLM(); !strings.Contains(out, tc.want) {
 			t.Errorf("%s: want %q in\n%s", tc.o.Step, tc.want, out)

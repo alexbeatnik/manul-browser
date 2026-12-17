@@ -1,0 +1,13 @@
+@title: A switch inside a div is not the box beside it
+STEP 1: role="switch" in a row
+    NAVIGATE to @SITE@/switch_in_div.html
+    CHECK 'Bluetooth'
+    VERIFY that 'Bluetooth' is checked
+    VERIFY that 'Сповіщення' is NOT checked
+STEP 2: role="switch" on a div
+    CHECK 'Wi-Fi'
+    VERIFY that 'Wi-Fi' is checked
+    VERIFY that 'Сповіщення' is NOT checked
+    UNCHECK 'Wi-Fi'
+    VERIFY that 'Wi-Fi' is NOT checked
+DONE.

@@ -66,13 +66,14 @@ func (o StepOutcome) DescribeForLLM() string {
 	case ReasonTimeout:
 		b.WriteString("\n  Why: the page took too long to respond. It may still have loaded — check what page is open now before retrying.")
 	case ReasonVerifyFailed:
-		// A field check found the field: what it holds is the answer. "Not
-		// on the page" sent the model looking for text that was there.
-		if o.Action == "verify_field" && strings.Contains(o.Error, " has ") {
-			fmt.Fprintf(&b, "\n  Why: %s.", strings.TrimPrefix(o.Error, "verification failed: "))
-		} else {
-			b.WriteString("\n  Why: the expected text or state is not on the page.")
+		// What the check found is the answer: the value a field holds, the
+		// state a switch is in, text that is there and should not be. "Not
+		// on the page" sent the model looking for what was there.
+		why := strings.TrimPrefix(o.Error, "verification failed: ")
+		if why == "" {
+			why = "the expected text or state is not on the page"
 		}
+		fmt.Fprintf(&b, "\n  Why: %s.", why)
 	default:
 		if o.Error != "" {
 			fmt.Fprintf(&b, "\n  Why: %s", o.Error)
