@@ -78,3 +78,58 @@ func TestCLI_ReadTextIsTheMCPToolsReadText(t *testing.T) {
 		t.Errorf("read-text of hidden words: %q", hidden.Text)
 	}
 }
+
+// manul map lists what a person can reach. Found testing gryf: the map
+// listed the controls of a closed <details> menu, left out the <summary>
+// that opens it, and called a slider a textbox.
+func TestCLI_MapListsAClosedMenusButtonAndNotItsContents(t *testing.T) {
+	o := &origins{}
+	o.site = serve(t, o)
+	names, required := browsers()
+	if !slices.Contains(names, "chromium") {
+		t.Skip("the agent commands attach over CDP")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	chrome, err := browser.LaunchChrome(ctx, browser.LaunchOptions{Headless: true})
+	if err != nil {
+		if !required && strings.Contains(err.Error(), "not found") {
+			t.Skipf("chrome is not installed: %v", err)
+		}
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = chrome.Close() })
+	manul := func(args ...string) []byte {
+		t.Helper()
+		out, err := exec.CommandContext(ctx, binary, append(args, "--cdp", chrome.Endpoint())...).Output()
+		if err != nil {
+			t.Fatalf("manul %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return out
+	}
+	manul("run-step", "NAVIGATE to "+o.site+"/closed_menu.html")
+	var pm struct {
+		Groups []struct {
+			Elements []struct{ Label, Role string } `json:"elements"`
+		} `json:"groups"`
+	}
+	out := manul("map")
+	if err := json.Unmarshal(out, &pm); err != nil {
+		t.Fatal(err)
+	}
+	roles := map[string]string{}
+	for _, g := range pm.Groups {
+		for _, e := range g.Elements {
+			roles[e.Label] = e.Role
+		}
+	}
+	if roles["Гітара в навушниках"] != "button" {
+		t.Errorf("the menu's <summary> is not a button on the map: %s", out)
+	}
+	if roles["Гучність"] != "slider" {
+		t.Errorf("the slider is %q on the map: %s", roles["Гучність"], out)
+	}
+	if _, listed := roles["Тільки в меню"]; listed {
+		t.Errorf("the closed menu's contents are on the map: %s", out)
+	}
+}

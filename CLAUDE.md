@@ -365,10 +365,14 @@ the same against "Allergy info", a tie above the bar at which ties are refused,
 so the cookie banner got the click. A match may end inside a word only when
 the query's last word has four letters or more — a stem: 'Product' →
 "Products", 'Work' → "Workshop" — and a number never runs on into a longer one.
-VERIFY does not take the word rules, only the number one: its page text is
-innerText, which glues neighbouring inline elements ("Deep button" + "inner
-clicked" = "Deep buttoninner clicked"), and the frame hunts failed the moment
-it required a word start.
+VERIFY takes the start rule and the number one, not the end rule: 'Рок' is
+not in «Уроки», 'Work' is in "Workshop". Its page text is innerText, which
+glues neighbouring inline elements ("Deep button" + "inner clicked" = "Deep
+buttoninner clicked"), and the frame hunts failed the moment it required a
+word start on that text alone. The visible-text probe marks (`\x01`) where
+one text node begins against a word of the one before it, and `pageShows`
+counts a mark as a word start and reads the text without them; anything
+that shows the page text strips them (`glueMark`).
 
 **An empty query matches everything.** Pass 3 ranks the controls beside a
 caption with `""`, and `strings.Contains(x, "")` is true — every labelled field

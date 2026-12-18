@@ -303,12 +303,54 @@ Not released yet; the version is still 0.2.1.
   not on the page": also `is NOT present`, which fails because the text is
   there, and a check of which page is open.
 
+Found testing gryf, a single-page app with its own `gryf://` scheme:
+
+- **What a closed `<details>` holds is not on the page.** Chrome and
+  Firefox lay it out, at coordinates of their own, so a closed menu in the
+  header that held a button of the page's name was chosen over the page's:
+  on Chrome CLICK passed with nothing on the page clicked, on Firefox it
+  failed out of the viewport. The snapshot and the map leave out an
+  element with a box that `checkVisibility()` calls not drawn.
+- **map lists a `<summary>` as a button and a range input as a slider**
+  (`[slider — FILL]`). The menu's `<summary aria-label>` was missing from
+  the map and a slider was a textbox.
+- **WAIT FOR sees the text of an `<output>`**, as VERIFY always did.
+- **VERIFY … has value reads the field its target names.** A list inside
+  its label, the caption in a `<span>`: the span ranked first, and the field
+  beside a caption that was read was the page's only text field ('Нота',
+  "A3").
+- **NEAR, ON and INSIDE pick VERIFY's field.** `VERIFY 'Навушники' field
+  has value 'M-Track Solo' NEAR 'Точність такту'` took everything after HAS
+  for the expected value.
+- **pages/ keeps the route after the '#'.** `{site}/#/` and `{site}/#/sound`
+  were one address, and the file read last named both; a path names its
+  page on any site with a scheme and a host (`gryf://app`), not only http
+  and https; NAVIGATE goes to a page's first address on the site open now.
+  A page with no address to go to says why — an `@url` such as
+  `{app}/#/stats` that is not an address is named — where it always blamed
+  a JSON fragment.
+- **run-step takes `--timeout`**, as run does.
+- **VERIFY finds text where a word begins.** It was a substring search, so
+  `'Рок' is NOT present` failed on a list of «Уроки», and 'Shop' was present
+  in "Workshop". Where one element's text begins counts as a word start too,
+  though innerText glues it to the word before ("Deep button" + "inner
+  clicked"); the end of a match is not held to a word, so 'Work' is still in
+  "Workshop".
+
 **Tests**
 
 - e2e hunt: `switch_in_div`, a switch in a row and a `<div>` switch, each
   beside a checkbox; both fail on 0.2.1.
 - `TestDescribeForLLM_SaysWhatAStepReadAndWhatAFieldHolds` covers a state,
   text that should not be there and the page's name.
+- e2e hunts `closed_menu`, `output_wait`, `verify_field_select` and
+  `word_start`;
+  `TestCLI_MapListsAClosedMenusButtonAndNotItsContents`; run-step
+  `--timeout` in `TestCLI_AgentCommandsReadTheConfig`. Each fails on 0.2.1.
+- Unit: `pkg/runtime/regressions_022_test.go` (VERIFY field beside a
+  caption and with NEAR, NAVIGATE on `gryf://` routes and the reason for no
+  address), `TestRegistry_ARouteAfterTheHashNamesAPage`, and the VERIFY
+  qualifier cases in `pkg/dsl`.
 
 ## 📜 Release Notes: 0.2.1
 

@@ -1078,11 +1078,20 @@ func parseCommandLine(line string) Command {
 			if hasIdx >= 0 {
 				cmd.VerifyFieldKind = strings.ToLower(kind)
 				after := strings.TrimSpace(rest[hasIdx+len(hasKind):])
-				cmd.Value = unquote(after)
 				before := stripPrefix(strings.TrimSpace(rest[:hasIdx]), "THAT THE ", "THAT ", "THE ")
 				cmd.Target = extractFirstQuoted(before)
 				if cmd.Target == "" {
-					cmd.Target, _, _ = parseTarget(before)
+					cmd.Target, _, _ = parseTarget(before[:qualifierStart(before)])
+				}
+				// Qualifiers as FILL takes them: before HAS, or after a quoted
+				// value. 'M-Track Solo' NEAR 'Точність такту' was all value,
+				// and NEAR was on nothing.
+				cmd = parseQualifiers(cmd, before)
+				if q, tail, ok := splitLeadingQuoted(after); ok {
+					cmd.Value = q
+					cmd = parseQualifiers(cmd, " "+tail)
+				} else {
+					cmd.Value = unquote(after)
 				}
 				break
 			}

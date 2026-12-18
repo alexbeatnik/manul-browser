@@ -88,7 +88,10 @@ func (r *Registry) Reload() {
 	aliases := map[string]bool{}
 	for _, h := range dsl.ReadPageHeaders(r.dir) {
 		def := PageDef{Name: h.Name, Expect: h.Expect, URLs: h.URLs, Path: h.Path}
-		goesTo := false
+		// NAVIGATE goes to the first address on each site: the same page at
+		// gryf://app and at localhost is gone to on the one open now. With
+		// one first address for the file, it went to gryf:// from localhost.
+		goesTo := map[string]bool{}
 		for _, u := range h.URLs {
 			site, key, glob, ok := pageAddress(u)
 			if !ok {
@@ -103,10 +106,10 @@ func (r *Registry) Reload() {
 				continue
 			}
 			merged[site][key] = h.Name
-			if goesTo {
+			if goesTo[site] {
 				aliases[site+"\n"+key] = true
 			}
-			goesTo = true
+			goesTo[site] = true
 		}
 		defs[foldName(h.Name)] = def
 	}
@@ -145,7 +148,11 @@ func (r *Registry) Reload() {
 //  1. Reload registry from disk on every call so manual edits are picked up.
 //  2. Find best-matching site block by longest-prefix against URL scheme+host+path.
 //  3. Within site block, the most specific of:
-//     a. The address itself, then the address without its query and fragment.
+//     a. The address itself, then the address without its query and with
+//     its route — a fragment that starts with "/" or "!/", as a single-page
+//     app keeps its screens (gryf://app/#/sound) — then without either. A
+//     key with a route names it and the routes under it, "#/" the home
+//     screen alone; any other fragment is an anchor on the same page.
 //     b. Every other key that matches: a plain path ("/login") matches the
 //     path from its start, a segment at a time, and "/" the site's root
 //     alone; a page file's pattern ("/catalogue/*/index.html") matches the
@@ -207,7 +214,15 @@ func (r *Registry) lookup(rawURL string) (string, bool) {
 func (r *Registry) matchIn(site, rawURL string) (string, bool) {
 	pages := r.data[site]
 	bare := withoutQuery(rawURL)
+	route := routeOf(rawURL)
 	if name, ok := pages[rawURL]; ok {
+		return name, true
+	}
+	if route != "" {
+		if name, ok := pages[bare+route]; ok {
+			return name, true
+		}
+	} else if name, ok := pages[bare+"#/"]; ok {
 		return name, true
 	}
 	if name, ok := pages[bare]; ok {
@@ -230,7 +245,8 @@ func (r *Registry) matchIn(site, rawURL string) (string, bool) {
 	}
 	path := parseURL(bare).path
 	for _, g := range r.globs[site] {
-		if g.matches(path) {
+		// A pattern with a route is matched with the address's route.
+		if p := path; g.matches(p) || strings.Contains(g.path, "#") && g.matches(p+route) {
 			consider(g.path, g.name, len(g.path)-strings.Count(g.path, "*"), true)
 		}
 	}
@@ -304,17 +320,24 @@ func pageAddress(url string) (site, key string, glob, ok bool) {
 	case url == "":
 		return "", "", false, false
 	case strings.HasPrefix(url, "/"):
-		key = withoutQuery(url)
+		key = addressKey(url)
 		return AnySite, key, strings.Contains(key, "*"), true
 	case strings.Contains(url, "://"):
 		p := parseURL(withoutQuery(url))
 		site = fmt.Sprintf("%s://%s/", p.scheme, p.host)
-		if strings.Contains(p.path, "*") {
-			return site, p.path, true, true
+		if path := p.path + routeOf(url); strings.Contains(path, "*") {
+			return site, path, true, true
 		}
-		return site, withoutQuery(url), false, true
+		return site, addressKey(url), false, true
 	}
 	return "", "", false, false
+}
+
+// IsAddress reports whether a page file's @url names an address: a path,
+// {site} and a path, or a whole address.
+func IsAddress(url string) bool {
+	_, _, _, ok := pageAddress(url)
+	return ok
 }
 
 // urlGlob is a page file's @url pattern: a path in which '*' stands for any
@@ -414,6 +437,13 @@ func foldName(s string) string {
 // patternMatches reports whether a registry key names rawURL.
 func patternMatches(pattern, rawURL, bare string) bool {
 	if isPlainPath(pattern) {
+		// A path with a route — "/#/sound" — names that route on that path.
+		if i := strings.Index(pattern, "#"); i >= 0 {
+			if !routeMatches(pattern[i:], routeOf(rawURL)) {
+				return false
+			}
+			pattern = pattern[:i]
+		}
 		path := parseURL(bare).path
 		// "/" is the site's home page, not every page under it: that is
 		// what Domain is for.
@@ -442,6 +472,50 @@ func withoutQuery(rawURL string) string {
 		return rawURL[:i]
 	}
 	return rawURL
+}
+
+// routeOf is the route a single-page app keeps after the '#' of rawURL,
+// "#/sound", without a query of its own; or "" when the fragment is not a
+// route: an anchor on a page (#install) is the same page. Found testing
+// gryf, whose screens are gryf://app/#/ and gryf://app/#/sound: both page
+// files put their page at gryf://app/, and the one read last named both.
+func routeOf(rawURL string) string {
+	i := strings.Index(rawURL, "#")
+	if i < 0 {
+		return ""
+	}
+	frag := rawURL[i+1:]
+	if !strings.HasPrefix(frag, "/") && !strings.HasPrefix(frag, "!/") {
+		return ""
+	}
+	if j := strings.Index(frag, "?"); j >= 0 {
+		frag = frag[:j]
+	}
+	return "#" + frag
+}
+
+// addressKey is rawURL as the registry keeps it: without its query, and
+// without its fragment unless that is a route.
+func addressKey(rawURL string) string {
+	return withoutQuery(rawURL) + routeOf(rawURL)
+}
+
+// routeMatches reports whether a key's route names an address's: "#/" the
+// home screen alone, as "/" is the home page, which is also the address
+// with no route; any other route that route and the routes under it.
+func routeMatches(key, route string) bool {
+	if key == "#/" || key == "#!/" {
+		return route == key || route == ""
+	}
+	root := strings.TrimSuffix(key, "/")
+	return route == key || route == root || strings.HasPrefix(route, root+"/")
+}
+
+// HasSite reports whether an address is on a site: a scheme and a host.
+// gryf://app is one as much as https://shop.test is; file:// and about:
+// are not.
+func HasSite(rawURL string) bool {
+	return strings.Contains(rawURL, "://") && parseURL(rawURL).host != ""
 }
 
 // autoPopulate creates a placeholder entry for an address on a site the
@@ -624,7 +698,7 @@ const AnySite = "*"
 
 func belongsToSite(candidateURL, siteRoot string) bool {
 	if siteRoot == AnySite {
-		return strings.HasPrefix(candidateURL, "http://") || strings.HasPrefix(candidateURL, "https://")
+		return HasSite(candidateURL)
 	}
 	c := parseURL(candidateURL)
 	s := parseURL(siteRoot)

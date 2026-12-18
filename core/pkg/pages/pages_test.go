@@ -531,3 +531,44 @@ func TestRegistry_AutoPopulateKeepsEverySiteOfAWrappedFragment(t *testing.T) {
 		}
 	}
 }
+
+// gryf, a single-page app, keeps its screens after the '#': gryf://app/#/
+// and gryf://app/#/sound. The fragment was dropped, so both page files put
+// their page at one address and the one read last named both; and {site}
+// named nothing on a scheme but http and https. An anchor on a page
+// (#install) is still the same page.
+func TestRegistry_ARouteAfterTheHashNamesAPage(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "home.hunt"), []byte("@page: Уроки\n@url: {site}/#/\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "sound.hunt"), []byte("@page: Звук\n@url: {site}/#/sound\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "lesson.hunt"), []byte("@page: Урок\n@url: {site}/#/lesson/*\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "settings.hunt"), []byte("@page: Налаштування\n@url: gryf://app/#/settings http://localhost:5173/#/settings\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "docs.hunt"), []byte("@page: Docs\n@url: /docs.html\n"), 0o644)
+	r := NewRegistry(dir)
+	for url, want := range map[string]string{
+		"gryf://app/#/":                    "Уроки",
+		"gryf://app/":                      "Уроки",
+		"gryf://app/#/sound":               "Звук",
+		"gryf://app/#/sound?from=lesson":   "Звук",
+		"http://localhost:5173/#/sound":    "Звук",
+		"gryf://app/#/lesson/three-notes":  "Урок",
+		"gryf://app/#/settings":            "Налаштування",
+		"http://localhost:5173/#/settings": "Налаштування",
+		"http://x.test/docs.html#install":  "Docs",
+		"gryf://app/#/lesson/a/b":          "",
+		"gryf://app/#/stats":               "",
+	} {
+		if got := r.PageName(url); got != want {
+			t.Errorf("%s = %q, want %q", url, got, want)
+		}
+	}
+	for name, want := range map[string]string{
+		"Уроки":        "/#/",
+		"Звук":         "/#/sound",
+		"Налаштування": "gryf://app/#/settings http://localhost:5173/#/settings",
+	} {
+		if got := strings.Join(r.PagesNamed(name), " "); got != want {
+			t.Errorf("PagesNamed(%s) = %q, want %q", name, got, want)
+		}
+	}
+}

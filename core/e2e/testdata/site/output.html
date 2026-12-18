@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Output</title>
+<!-- A form's <output> shows a result. gryf's test panel wrote "Вихід:
+     звучить" into one; WAIT FOR never saw it — no element of the snapshot
+     carried the text — while VERIFY, which reads the page's text, did. -->
+<aside aria-label="Тестова гітара">
+  <button type="button" id="play">Зіграти</button>
+  <output id="out">Вихід: тиша</output>
+</aside>
+<script>
+play.addEventListener('click', () => setTimeout(() => { out.textContent = 'Вихід: звучить'; }, 300));
+</script>

@@ -135,6 +135,16 @@ func TestCLI_AgentCommandsReadTheConfig(t *testing.T) {
 	if waited := time.Since(start); waited > 4*time.Second {
 		t.Errorf("run-step waited %v for a target the configuration gives 300 ms", waited)
 	}
+	// --timeout as run takes it, over the configuration: gryf's suite was
+	// told the flag does not exist.
+	start = time.Now()
+	logs, err = runManul(t, dir, nil, "run-step", "CLICK the 'Nothing like this' button", "--timeout", "6s")
+	if err == nil || strings.Contains(logs, "flag provided but not defined") {
+		t.Fatalf("run-step --timeout: %v\n%s", err, logs)
+	}
+	if waited := time.Since(start); waited < 5*time.Second {
+		t.Errorf("run-step --timeout 6s waited only %v", waited)
+	}
 }
 
 // A flag set to false turns off what the configuration turned on. --headless

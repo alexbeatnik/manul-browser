@@ -1,0 +1,10 @@
+@title: What a closed menu holds is not on the page
+STEP 1: the page's button, not the closed menu's
+    NAVIGATE to @SITE@/closed_menu.html
+    CLICK the 'Навушники ввімкнено в M-Track Solo' button
+    VERIFY that 'page button clicked' is present
+    VERIFY that 'menu button clicked' is NOT present
+STEP 2: the menu's button once the menu is open
+    CLICK the 'Гітара в навушниках' button
+    CLICK the 'Тільки в меню' button
+DONE.

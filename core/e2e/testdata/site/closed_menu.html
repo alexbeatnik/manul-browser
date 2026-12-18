@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Closed menu</title>
+<!-- A menu in the header on a <details>, closed, holds the same panel as the
+     page: a button of the same name, a slider. What a closed <details>
+     holds is laid out by Chrome and Firefox, at coordinates of its own, so
+     the snapshot counted it as shown. CLICK took the menu's button — and
+     passed on Chrome, with nothing on the page clicked — and map listed
+     the menu's contents while it left out the <summary> that opens it. -->
+<style>
+  .menu { position: relative; display: inline-block; }
+  .menu summary { list-style: none; cursor: pointer; }
+  .menu-body { position: absolute; left: 0; top: calc(100% + 10px); width: 300px; background: #fff; border: 1px solid #ccc; }
+</style>
+<header>
+  <a href="#/">Гриф</a>
+  <details class="menu"><summary aria-label="Гітара в навушниках"><svg width="24" height="24"><circle cx="12" cy="12" r="10"/></svg></summary>
+    <div class="menu-body">
+      <button type="button" onclick="clicked.textContent = 'menu button clicked'">Навушники ввімкнено в M-Track Solo</button>
+      <button type="button">Тільки в меню</button>
+    </div>
+  </details>
+</header>
+<main>
+  <h1>Звук</h1>
+  <label>Гучність <input type="range" min="0" max="100" value="20"></label>
+  <button type="button" onclick="clicked.textContent = 'page button clicked'">Навушники ввімкнено в M-Track Solo</button>
+  <p id="clicked"></p>
+</main>

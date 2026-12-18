@@ -8,8 +8,7 @@ import (
 
 // VERIFY that 'Cart: 1' is present passed on a page that said "Cart: 10":
 // the page text was searched as a string, numbers and all. A number in the
-// target now stands alone; the rest is still a substring search, because
-// innerText puts nothing between neighbouring inline elements.
+// target now stands alone.
 func TestVerify_ANumberStandsAlone(t *testing.T) {
 	page := &MockPage{Elements: []dom.ElementSnapshot{
 		regEl(1, "span", "Cart: 10"),
@@ -32,17 +31,30 @@ func TestVerify_ANumberStandsAlone(t *testing.T) {
 	}
 }
 
+// VERIFY finds text where a word begins. It was a substring search, and on
+// gryf's lesson list 'Рок' was present in «Уроки», so VERIFY that 'Рок' is
+// NOT present failed. Where innerText glued two elements' text the probe
+// marks the second one's start, and that is a word start too.
 func TestPageShows(t *testing.T) {
-	page := foldSpace(" deep buttoninner clicked · cart: 10 · 21 items · ціна: 1 299 ₴ · workshop ")
+	page := foldSpace(" deep button" + glueMark + "inner clicked · cart: 10 · 21 items · ціна: 1 299 ₴ · workshop · уроки гри · 我的购物车 · (beta)release ")
 	for target, want := range map[string]bool{
-		"inner clicked": true, // two elements, nothing between them in innerText
-		"cart: 1":       false,
-		"cart: 10":      true,
-		"1 items":       false,
-		"21 items":      true,
-		"1 299 ₴":       true,
-		"shop":          true, // a substring search otherwise
-		"":              true,
+		"inner clicked":     true, // two elements, nothing between them in innerText
+		"buttoninner":       true, // the glue is not a space
+		"deep button inner": false,
+		"cart: 1":           false,
+		"cart: 10":          true,
+		"1 items":           false,
+		"21 items":          true,
+		"1 299 ₴":           true,
+		"shop":              false, // inside a word
+		"work":              true,  // a match may end inside one
+		"рок":               false,
+		"уроки":             true,
+		"Уроки гри":         true,
+		"роки":              false,
+		"购物车":               true, // Han has no word starts: any character begins one
+		"release":           true, // after ')'
+		"":                  true,
 	} {
 		if got := pageShows(page, target); got != want {
 			t.Errorf("pageShows(%q) = %v, want %v", target, got, want)

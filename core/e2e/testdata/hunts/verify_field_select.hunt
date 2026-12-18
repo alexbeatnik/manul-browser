@@ -1,0 +1,6 @@
+@title: VERIFY reads the list its label names
+STEP 1: a list in a label beside a text field
+    NAVIGATE to @SITE@/select_in_label.html
+    VERIFY 'Навушники' field has value 'm-track'
+    VERIFY 'Нота' field has value 'A3'
+DONE.
