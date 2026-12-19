@@ -297,8 +297,8 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install manul-browser
@@ -307,7 +307,7 @@ jobs:
           MANUL_VAR_site: ${{ vars.STAGING_URL }}
           MANUL_VAR_password: ${{ secrets.TEST_PASSWORD }}
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: manul-reports
           path: |

@@ -284,6 +284,28 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
+## 📜 Release Notes: 0.2.3
+
+Not released yet.
+
+**Build and CI**
+
+- **The workflows run on Node 24 actions.** GitHub retires Node 20 on its
+  runners, and every action here but PyPI's ran on it. The GitHub Actions
+  examples in `docs/integration.md` and in `suite_guide` name the new
+  versions too.
+- **The release smoke drives Chrome for Testing, stable.** `setup-chrome` 1
+  installed the latest Chromium snapshot. Linux arm64 keeps Playwright's
+  Chromium.
+
+**Tests**
+
+- The Node binding's SIGTERM test waits for the engine's pid, not for the
+  file the pid goes into: read while still empty, it gave pid 0, which always
+  looks alive, and the test failed on CI after 0.2.2.
+
+---
+
 ## 📜 Release Notes: 0.2.2
 
 Fixes. Running two real apps' suites on 0.2.1 found the bugs below, and

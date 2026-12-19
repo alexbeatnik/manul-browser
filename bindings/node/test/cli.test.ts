@@ -43,9 +43,13 @@ describe('manul command', { skip: process.platform === 'win32' && 'POSIX signals
         env: { ...process.env, MANUL_BINARY: engine },
         stdio: 'ignore',
       });
-      await until(() => existsSync(pidFile));
-      const enginePid = Number(readFileSync(pidFile, 'utf8').trim());
-      assert.ok(alive(enginePid), 'precondition: the engine is running');
+      // The shell creates the file before echo writes to it. Read in between,
+      // it gave pid 0, which kill(0, 0) calls alive for ever: "the engine
+      // outlived the manul command", on CI.
+      const readPid = (): number => (existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : 0);
+      await until(() => readPid() > 0);
+      const enginePid = readPid();
+      assert.ok(enginePid > 0 && alive(enginePid), 'precondition: the engine is running');
 
       const exited = new Promise<number | null>((r) => shim.on('exit', (code) => r(code)));
       shim.kill('SIGTERM');
