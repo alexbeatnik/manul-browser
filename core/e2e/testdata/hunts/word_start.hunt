@@ -1,0 +1,14 @@
+@title: VERIFY finds text where a word begins
+STEP 1: inside a word is not there
+    NAVIGATE to @SITE@/word_start.html
+    VERIFY that 'Уроки' is present
+    VERIFY that 'Рок' is NOT present
+    VERIFY that 'shop' is NOT present
+    VERIFY that 'Work' is present
+STEP 2: where an element's text begins is a word start
+    VERIFY that 'new lessons' is present
+    VERIFY that 'Вихід: тиша' is present
+    VERIFY that 'Ціна: 1 299 ₴' is present
+    VERIFY that 'Уроки джазу' is present
+    VERIFY that '购物车' is present
+DONE.

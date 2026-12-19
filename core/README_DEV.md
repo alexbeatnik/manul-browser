@@ -38,6 +38,7 @@ pkg/scan            manul scan: flat + --full landmark-grouped drafts
 pkg/daemon          @schedule: watcher (manul daemon)
 pkg/record          manul record: interaction recorder
 pkg/utils           Semantic logger (Block/Action/Detail), error types
+tools/winres        Version block + manifest for the Windows release builds (.syso)
 contracts/          Frozen public-surface contracts (MANUL_*_CONTRACT.md ×8 + extension)
 docs/               User documentation
 examples/           Sample .hunt files
@@ -282,6 +283,118 @@ uploads them. **That upload cannot be undone** — bump the version when the cod
 is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
+
+## 📜 Release Notes: 0.2.2
+
+Fixes. Running two real apps' suites on 0.2.1 found the bugs below, and
+each fix comes with a test or an e2e hunt that fails on 0.2.1. The Windows
+binaries say what they are, for antivirus heuristics.
+
+**Changes a suite may notice**
+
+These are fixes, but they change what a run does or reports:
+
+- VERIFY finds text where a word begins. `VERIFY that 'shop' is present`
+  fails on a page that only says "Workshop", and passed until 0.2.1.
+- What a closed `<details>` holds is not found by any step. Open it first:
+  its `<summary>` is a button.
+- NEAR, ON and INSIDE after a quoted value of `VERIFY … has value` pick the
+  field. They were part of the expected value.
+- `#/` and `#/sound` are two addresses in `pages/`. A key with no route
+  still names every screen that no key with a route does.
+
+**Fixes**
+
+- **CHECK and UNCHECK act on the switch itself, not a box beside it.** A
+  switch in a row of its own (`<div><span>Bluetooth</span><button
+  role="switch">`), or a `<div role="switch">`, next to a real checkbox:
+  `CHECK 'Bluetooth'` ticked the checkbox, and the step passed with the
+  log naming Bluetooth. 0.2.1's fix for switches covered only a switch
+  with no `<div>` around it, and so did its test. The same holds for an
+  element with `role="checkbox"` or `role="radio"`. Found running a
+  real app's suite on 0.2.1.
+- **A failed VERIFY tells an MCP client what it found.** "target 'Wi-Fi'
+  expected state checked, actual state unchecked", as the CLI says. Every
+  failed VERIFY but a field's was told as "the expected text or state is
+  not on the page": also `is NOT present`, which fails because the text is
+  there, and a check of which page is open.
+
+Found testing gryf, a single-page app with its own `gryf://` scheme:
+
+- **What a closed `<details>` holds is not on the page.** Chrome and
+  Firefox lay it out, at coordinates of their own, so a closed menu in the
+  header that held a button of the page's name was chosen over the page's:
+  on Chrome CLICK passed with nothing on the page clicked, on Firefox it
+  failed out of the viewport. The snapshot and the map leave out an
+  element with a box that `checkVisibility()` calls not drawn.
+- **map lists a `<summary>` as a button and a range input as a slider**
+  (`[slider — FILL]`). The menu's `<summary aria-label>` was missing from
+  the map and a slider was a textbox.
+- **WAIT FOR sees the text of an `<output>`**, as VERIFY always did.
+- **VERIFY … has value reads the field its target names.** A list inside
+  its label, the caption in a `<span>`: the span ranked first, and the field
+  beside a caption that was read was the page's only text field ('Нота',
+  "A3").
+- **NEAR, ON and INSIDE pick VERIFY's field.** `VERIFY 'Навушники' field
+  has value 'M-Track Solo' NEAR 'Точність такту'` took everything after HAS
+  for the expected value.
+- **pages/ keeps the route after the '#'.** `{site}/#/` and `{site}/#/sound`
+  were one address, and the file read last named both; a path names its
+  page on any site with a scheme and a host (`gryf://app`), not only http
+  and https; NAVIGATE goes to a page's first address on the site open now.
+  A page with no address to go to says why — an `@url` such as
+  `{app}/#/stats` that is not an address is named — where it always blamed
+  a JSON fragment.
+- **run-step takes `--timeout`**, as run does.
+- **A Firefox too busy to open its session is launched again.** One that did
+  not answer `session.new` within `response_timeout` still made the session
+  and refused the next one ("Maximum number of active sessions"), which a run
+  did not take for a browser that does not answer: the hunt was not run.
+  Found retesting this release on a busy machine.
+- **VERIFY finds text where a word begins.** It was a substring search, so
+  `'Рок' is NOT present` failed on a list of «Уроки», and 'Shop' was present
+  in "Workshop". Where one element's text begins counts as a word start too,
+  though innerText glues it to the word before ("Deep button" + "inner
+  clicked"); the end of a match is not held to a word, so 'Work' is still in
+  "Workshop".
+
+**Build**
+
+- **The Windows binaries carry a version block and a manifest.** Go writes
+  neither, and an executable with no version information, no manifest and no
+  signature is what antivirus heuristics expect of malware. `tools/winres`
+  writes them as `.syso` files, which the release workflow and
+  `bindings/build-packages.sh` make just before they build and nothing
+  commits. The manifest is the Microsoft linker's default (`asInvoker`), so
+  it changes nothing about how the engine runs. `make build` takes
+  `-trimpath`, as the release builds do. `docs/installation.md` says how to
+  report a false positive.
+- **A release is published only after Windows has started its binaries.**
+  The build runs on Linux, which can run only the Linux ones, and a manifest
+  Windows could not read would stop a program from starting with nothing to
+  notice. `release.yml` now unpacks the Windows archives on a Windows runner
+  (arm64 best-effort), starts both programs and reads their version block,
+  and a job of its own publishes after that, tagging the commit it built
+  rather than whatever `main` holds by then.
+
+**Tests**
+
+- e2e hunt: `switch_in_div`, a switch in a row and a `<div>` switch, each
+  beside a checkbox; both fail on 0.2.1.
+- `tools/winres`: each program is linked for windows/amd64 and
+  windows/arm64 with the generated files, and the version block and
+  manifest are read back out of the executable.
+- `TestDescribeForLLM_SaysWhatAStepReadAndWhatAFieldHolds` covers a state,
+  text that should not be there and the page's name.
+- e2e hunts `closed_menu`, `output_wait`, `verify_field_select` and
+  `word_start`;
+  `TestCLI_MapListsAClosedMenusButtonAndNotItsContents`; run-step
+  `--timeout` in `TestCLI_AgentCommandsReadTheConfig`. Each fails on 0.2.1.
+- `TestSharedConn_ARefusalAfterAnUnansweredSessionIsNoAnswer`.
+- Unit: `pkg/runtime/regressions_022_test.go` (VERIFY field beside a
+  caption and with NEAR, NAVIGATE on `gryf://` routes and the reason for no
+  address), `TestRegistry_ARouteAfterTheHashNamesAPage`, and the VERIFY
+  qualifier cases in `pkg/dsl`.
 
 ## 📜 Release Notes: 0.2.1
 

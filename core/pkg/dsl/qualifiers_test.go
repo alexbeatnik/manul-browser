@@ -32,6 +32,11 @@ func TestQualifiers_OnEveryActionAndEachBounded(t *testing.T) {
 		"DOUBLE CLICK the 'Cell' NEAR 'Total'":                          {target: "Cell", near: "Total"},
 		"CLICK the 'Logo' link ON HEADER":                               {target: "Logo", on: "header"},
 		"CLICK the 'Turn on the light' button":                          {target: "Turn on the light"},
+		// VERIFY … has value took the rest of the line as the value.
+		"VERIFY 'Навушники' field has value 'M-Track Solo' NEAR 'Точність такту'": {target: "Навушники", value: "M-Track Solo", near: "Точність такту"},
+		"VERIFY 'Email' field NEAR 'Billing' has value 'a@b.com'":                 {target: "Email", value: "a@b.com", near: "Billing"},
+		"VERIFY Email has value \"a@b.com\" INSIDE 'Billing' form":                {target: "Email", value: "a@b.com", inside: "Billing", kind: "form"},
+		"VERIFY 'Notes' field has text see you on Monday":                         {target: "Notes", value: "see you on Monday"},
 	} {
 		cmd := mustParseLine(t, line)
 		got := want{cmd.Target, cmd.Value, cmd.NearAnchor, cmd.OnRegion, cmd.InsideContainer, cmd.InsideKind, cmd.InsideRowText}

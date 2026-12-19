@@ -13,6 +13,12 @@ name: Release
 # and a smoke run — never starts for a version that is already out, and never
 # ships artifacts whose copies of the version disagree with the engine's.
 #
+# Publishing is a job of its own too, after a Windows runner has started the
+# Windows binaries. The build runs on Linux, which can run only the Linux ones,
+# and a Windows binary carries a manifest (tools/winres) that Windows reads
+# before anything else: one it could not read would stop the program from
+# starting, and nothing else here would notice.
+#
 # Wheels and npm packages are NOT built here. That is publish.yml, which runs on
 # the same push and uploads a version the registries do not have yet. The two
 # are kept apart because they differ in kind: everything this workflow does can
@@ -118,7 +124,7 @@ jobs:
           fi
 
   release:
-    name: Build and publish
+    name: Build
     needs: check
     if: needs.check.outputs.skip == 'false'
     runs-on: ubuntu-latest
@@ -153,9 +159,13 @@ jobs:
         # -trimpath so the binary carries no build-machine paths. The symbol
         # table stays in: -s -w took a third off the download, and the stripped
         # Windows binary was the one a VirusTotal engine (Bkav Pro) called
-        # W32.Malware — the same code with its symbols scans clean.
+        # W32.Malware — the same code with its symbols scans clean. The
+        # Windows builds also carry a version block and a manifest, from
+        # tools/winres: an executable with neither is what a scanner's
+        # heuristics expect of malware.
         run: |
           set -euo pipefail
+          go run ./tools/winres -version "${{ needs.check.outputs.version }}"
           mkdir -p ../dist
           for target in $TARGETS; do
             goos="${target%/*}"; goarch="${target#*/}"
@@ -211,13 +221,81 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The Windows archives exactly as they will be published: unpacked on
+  # Windows, each program started, and its version block read the way
+  # Explorer reads it. Runs on a dry run too.
+  windows:
+    name: Windows starts ${{ matrix.arch }}
+    needs: [check, release]
+    runs-on: ${{ matrix.os }}
+    # Windows on arm64 is best-effort, as in publish.yml: a runner label GitHub
+    # retires must not hold up a release. Its binary is still built and
+    # published.
+    continue-on-error: ${{ matrix.optional || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: amd64 }
+          - { os: windows-11-arm, arch: arm64, optional: true }
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: manul-${{ needs.check.outputs.version }}
+          path: dist
+
+      - name: Both programs start, report the version, and carry their version block
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($program in 'manul', 'manul-mcp') {
+            $dir = Join-Path smoke $program
+            Expand-Archive "dist/${program}_${env:VERSION}_windows_${env:ARCH}.zip" -DestinationPath $dir
+            $exe = (Resolve-Path (Join-Path $dir "$program.exe")).Path
+
+            # A manifest Windows cannot read fails here, before main runs.
+            $got = "$(& $exe --version)".Trim()
+            if ($LASTEXITCODE -ne 0) { throw "$program.exe --version exited with $LASTEXITCODE" }
+            $want = "$program $env:VERSION"
+            Write-Host $got
+            if ($got -ne $want) { throw "$program.exe says '$got', release is '$want'" }
+
+            $info = (Get-Item $exe).VersionInfo
+            Write-Host "  $($info.FileDescription) $($info.ProductVersion) ($($info.OriginalFilename))"
+            if ($info.ProductVersion -ne $env:VERSION -or $info.OriginalFilename -ne "$program.exe") {
+              throw "$program.exe carries no version block for $env:VERSION"
+            }
+          }
+
+  publish:
+    name: Publish
+    needs: [check, release, windows]
+    if: inputs.dry_run != true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: manul-${{ needs.check.outputs.version }}
+          path: dist
+
+      # --target is the commit that was built: with the Windows job in
+      # between, main may have moved on by now, and a new tag would otherwise
+      # be made from its head.
       - name: Create tag and GitHub Release
-        if: inputs.dry_run != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh release create "${{ needs.check.outputs.tag }}" dist/manul_* dist/manul-mcp_* dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
             --title "${{ needs.check.outputs.tag }}" \
             --generate-notes
 
@@ -226,7 +304,6 @@ jobs:
       # the release tag. Without this, the binaries ship and the module does not
       # move, which is exactly what happened for every version so far.
       - name: Tag the Go module
-        if: inputs.dry_run != true
         run: |
           set -euo pipefail
           module_tag="core/${{ needs.check.outputs.tag }}"

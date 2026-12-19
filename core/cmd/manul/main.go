@@ -57,10 +57,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.1"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.2.1`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.2"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.2.2`). Bump this
 // together with the tag.
-const version = "0.2.1"
+const version = "0.2.2"
 
 // afterAllTimeout bounds the after-all hooks of a run that was interrupted
 // or has finished: they run whatever happened, but not for ever.
@@ -1114,6 +1114,9 @@ func cmdRunStep(args []string) error {
 	verbose := fs.Bool("verbose", false, "enable verbose logging")
 	jsonOut := fs.Bool("json", false, "print the full ExecutionResult as JSON instead of the compact StepOutcome")
 	_ = fs.Bool("compact", false, "emit the compact agent StepOutcome (default; flag accepted for symmetry)")
+	// As run takes it: gryf's suite passed --timeout to run-step and was
+	// told the flag does not exist.
+	timeout := fs.Duration("timeout", 0, "per-command timeout, e.g. 10s (default: the configured value, 5s)")
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: driver run-step '<command>' [flags]\n\nFlags:\n")
@@ -1140,6 +1143,11 @@ func cmdRunStep(args []string) error {
 	if *verbose {
 		cfg.Verbose = true
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "timeout" {
+			cfg.DefaultTimeout = *timeout
+		}
+	})
 
 	// Default output is the compact agent StepOutcome via pkg/agent, as the
 	// agent contract specifies; --json opts into the full ExecutionResult below.

@@ -918,6 +918,10 @@ func lastWordRunes(q string) int {
 
 // joinsWord reports whether r continues a word written before it: a letter or
 // a digit of a script that separates its words with spaces.
+// JoinsWord is joinsWord for VERIFY's text search, which finds text where a
+// word begins as the scorer does.
+func JoinsWord(r rune) bool { return joinsWord(r) }
+
 func joinsWord(r rune) bool {
 	if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
 		return false

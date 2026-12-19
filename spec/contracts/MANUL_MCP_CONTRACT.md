@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.2.1",
+  "version": "0.2.2",
   "generatedFrom": "pkg/mcp/server.go, pkg/mcp/tools.go, pkg/mcp/engine.go, cmd/manul-mcp/main.go",
 
   "transport": {
@@ -25,7 +25,7 @@
   "connectorName": "manul-browser — the name the server reports, and the one the documentation registers it under (claude mcp add manul-browser, mcpServers.manul-browser). A client shows it, and names the tools after it: mcp__manul-browser__step.",
   "initializeResult": {
     "capabilities": { "tools": { "listChanged": false }, "prompts": { "listChanged": false } },
-    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.2.1>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
+    "serverInfo": { "name": "manul-browser", "title": "Manul Browser", "version": "<manul-mcp's version, the release it shipped in, e.g. 0.2.2>", "websiteUrl": "https://github.com/alexbeatnik/manul-browser" },
     "instructions": "A short paragraph on how the tools fit together: map to see the labelled controls, step with one line naming one of them, map again only on a new page, VERIFY to check, read/read_text to read, run_hunt for several steps; iframes and new tabs need nothing special; suite_guide before building a test suite."
   },
 
@@ -91,7 +91,7 @@
       "parameters": { "step": { "type": "string", "required": true } },
       "annotations": { "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true },
       "does": "run-step, which is agent.Session.Step, on one line of the DSL (MANUL_DSL_CONTRACT.md). The description lists the common verbs with examples and the qualifiers (NEAR, INSIDE … row with, ON HEADER/FOOTER).",
-      "result": "StepOutcome.DescribeForLLM: 'OK: <step> — the page is now <url>', or '<page name> (<url>)' when pages/ names the page, with a warning and the closest labels after a weak match. EXTRACT adds what it read ('OK: <step> — read \"£45.17\"') and PRINT what it printed. 'FAILED: <step>' with the reason and the closest labels otherwise, isError true. A target that is not there (not_found) says nothing was done, that a label taken from map means the page has changed since, and to open what hides it first; one that matches only in part and about equally (ambiguous) says manul did not guess and to quote an exact label. Both end with the page open now. A field check that found its field says what the field holds ('Qty' has value \"1\", expected \"2\") instead of that the text is not on the page. USE <block> as a step runs the block — a page file's (USE Login.SignIn) is found in pages/ as a hunt finds it — line by line on the session's variables, and a line that fails is named ('USE Login.SignIn: FILL …'); it failed with 'command \"USE\" not yet implemented'. Neither says the label was made up or too vague: on Comfy the label came from map, and on YouTube 'All' was precise, only absent.",
+      "result": "StepOutcome.DescribeForLLM: 'OK: <step> — the page is now <url>', or '<page name> (<url>)' when pages/ names the page, with a warning and the closest labels after a weak match. EXTRACT adds what it read ('OK: <step> — read \"£45.17\"') and PRINT what it printed. 'FAILED: <step>' with the reason and the closest labels otherwise, isError true. A target that is not there (not_found) says nothing was done, that a label taken from map means the page has changed since, and to open what hides it first; one that matches only in part and about equally (ambiguous) says manul did not guess and to quote an exact label. Both end with the page open now. A VERIFY that failed says what it found: what a field holds ('Qty' has value \"1\", expected \"2\"), the state a control is in (target 'Wi-Fi' expected state checked, actual state unchecked), text that is there and should not be ('Error' is present, but expected NOT to be), which page is open. Until 0.2.1 all but the field said the expected text or state is not on the page. USE <block> as a step runs the block — a page file's (USE Login.SignIn) is found in pages/ as a hunt finds it — line by line on the session's variables, and a line that fails is named ('USE Login.SignIn: FILL …'); it failed with 'command \"USE\" not yet implemented'. Neither says the label was made up or too vague: on Comfy the label came from map, and on YouTube 'All' was precise, only absent.",
       "refuses": "An empty step, and one with several lines (use run_hunt)."
     },
     {
@@ -103,7 +103,7 @@
       },
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true },
       "does": "map, which is agent.Session.Map: the labelled interactive elements, grouped by landmark, the page's own and those of every iframe the engine enters, whose groups are named '<group> (in frame <host>)'.",
-      "result": "PageMap.RenderForLLM, under 'Current page: <url>' ('<page name> (<url>)' when pages/ names it): one line per element, \"'<label>' [<role> — <verb>]\", and '… +N more' for a group cut at max_per_group. Three or more landmarks of one tag and class side by side — a catalogue's product cards — are one group, '<landmark around them> — N cards', in which a label every card has is listed once, and its header says to act on one NEAR its card's title; each card was a group of its own. A landmark is named after a heading of its own, not one inside a card in it. A landmark made by its role is named by the role, as one made by its tag is by the tag: a <div role=\"dialog\"> is 'Dialog: <its label>', not 'Div: …' (navigation → Nav, banner → Header, contentinfo → Footer, complementary → Aside, region → Section, search → Search). While a modal is open the map holds what a person can reach: the window, and nothing it covers or the page makes inert (MANUL_SCORING_CONTRACT.md visibilityChecks). A page with none says so, and how to go on.",
+      "result": "PageMap.RenderForLLM, under 'Current page: <url>' ('<page name> (<url>)' when pages/ names it): one line per element, \"'<label>' [<role> — <verb>]\", and '… +N more' for a group cut at max_per_group. Three or more landmarks of one tag and class side by side — a catalogue's product cards — are one group, '<landmark around them> — N cards', in which a label every card has is listed once, and its header says to act on one NEAR its card's title; each card was a group of its own. A landmark is named after a heading of its own, not one inside a card in it. A landmark made by its role is named by the role, as one made by its tag is by the tag: a <div role=\"dialog\"> is 'Dialog: <its label>', not 'Div: …' (navigation → Nav, banner → Header, contentinfo → Footer, complementary → Aside, region → Section, search → Search). While a modal is open the map holds what a person can reach: the window, and nothing it covers or the page makes inert (MANUL_SCORING_CONTRACT.md visibilityChecks); nor what a closed <details> holds, while its <summary> is a button. A slider is '[slider — FILL]'. A page with none says so, and how to go on.",
       "refuses": "A negative max_per_group."
     },
     {

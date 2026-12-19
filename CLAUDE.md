@@ -365,10 +365,14 @@ the same against "Allergy info", a tie above the bar at which ties are refused,
 so the cookie banner got the click. A match may end inside a word only when
 the query's last word has four letters or more — a stem: 'Product' →
 "Products", 'Work' → "Workshop" — and a number never runs on into a longer one.
-VERIFY does not take the word rules, only the number one: its page text is
-innerText, which glues neighbouring inline elements ("Deep button" + "inner
-clicked" = "Deep buttoninner clicked"), and the frame hunts failed the moment
-it required a word start.
+VERIFY takes the start rule and the number one, not the end rule: 'Рок' is
+not in «Уроки», 'Work' is in "Workshop". Its page text is innerText, which
+glues neighbouring inline elements ("Deep button" + "inner clicked" = "Deep
+buttoninner clicked"), and the frame hunts failed the moment it required a
+word start on that text alone. The visible-text probe marks (`\x01`) where
+one text node begins against a word of the one before it, and `pageShows`
+counts a mark as a word start and reads the text without them; anything
+that shows the page text strips them (`glueMark`).
 
 **An empty query matches everything.** Pass 3 ranks the controls beside a
 caption with `""`, and `strings.Contains(x, "")` is true — every labelled field
@@ -490,6 +494,11 @@ every launch asked for port 9222 was a trap: a second Firefox — a hunt run
 while `manul mcp --browser firefox` had one open — reached the first one's
 agent on that port and was refused ("Maximum number of active sessions").
 `LaunchFirefox` passes port 0 and reads the port Firefox took from its banner.
+The same refusal means something else after a `session.new` that went
+unanswered: a Firefox too busy to answer in `response_timeout` makes the
+session all the same and refuses every later one. `sharedConn` remembers the
+silence and calls that refusal `ErrNoAnswer`, so a run launches the browser
+again; it dropped the hunt as not run.
 For the same reason a page's own state on the browser outlives the page
 unless `Close` takes it away: a run gives each hunt a page of its own on the
 same tab, and the intercept a MOCK added stayed there, answering from its

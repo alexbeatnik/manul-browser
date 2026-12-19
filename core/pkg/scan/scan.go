@@ -63,8 +63,15 @@ const reachable = `    function isHidden(el) {
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return !top || !within(top, el);
     }
+    // And what is laid out and not drawn — a closed <details>'s contents —
+    // by the same rule: gryf's map listed the controls of a closed menu.
+    function undrawn(el) {
+        if (typeof el.checkVisibility !== 'function') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && !el.checkVisibility();
+    }
     function unreachable(el) {
-        if (isInert(el)) return true;
+        if (isInert(el) || undrawn(el)) return true;
         if (!activeModal || within(el, activeModal)) return false;
         return nativeModal || isCovered(el);
     }
@@ -394,13 +401,18 @@ const FULL_SCAN_JS = `() => {
         if (tag === 'INPUT' && type === 'checkbox') return 'checkbox';
         if (tag === 'INPUT' && type === 'radio') return 'radio';
         if (tag === 'SELECT') return 'combobox';
+        // A <summary> opens its <details>, and a range input is a slider:
+        // gryf's menu button was missing from the map, and its volume
+        // sliders were textboxes.
+        if (tag === 'SUMMARY') return 'button';
+        if (tag === 'INPUT' && type === 'range') return 'slider';
         if (tag === 'TEXTAREA' || tag === 'INPUT') return 'textbox';
         return (tag || '').toLowerCase();
     }
     function isInteractive(el) {
         const tag  = (el.tagName || '').toUpperCase();
         const type = (el.getAttribute('type') || '').toLowerCase();
-        if (['BUTTON', 'SELECT', 'TEXTAREA'].includes(tag)) return true;
+        if (['BUTTON', 'SELECT', 'TEXTAREA', 'SUMMARY'].includes(tag)) return true;
         if (tag === 'INPUT' && type !== 'hidden') return true;
         if (tag === 'A' && el.getAttribute('href') !== null) return true;
         const role = (el.getAttribute('role') || '').toLowerCase();
@@ -505,7 +517,7 @@ const FULL_SCAN_JS = `() => {
     const groups = {};
 
     const SELECTOR =
-        'button, a[href], input:not([type=hidden]), select, textarea, ' +
+        'button, a[href], input:not([type=hidden]), select, textarea, summary, ' +
         '[role="button"], [role="link"], [role="checkbox"], [role="radio"], ' +
         '[role="combobox"], [role="switch"], [role="menuitem"], [role="tab"]';
 

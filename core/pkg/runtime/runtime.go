@@ -1546,7 +1546,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 		} else {
 			if !present {
-				rt.logger.Error("VERIFY FAILED. pageText sample: %s", truncateRunes(pageText, 500))
+				rt.logger.Error("VERIFY FAILED. pageText sample: %s", truncateRunes(strings.ReplaceAll(pageText, glueMark, ""), 500))
 				err = fmt.Errorf("verification failed: '%s' is not present", target)
 			}
 		}
@@ -1572,6 +1572,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			actual := ""
 			matched := false
 			found := false
+			var qualifierErr error
 			for {
 				rt.pollTick(ctx)
 				elements, errSnapshot := rt.loadSnapshot(ctx)
@@ -1589,16 +1590,39 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 					// the field it labels — whose value then read as "".
 					elements = withoutLabels(elements)
 				}
+				// NEAR, ON and INSIDE narrow the field as they narrow an
+				// action's target. The parser dropped them into the value.
+				var anchor *scorer.AnchorContext
+				anchor, qualifierErr = rt.resolveAnchor(ctx, cmd.NearAnchor, elements)
+				if qualifierErr == nil {
+					elements, _, qualifierErr = rt.applyContextualFilters(cmd, elements)
+				}
+				if qualifierErr != nil {
+					elements = nil
+				}
 				// Ranked as if nothing were disabled, as the state form below
 				// does: a disabled field still has a value to verify.
-				ranked = restoreDisabled(scorer.Rank(target, cmd.TypeHint, string(dsl.ModeNone), asIfEnabled(elements), 5, nil), elements)
+				ranked = restoreDisabled(scorer.Rank(target, cmd.TypeHint, string(dsl.ModeNone), asIfEnabled(elements), 5, anchor), elements)
 				byCaption := false
+				if cmd.VerifyFieldKind != "text" && len(ranked) > 0 && !isValueControl(ranked[0].Element) {
+					// A field the target names comes before one found beside
+					// a caption. <label><span>Навушники</span><select>: the
+					// span carries the label's name too and ranked first,
+					// and the caption search, which tries text fields before
+					// lists, read the only text field on the page.
+					for i := 1; i < len(ranked); i++ {
+						if isValueControl(ranked[i].Element) && scorer.MatchesQuery(target, &ranked[i].Element) {
+							ranked[0], ranked[i] = ranked[i], ranked[0]
+							break
+						}
+					}
+				}
 				if cmd.VerifyFieldKind != "text" && len(ranked) > 0 && !isValueControl(ranked[0].Element) {
 					// The target is a caption — <p>Number</p><input>, an <h3>
 					// over a <select> — and a caption has no value. FILL and
 					// SELECT find the field beside it; reading the caption
 					// instead reported "" for a field FILL had just filled.
-					if field := fieldBesideCaption(target, cmd.TypeHint, elements); field != nil {
+					if field := fieldBesideCaption(target, cmd.TypeHint, elements, anchor); field != nil {
 						ranked = field
 						byCaption = true
 					}
@@ -1641,7 +1665,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				res.ActionValue = actual
 			}
 			if err == nil && !matched {
-				if !found {
+				if !found && qualifierErr != nil {
+					err = qualifierErr
+				} else if !found {
 					err = fmt.Errorf("verification failed: target field '%s' not found", target)
 				} else {
 					err = fmt.Errorf("verification failed: '%s' has %s %q, expected %q", target, cmd.VerifyFieldKind, actual, expected)
@@ -2237,21 +2263,24 @@ func (rt *Runtime) waitForLoad(ctx context.Context) error {
 	return rt.page.WaitForLoad(limited)
 }
 
-// pageShows reports whether the folded page text shows target, with every
-// number in it standing alone: VERIFY that 'Cart: 1' is present passed on
-// "Cart: 10", and '1 item' would on "21 items".
+// pageShows reports whether the folded page text shows target where a word
+// begins, with every number in it standing alone: VERIFY that 'Cart: 1' is
+// present passed on "Cart: 10", and '1 item' would on "21 items".
 //
-// It is a substring search otherwise, not one for where a word begins as the
-// scorer's is. The page text is innerText, which puts nothing between
-// neighbouring inline elements: <button>Deep button</button><span>inner
-// clicked</span> reads "Deep buttoninner clicked", and VERIFY that 'inner
-// clicked' is present must hold there. So 'Shop' is still found in
-// "Workshop".
+// It was a substring search, so 'Рок' was present on a page that said
+// «Уроки» and VERIFY that 'Рок' is NOT present failed there (found testing
+// gryf). A word start is what the scorer's is (scorer.JoinsWord), and also
+// where the visible-text probe put a glueMark: the page text is innerText,
+// which puts nothing between neighbouring inline elements, so
+// <button>Deep button</button><span>inner clicked</span> reads "deep
+// button" glued to "inner clicked", and 'inner clicked' is on that page. The
+// end of a match is not held to a word: 'Shop' is in "Shopping".
 func pageShows(page, target string) bool {
 	t := foldSpace(target)
 	if t == "" {
 		return true
 	}
+	page, glued := withoutGlueMarks(page)
 	first, _ := utf8.DecodeRuneInString(t)
 	last, _ := utf8.DecodeLastRuneInString(t)
 	for i := 0; i <= len(page)-len(t); {
@@ -2262,7 +2291,11 @@ func pageShows(page, target string) bool {
 		at := i + j
 		_, size := utf8.DecodeRuneInString(page[at:])
 		i = at + size
-		if prev, _ := utf8.DecodeLastRuneInString(page[:at]); at > 0 && unicode.IsDigit(first) && unicode.IsDigit(prev) {
+		prev, _ := utf8.DecodeLastRuneInString(page[:at])
+		if at > 0 && unicode.IsDigit(first) && unicode.IsDigit(prev) {
+			continue
+		}
+		if at > 0 && !glued[at] && scorer.JoinsWord(first) && scorer.JoinsWord(prev) {
 			continue
 		}
 		if next, _ := utf8.DecodeRuneInString(page[at+len(t):]); at+len(t) < len(page) && unicode.IsDigit(last) && unicode.IsDigit(next) {
@@ -2271,6 +2304,28 @@ func pageShows(page, target string) bool {
 		return true
 	}
 	return false
+}
+
+// glueMark is what the visible-text probe puts where one element's text
+// begins against a word of the element before it, which innerText glued
+// together.
+const glueMark = "\x01"
+
+// withoutGlueMarks is page without its glue marks, and the offsets in it
+// where one stood.
+func withoutGlueMarks(page string) (string, map[int]bool) {
+	if !strings.Contains(page, glueMark) {
+		return page, nil
+	}
+	glued := map[int]bool{}
+	var b strings.Builder
+	for i, part := range strings.Split(page, glueMark) {
+		if i > 0 {
+			glued[b.Len()] = true
+		}
+		b.WriteString(part)
+	}
+	return b.String(), glued
 }
 
 // foldSpace lowercases s and collapses every run of whitespace, line breaks
@@ -2510,10 +2565,10 @@ func disabledFieldFor(target, typeHint string, elements []dom.ElementSnapshot) *
 // fieldBesideCaption ranks the field a caption names, the way FILL and SELECT
 // find it, or returns nil when there is none. Disabled fields count: a
 // disabled field still has a value to verify.
-func fieldBesideCaption(target, typeHint string, elements []dom.ElementSnapshot) []scorer.RankedCandidate {
+func fieldBesideCaption(target, typeHint string, elements []dom.ElementSnapshot, anchor *scorer.AnchorContext) []scorer.RankedCandidate {
 	probe := asIfEnabled(elements)
 	for _, mode := range []dsl.InteractionMode{dsl.ModeInput, dsl.ModeSelect} {
-		ranked, strategy := resolveRestrictiveCandidates(target, typeHint, mode, probe, nil, nil)
+		ranked, strategy := resolveRestrictiveCandidates(target, typeHint, mode, probe, anchor, nil)
 		if len(ranked) > 0 && strings.Contains(strategy, "pass3") && isValueControl(ranked[0].Element) {
 			return restoreDisabled(ranked, elements)
 		}

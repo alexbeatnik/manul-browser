@@ -75,7 +75,7 @@ func (pm PageMap) RenderForLLM(maxPerGroup int) string {
 // it, so a model reading the page map never has to guess which command fits.
 func roleActionVerb(role string) string {
 	switch strings.ToLower(role) {
-	case "textbox", "searchbox", "spinbutton", "textarea", "input":
+	case "textbox", "searchbox", "spinbutton", "slider", "textarea", "input":
 		return "FILL"
 	case "combobox", "listbox", "select":
 		return "SELECT"

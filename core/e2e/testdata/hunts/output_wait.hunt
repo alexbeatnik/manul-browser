@@ -1,0 +1,7 @@
+@title: WAIT FOR sees the text of an <output>
+STEP 1: text that appears in an output
+    NAVIGATE to @SITE@/output.html
+    CLICK the 'Зіграти' button
+    WAIT FOR 'Вихід: звучить' to be visible
+    WAIT FOR 'Вихід: тиша' to be hidden
+DONE.

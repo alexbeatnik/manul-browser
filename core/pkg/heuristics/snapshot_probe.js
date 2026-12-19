@@ -61,8 +61,18 @@
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return !top || !within(top, el);
     };
+    // Laid out and not drawn: what a closed <details> holds, or anything
+    // under content-visibility: hidden. Chrome and Firefox give it a box at
+    // coordinates of its own, so every test above passed it. Found testing
+    // gryf: the menu in the header was closed, its button had the label of
+    // one on the page, and CLICK took the one in the menu.
+    const undrawn = (el) => {
+        if (typeof el.checkVisibility !== 'function') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && !el.checkVisibility();
+    };
     const unreachable = (el) => {
-        if (isInert(el)) return true;
+        if (isInert(el) || undrawn(el)) return true;
         if (!activeModal || within(el, activeModal)) return false;
         return nativeModal || isCovered(el);
     };
@@ -90,6 +100,10 @@
         if (tag === 'td' || tag === 'th' || tag === 'li' || tag === 'span' ||
             tag === 'p' || tag === 'div' || tag === 'section' ||
             tag === 'dt' || tag === 'dd') return true;
+        // A form's <output> shows a result, as a <span> would: gryf's test
+        // panel wrote "Вихід: звучить" into one, and WAIT FOR never saw it
+        // while VERIFY, which reads the page's text, did.
+        if (tag === 'output') return true;
         // Headings: the usual NEAR anchor ("Add to cart" NEAR 'Manul Plush').
         // Without them a product title was no element at all, and the anchor
         // fell to whatever container held its text — often the whole list.

@@ -146,7 +146,7 @@ func (rt *Runtime) pageAddress(ctx context.Context, target string) (addr string,
 			continue
 		}
 		base := ""
-		if current, cerr := rt.page.CurrentURL(ctx); cerr == nil && (strings.HasPrefix(current, "http://") || strings.HasPrefix(current, "https://")) {
+		if current, cerr := rt.page.CurrentURL(ctx); cerr == nil && pages.HasSite(current) {
 			base = origin(current)
 		} else if site := rt.resolveVariables("{site}"); site != "{site}" && site != "" {
 			base = strings.TrimSuffix(site, "/")
@@ -162,11 +162,18 @@ func (rt *Runtime) pageAddress(ctx context.Context, target string) (addr string,
 		// A page file's page with nowhere to go to: its name, NAVIGATE'd to
 		// as an address, went to "Book".
 		if def, known := rt.pages.Page(target); known {
+			// What the page file says, not a guess: the reason given was
+			// always a JSON fragment, in a pages/ that had none — gryf's
+			// @url {app}/#/sound is not an address manul reads.
 			why := "it has no @url"
-			for _, u := range def.URLs {
+			for _, u := range strings.Fields(strings.Join(def.URLs, " ")) {
+				if !pages.IsAddress(u) {
+					why = fmt.Sprintf("its @url %q is not an address: write a path (/sound), {site} and a path, or a whole address", u)
+					break
+				}
 				why = "its @url names it by pattern only (" + strings.Join(def.URLs, " ") + ")"
 				if !strings.Contains(u, "*") {
-					why = "a JSON fragment in pages/ names its address otherwise"
+					why = "another page in pages/, a page file or a JSON fragment, has its address"
 					break
 				}
 			}

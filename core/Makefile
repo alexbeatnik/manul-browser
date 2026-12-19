@@ -8,7 +8,7 @@ all: build
 
 build:
 	@echo "Building $(BINARY_NAME)..."
-	go build -o $(BINARY_NAME) ./cmd/manul
+	go build -trimpath -o $(BINARY_NAME) ./cmd/manul
 
 test:
 	@echo "Running tests..."

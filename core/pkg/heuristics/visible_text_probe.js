@@ -99,5 +99,37 @@
             t = cut(t, s);
         }
     });
+    // VERIFY finds text where a word begins: 'Рок' is not in «Уроки» (found
+    // testing gryf). Where one element's text begins is such a place, and
+    // innerText may have glued it to the word before: <button>Deep
+    // button</button><span>inner clicked</span> reads "deep buttoninner
+    // clicked", and 'inner clicked' is there. A mark (\u0001) goes where
+    // the text of one node begins against a word in the one before, for
+    // VERIFY to count as a word start; it reads the page without the marks.
+    const lastWord = /[\p{L}\p{N}]+$/u, firstWord = /^[\p{L}\p{N}]+/u;
+    const glued = new Set();
+    roots.forEach(root => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let prev = '', node;
+        while ((node = walker.nextNode())) {
+            const p = node.parentElement;
+            if (p && /^(STYLE|SCRIPT|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) { prev = ''; continue; }
+            const s = node.nodeValue || '';
+            if (!s) continue;
+            const a = prev.match(lastWord), b = s.match(firstWord);
+            if (a && b) glued.add(a[0].toLowerCase() + '\u0001' + b[0].toLowerCase());
+            prev = s;
+        }
+    });
+    const marks = new Set();
+    glued.forEach(pair => {
+        const [before, after] = pair.split('\u0001'), word = before + after;
+        for (let at = t.indexOf(word); at >= 0; at = t.indexOf(word, at + 1)) marks.add(at + before.length);
+    });
+    if (marks.size) {
+        let out = '', from = 0;
+        [...marks].sort((x, y) => x - y).forEach(i => { out += t.slice(from, i) + '\u0001'; from = i; });
+        t = out + t.slice(from);
+    }
     return t;
 })()

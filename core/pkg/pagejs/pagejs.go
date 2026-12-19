@@ -120,6 +120,12 @@ func SetInputValue(id int, xpath, value string) string {
 // because the step that sets a state and the step that reads it back have to
 // land on the same control — when they did not, a box ticked through its
 // caption was reported as never having been ticked.
+//
+// An element whose role makes it a checkbox, radio or switch is a control of
+// its own and is not looked past. It was: the cell search took the nearest
+// <div> — the switch's row, or the switch itself when it is a <div> — and the
+// first box in what holds it, so CHECK 'Bluetooth' ticked the box in the row
+// above and passed, the log naming Bluetooth (switch_in_div.html).
 const checkable = `
 		var manulCheckable = function(el) {
 			var boxes = 'input[type=checkbox], input[type=radio]';
@@ -127,6 +133,8 @@ const checkable = `
 			if (el.tagName === 'LABEL' && el.htmlFor) return document.getElementById(el.htmlFor) || el;
 			var child = el.querySelector(boxes);
 			if (child) return child;
+			var role = (el.getAttribute('role') || '').toLowerCase();
+			if (role === 'checkbox' || role === 'radio' || role === 'switch') return el;
 			// Look in nearby siblings or parents (common in tables)
 			var cell = el.closest('td, th, div');
 			if (cell) {
