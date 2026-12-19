@@ -3,6 +3,11 @@
 driver
 *.exe
 
+# Windows resources, which tools/winres writes just before a release build.
+# Ignored, not only uncommitted: an untracked file in the tree would make
+# every binary built beside it report vcs.modified=true.
+/cmd/*/rsrc_windows_*.syso
+
 # IDE / editor
 .idea/
 .vscode/

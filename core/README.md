@@ -593,7 +593,7 @@ Manul Browser is alpha-stage and solo-developed. If deterministic, explainable b
 - Embeddable `pkg/agent` API (`Read`/`ReadText`/`Step`/`Run`/`Map`) with typed failure reasons and plain-language rendering for LLM drivers
 - Strongly-typed extension API (`CALL GO`, `RegisterCustomControl`); race-detector-safe CDP transport
 
-**Version:** `0.2.1` — `manul --version` and the contracts report `0.2.1` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.2.1`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.2.1`, not `v0.2.1` — the plain `v0.2.1` tag belongs to the binary and wheel release.
+**Version:** `0.2.2` — `manul --version` and the contracts report `0.2.2` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.2.2`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.2.2`, not `v0.2.2` — the plain `v0.2.2` tag belongs to the binary and wheel release.
 
 ## License
 

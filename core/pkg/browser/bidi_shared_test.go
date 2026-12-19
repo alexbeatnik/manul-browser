@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/alexbeatnik/manul-browser/core/pkg/bidi"
 	"github.com/gorilla/websocket"
 )
 
@@ -77,5 +79,61 @@ func TestSharedConn_OutlivesTheContextThatOpenedIt(t *testing.T) {
 	}
 	if _, err := c.Call(context.Background(), "browsingContext.getTree", nil); err != nil {
 		t.Errorf("the shared connection no longer answers: %v", err)
+	}
+}
+
+// startBiDiRefusing is a Firefox that has its one session already: it leaves
+// the first unanswered calls of session.new without an answer, and refuses
+// the rest.
+func startBiDiRefusing(t *testing.T, unanswered int32) string {
+	t.Helper()
+	var asked atomic.Int32
+	upgrader := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var cmd struct {
+				ID int64 `json:"id"`
+			}
+			_ = json.Unmarshal(raw, &cmd)
+			if asked.Add(1) <= unanswered {
+				continue
+			}
+			_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"error","id":`+itoa(cmd.ID)+`,"error":"session not created","message":"Maximum number of active sessions"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/session"
+}
+
+// A Firefox that did not answer session.new in time still made the session,
+// and refused the next one. The refusal was not taken for a browser that does
+// not answer, so a run did not launch it again and its hunt was not run
+// (found retesting 0.2.2 on a busy machine). A Firefox another client has the
+// session of is refused as before: launching again would not help there.
+func TestSharedConn_ARefusalAfterAnUnansweredSessionIsNoAnswer(t *testing.T) {
+	was := bidi.ResponseTimeout()
+	bidi.SetResponseTimeout(100 * time.Millisecond)
+	t.Cleanup(func() { bidi.SetResponseTimeout(was) })
+
+	busy := startBiDiRefusing(t, 1)
+	if _, err := sharedConn(context.Background(), busy); !Unanswered(err) {
+		t.Fatalf("session.new with no answer: %v", err)
+	}
+	if _, err := sharedConn(context.Background(), busy); !Unanswered(err) || !strings.Contains(err.Error(), "Maximum number of active sessions") {
+		t.Errorf("the refusal after it: %v", err)
+	}
+
+	taken := startBiDiRefusing(t, 0)
+	if _, err := sharedConn(context.Background(), taken); err == nil || Unanswered(err) {
+		t.Errorf("a Firefox another client drives: %v", err)
 	}
 }

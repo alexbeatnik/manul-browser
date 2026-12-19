@@ -494,6 +494,11 @@ every launch asked for port 9222 was a trap: a second Firefox — a hunt run
 while `manul mcp --browser firefox` had one open — reached the first one's
 agent on that port and was refused ("Maximum number of active sessions").
 `LaunchFirefox` passes port 0 and reads the port Firefox took from its banner.
+The same refusal means something else after a `session.new` that went
+unanswered: a Firefox too busy to answer in `response_timeout` makes the
+session all the same and refuses every later one. `sharedConn` remembers the
+silence and calls that refusal `ErrNoAnswer`, so a run launches the browser
+again; it dropped the hunt as not run.
 For the same reason a page's own state on the browser outlives the page
 unless `Close` takes it away: a run gives each hunt a page of its own on the
 same tab, and the intercept a MOCK added stayed there, answering from its

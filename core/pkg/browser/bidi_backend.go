@@ -4,6 +4,7 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -43,6 +44,9 @@ func NewBiDiBrowser(endpoint string) *BiDiBrowser {
 var (
 	sharedConnMu sync.Mutex
 	sharedConns  = map[string]*bidi.Conn{}
+	// unansweredSessions holds the endpoints whose session.new went
+	// unanswered.
+	unansweredSessions = map[string]bool{}
 )
 
 func sharedConn(ctx context.Context, endpoint string) (*bidi.Conn, error) {
@@ -60,8 +64,19 @@ func sharedConn(ctx context.Context, endpoint string) (*bidi.Conn, error) {
 	// whoever asked first: LaunchFirefox's, or one call's with a timeout.
 	c, err := bidi.ConnectShared(ctx, endpoint)
 	if err != nil {
+		// A Firefox too busy to answer session.new in time makes the session
+		// all the same, and keeps it when the socket closes, so it refuses
+		// every later one: "Maximum number of active sessions". That is the
+		// browser that did not answer, and is said so, for a run to launch
+		// it again; the hunt was dropped as not run.
+		if errors.Is(err, bidi.ErrNoAnswer) {
+			unansweredSessions[endpoint] = true
+		} else if unansweredSessions[endpoint] && strings.Contains(err.Error(), "session not created") {
+			err = fmt.Errorf("%w the first session.new, and refuses another: %w", bidi.ErrNoAnswer, err)
+		}
 		return nil, fmt.Errorf("browser: connect bidi %q: %w", endpoint, err)
 	}
+	delete(unansweredSessions, endpoint)
 	sharedConns[endpoint] = c
 	return c, nil
 }

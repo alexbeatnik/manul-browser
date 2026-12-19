@@ -66,6 +66,13 @@ rm -rf dist/bin dist/pypi dist/npm
 mkdir -p dist/bin dist/pypi dist/npm
 
 # ── engine ───────────────────────────────────────────────────────────────────
+# The Windows engines carry a version block and a manifest, as the release
+# archives do (see core/tools/winres). The files are made for this build and
+# taken away after it: one left behind would go into every later Windows build
+# of this tree, naming this version.
+remove_winres() { rm -f "$root"/core/cmd/*/rsrc_windows_*.syso; }
+trap remove_winres EXIT
+( cd core && go run ./tools/winres -version "$version" )
 for target in $TARGETS; do
   goos=${target%/*}; goarch=${target#*/}
   name=manul; [ "$goos" = windows ] && name=manul.exe
@@ -75,6 +82,7 @@ for target in $TARGETS; do
   ( cd core && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
       go build -trimpath -o "$root/dist/bin/${goos}_${goarch}/$name" ./cmd/manul )
 done
+remove_winres
 
 # ── PyPI ─────────────────────────────────────────────────────────────────────
 bin=bindings/python/manul/_bin
