@@ -96,11 +96,8 @@ jobs:
             core/cmd/manul-mcp/main.go
 
           # Contracts describe shipped behaviour, so they name the version that
-          # ships. MANUL_DEBUG_CONTRACT is the exception: it carries its own
-          # revision (the one other contracts cite as "since"), not the
-          # engine's, so it is not a copy and is not compared.
+          # ships.
           for f in spec/contracts/MANUL_*_CONTRACT.md; do
-            case "$f" in *MANUL_DEBUG_CONTRACT.md) continue ;; esac
             found=$(sed -n 's/^\s*"version": "\(.*\)",\?$/\1/p' "$f" | head -1)
             [ -n "$found" ] || continue
             compare contract "$found" "$f"

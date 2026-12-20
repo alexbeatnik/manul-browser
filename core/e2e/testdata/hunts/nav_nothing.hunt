@@ -1,0 +1,10 @@
+@title: A NAVIGATE the browser cancelled did not navigate
+# The server answers 204, with no page: the browser stays where it was. An
+# Electron app's inner view refuses an address the same way (found testing
+# Krok). On Chromium the step passed.
+# expect-fail: ABORTED
+
+STEP 1: Nowhere to go
+    NAVIGATE to @SITE@/state.html
+    NAVIGATE to @SITE@/nothing
+DONE.

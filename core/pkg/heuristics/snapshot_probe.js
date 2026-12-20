@@ -211,6 +211,24 @@
         return '';
     };
 
+    // ── What a click on the element reaches ────────────────────────────────────
+    //
+    // within names the control an element is, or is inside: 'link' or
+    // 'button'. The <h3> of a card that is one big link is as good as the
+    // link, and the same words in the page's <h1> are not.
+    //
+    // is_plain_text is a heading or a paragraph nothing suggests can be
+    // clicked: it is in no control or label, and the pointer over it is not
+    // the one a page gives what it listens on.
+    const controlOf = (el) => el.closest('a, button, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]');
+    const controlKind = (control) => {
+        if (!control) return '';
+        const role = control.getAttribute('role') || '';
+        return role === 'link' || (!role && control.tagName === 'A') ? 'link' : 'button';
+    };
+    const isPlainText = (el, control) => /^(H[1-6]|P)$/.test(el.tagName) && !control &&
+        !el.onclick && !el.closest('label, [tabindex]') && window.getComputedStyle(el).cursor !== 'pointer';
+
     // ── Accessible name ────────────────────────────────────────────────────────
 
     const CONTROL_SELECTOR = 'a, button, [role="button"], [role="link"]';
@@ -386,6 +404,9 @@
             return n;
         })();
 
+        const control = controlOf(el);
+        const link = el.closest('a[href]');
+
         elements.push({
             id:             eid,
             name:           name,
@@ -408,6 +429,9 @@
             value:          typeof el.value === 'string' ? el.value : (typeof el.value === 'number' && el.value !== 0 ? String(el.value) : ''),
             accessible_name: accessibleName,
             ancestors:      ancestors,
+            within:         controlKind(control),
+            href:           link ? link.getAttribute('href').slice(0, 200) : '',
+            is_plain_text:  isPlainText(el, control),
             is_visible:     vis,
             is_disabled:    el.disabled === true || el.getAttribute('aria-disabled') === 'true',
             is_hidden:      !vis,

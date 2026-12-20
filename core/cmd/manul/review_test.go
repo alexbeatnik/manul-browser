@@ -139,6 +139,45 @@ func TestIsImplicitRun_HelpIsNotARun(t *testing.T) {
 	}
 }
 
+// manul --help names every flag of run. The VS Code extension up to 0.1.4
+// reads from it which flags the engine takes, and 0.2.1 replaced run's own
+// list there with a text that left seven out: the extension ran hunts without
+// --jsonl, --hooks, --debug and --locale (found updating it to 0.2.2).
+func TestUsage_NamesEveryFlagOfRun(t *testing.T) {
+	stderrOf := func(print func()) string {
+		f, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		was := os.Stderr
+		os.Stderr = f
+		defer func() { os.Stderr = was }()
+		print()
+		raw, err := os.ReadFile(f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	// As the extension reads them.
+	listed := regexp.MustCompile(`(?m)^\s+--?([a-z][a-z0-9-]*)\b`)
+
+	usage := map[string]bool{}
+	for _, m := range listed.FindAllStringSubmatch(stderrOf(printUsage), -1) {
+		usage[m[1]] = true
+	}
+	flags := listed.FindAllStringSubmatch(stderrOf(func() { _ = cmdRun(nil) }), -1)
+	if len(flags) < 20 {
+		t.Fatalf("run lists %d flags", len(flags))
+	}
+	for _, m := range flags {
+		if !usage[m[1]] {
+			t.Errorf("manul --help leaves out --%s", m[1])
+		}
+	}
+}
+
 // pages list prints what the registry names. It printed the directory and a
 // hint to cat the fragments, whatever they held.
 func TestListPages_PrintsWhatTheRegistryNames(t *testing.T) {

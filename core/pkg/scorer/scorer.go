@@ -234,7 +234,8 @@ func Rank(query, typeHint, mode string, elements []dom.ElementSnapshot, topN int
 	// RawScore is unclamped so that small differences in proximity/semantics
 	// are preserved even when Total confidence hits 1.0.
 	//
-	// On a tie a descendant beats its ancestor. A wrapper whose only content
+	// On a tie what is in a link or a button comes first (controlRank), and
+	// then a descendant beats its ancestor. A wrapper whose only content
 	// is the target scores exactly what the target does, and DOM order alone
 	// put the wrapper first: DRAG 'Card' took the column holding the card and
 	// pressed the mouse on empty column. Descendants first, otherwise
@@ -242,6 +243,9 @@ func Rank(query, typeHint, mode string, elements []dom.ElementSnapshot, topN int
 	sort.SliceStable(all, func(i, j int) bool {
 		if all[i].bd.RawScore != all[j].bd.RawScore {
 			return all[i].bd.RawScore > all[j].bd.RawScore
+		}
+		if a, b := controlRank(typeHint, mode, &all[i].elem), controlRank(typeHint, mode, &all[j].elem); a != b {
+			return a > b
 		}
 		// Paths only nest within one document: every frame has an /html[1].
 		if all[i].elem.FrameIndex == all[j].elem.FrameIndex {
@@ -633,6 +637,28 @@ func scoreTagSemantics(mode string, el *dom.ElementSnapshot) float64 {
 	}
 }
 
+// plainTextHintPenalty is the type hint's score for a heading or a paragraph
+// that is asked for as a link or a button and is in neither. It puts the one
+// that is named exactly below a control that carries the whole name among
+// other words, and still above nothing at all: asked for 'Sign in' button, a
+// form titled "Sign in" with the button "Sign in →" had its title clicked,
+// and the step passed.
+const plainTextHintPenalty = -0.5
+
+// controlRank orders elements a click step scored the same: first what is in
+// a control of the kind the step names, then what is in any control, then the
+// rest. The <h3> of a card that is a link and the page's <h1> carry the same
+// words, and document order clicked the <h1> (found testing Krok).
+func controlRank(typeHint, mode string, el *dom.ElementSnapshot) int {
+	if el.Within == "" || (mode != "clickable" && mode != "hover") {
+		return 0
+	}
+	if el.Within == typeHint {
+		return 2
+	}
+	return 1
+}
+
 // scoreTypeHint returns a score for how well the element matches the explicit
 // type hint extracted from the DSL command ("button", "link", "field", …).
 func scoreTypeHint(hint string, el *dom.ElementSnapshot) float64 {
@@ -643,6 +669,9 @@ func scoreTypeHint(hint string, el *dom.ElementSnapshot) float64 {
 	role := strings.ToLower(el.Role)
 	switch hint {
 	case "button":
+		if el.IsPlainText {
+			return plainTextHintPenalty
+		}
 		if tag == "button" || (tag == "input" && (el.InputType == "submit" || el.InputType == "button")) {
 			return 0.45
 		}
@@ -650,6 +679,9 @@ func scoreTypeHint(hint string, el *dom.ElementSnapshot) float64 {
 			return 0.4
 		}
 	case "link":
+		if el.IsPlainText {
+			return plainTextHintPenalty
+		}
 		if tag == "a" || role == "link" {
 			return 0.4
 		}

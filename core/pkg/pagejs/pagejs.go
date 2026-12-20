@@ -675,6 +675,9 @@ const ClearSelection = `(window.getSelection && window.getSelection().removeAllR
 // MarkDocument marks the document open now, for DocumentReplaced.
 const MarkDocument = `window.__manulNavFrom = true`
 
+// DocumentMarked is true while the document MarkDocument marked is the one open.
+const DocumentMarked = `(window.__manulNavFrom === true)`
+
 // DocumentReplaced is true once the document MarkDocument marked has given
 // way to another, or to one still loading.
 const DocumentReplaced = `(window.__manulNavFrom !== true || document.readyState !== 'complete')`

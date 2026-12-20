@@ -80,6 +80,12 @@ type ElementSnapshot struct {
 	Value string `json:"value,omitempty"`
 	// Ancestors holds the tag names of top 8 parents.
 	Ancestors []string `json:"ancestors,omitempty"`
+	// Within is the control the element is or is inside: "link", "button", or
+	// empty. A click on the heading of a card that is a link is a click on
+	// the link.
+	Within string `json:"within,omitempty"`
+	// Href is the address of the link the element is or is inside, as written.
+	Href string `json:"href,omitempty"`
 
 	// -- State ----------------------------------------------------------
 
@@ -99,6 +105,9 @@ type ElementSnapshot struct {
 	IsChecked bool `json:"is_checked"`
 	// IsSelected reports whether the element is selected (option/aria-selected).
 	IsSelected bool `json:"is_selected"`
+	// IsPlainText reports whether the element is a heading or a paragraph that
+	// nothing suggests can be clicked.
+	IsPlainText bool `json:"is_plain_text,omitempty"`
 	// IsInShadow reports whether the element is inside a shadow DOM.
 	IsInShadow bool `json:"is_in_shadow,omitempty"`
 

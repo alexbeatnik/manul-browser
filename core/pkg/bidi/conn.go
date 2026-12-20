@@ -85,6 +85,11 @@ type Conn struct {
 
 	closeOnce sync.Once
 
+	// lost is why the socket went away on its own: what the read loop was
+	// told when it stopped. Unset while the connection lives and when Close
+	// ended it.
+	lost atomic.Pointer[error]
+
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -212,6 +217,9 @@ func (c *Conn) readLoop() {
 	for {
 		_, raw, err := c.ws.ReadMessage()
 		if err != nil {
+			if c.ctx.Err() == nil {
+				c.lost.Store(&err)
+			}
 			return
 		}
 		// The browser is talking again: a call need not assume it will not.
@@ -309,7 +317,7 @@ func (c *Conn) Call(ctx context.Context, method string, params interface{}) (jso
 		// saw it go. Said as "bidi write: … use of closed network
 		// connection", it was not recognised as a lost browser, and an
 		// attached session whose browser restarted failed every step after.
-		return nil, fmt.Errorf("bidi connection closed: %w", err)
+		return nil, c.closedErr(err)
 	}
 
 	noAnswer, waited, stop := answerWait(ctx, c.quiet.Load())
@@ -327,13 +335,28 @@ func (c *Conn) Call(ctx context.Context, method string, params interface{}) (jso
 		return nil, fmt.Errorf("bidi connection closed")
 	case <-c.ctx.Done():
 		c.deletePending(id)
-		return nil, fmt.Errorf("bidi connection closed")
+		return nil, c.closedErr(nil)
 	case msg := <-ch:
 		if msg.Type == "error" || msg.Error != "" {
 			return nil, fmt.Errorf("bidi error: %s: %s (%s)", msg.Error, msg.Message, method)
 		}
 		return msg.Result, nil
 	}
+}
+
+// closedErr is the error of a call on a connection that has closed: the
+// reason the read loop stopped when there is one, otherwise err. A write to
+// the dead socket knows only that it is dead: "use of closed network
+// connection" was all a run of an Electron app said, twice, and why the
+// browser had let go could not be told from it.
+func (c *Conn) closedErr(err error) error {
+	if lost := c.lost.Load(); lost != nil {
+		err = *lost
+	}
+	if err == nil {
+		return fmt.Errorf("bidi connection closed")
+	}
+	return fmt.Errorf("bidi connection closed: %w", err)
 }
 
 func (c *Conn) deletePending(id int64) {

@@ -136,7 +136,8 @@ SWITCH TO TAB 'Checkout'
 ```
 
 1 is the tab the hunt began on; quoted text picks the first open tab whose
-title or URL contains it.
+title or URL contains it. In an attached app (`--cdp`) it also reaches a
+window or an embedded view the hunt did not open.
 
 ### Drag-and-drop and file upload
 

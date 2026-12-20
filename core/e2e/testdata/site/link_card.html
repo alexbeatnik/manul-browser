@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Link card</title>
+<style>
+  a.card { display: block; width: 320px; margin: 12px 0; padding: 16px; border: 1px solid #ccc; }
+  .fold h3 { cursor: pointer; }
+</style>
+</head>
+<body>
+<!-- Krok: the page's heading and a card that is one big link carry the same
+     words. CLICK … link took the heading, first in the document, and passed. -->
+<section>
+  <h1>Перший тест</h1>
+  <a href="#/start">Почати урок</a>
+</section>
+<a class="card" href="#/task/1"><i>Урок 01</i><h3>Перший тест</h3><p>Знайди елемент на сторінці.</p></a>
+
+<div class="title">Локатори</div>
+<a class="card" href="#/task/2"><i>Урок 02</i><h3>Локатори</h3><p>Вибирай за роллю.</p></a>
+
+<!-- The words are not an element of their own in the link. -->
+<h2>Довідник</h2>
+<a class="card" href="#/guide">Довідник з усіх уроків</a>
+
+<!-- A form's title, and the button that says more than the title. -->
+<h2>Sign in</h2>
+<button onclick="say('signed in')">Sign in →</button>
+
+<!-- A heading that is itself what one clicks. -->
+<div class="fold"><h3>Details</h3></div>
+<button onclick="say('details of the order')">Details of the order</button>
+
+<output id="said"></output>
+<script>
+  const say = (text) => { document.getElementById('said').textContent = 'Got: ' + text; };
+  addEventListener('hashchange', () => say(location.hash));
+  document.querySelector('.fold h3').addEventListener('click', () => say('unfolded'));
+</script>
+</body>
+</html>

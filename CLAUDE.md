@@ -144,6 +144,21 @@ without error for a host that does not resolve; the failure is the `errorText`
 field of the reply, and the tab is left on `chrome-error://`. Firefox fails the
 command itself. `cdp.Navigate` reads the field so both do.
 
+**`net::ERR_ABORTED` is not always a download.** It was let pass as one. An
+Electron view that refuses an address answers the same, and so does a 204;
+`isDownload` in the reply tells them apart, and the document still being the
+marked one tells a cancelled navigation from one another took over.
+
+**The first page a browser lists changes.** Once an Electron app has opened a
+second view, `/json/list` has it first in one run and second in the next. A
+run took the first page for each hunt file, so in two runs of four it moved
+to the other page halfway through the suite — and, with the trap above, its
+`NAVIGATE` passed there. It looked like a reconnect to the wrong target; there
+is no reconnect. `runSequential` keeps the tab id (`openTab`). For the same
+reason SWITCH TO TAB fails when two pages the hunt did not open have the title
+(`reachTab`), and does not take the first. A page in a browser context of its
+own (`isolated`) is not shown the browser's other pages at all.
+
 **Chrome refuses plain http on a fresh profile.** From Chrome 154 the
 HTTPS-First balanced mode turns itself on, and an http-only site answers
 `Page.navigate` with `net::ERR_BLOCKED_BY_CLIENT` — every `NAVIGATE` to such a
@@ -388,6 +403,18 @@ skips the other headers of its row. A row's `<th>` captions the cell after it:
 on books.toscrape, `VERIFY 'Price (incl. tax)' field has text '£45.17'` read
 the header's own text. `pagejs.ValueBesideCaption` reads the value beside a
 caption, as EXTRACT does. `<dt>` is not in the snapshot at all.
+
+**A heading says the same words as the link to it.** Krok's lesson cards are
+one big `<a>` with an `<h3>`, and the page's `<h1>` carried the same title:
+two exact matches, neither of them an `<a>`, so the `link` hint scored both 0,
+document order took the `<h1>`, and the step passed with nothing opened. The
+probe sends `within` (the link or button an element is in) and
+`is_plain_text` (a heading or `<p>` nothing suggests can be clicked):
+`controlRank` breaks the tie, and a plain heading asked for as a link or a
+button is scored down, so a form titled "Sign in" loses to its button
+"Sign in →". The bonus is a tie-break and not a score on purpose: a `<span>`
+in a button that scores within 0.02 of it is collapsed into one candidate,
+and the span is kept.
 
 **A placeholder is not always the same placeholder.** Comfy's search box has
 no label, and the page types example searches into its placeholder a letter

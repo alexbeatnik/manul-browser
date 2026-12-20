@@ -79,6 +79,11 @@ type Conn struct {
 	// (cancel context, close socket) exactly once.
 	closeOnce sync.Once
 
+	// lost is why the socket went away on its own: what the read loop was
+	// told when it stopped. Unset while the connection lives and when Close
+	// ended it.
+	lost atomic.Pointer[error]
+
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -206,6 +211,9 @@ func (c *Conn) readLoop() {
 	for {
 		_, msg, err := c.ws.ReadMessage()
 		if err != nil {
+			if c.ctx.Err() == nil {
+				c.lost.Store(&err)
+			}
 			return
 		}
 		// The browser is talking again: a call need not assume it will not.
@@ -325,7 +333,7 @@ func (c *Conn) CallSession(ctx context.Context, sessionID, method string, params
 		// saw it go. Said as "cdp write: … use of closed network
 		// connection", it was not recognised as a lost browser, and an
 		// attached session whose browser restarted failed every step after.
-		return nil, fmt.Errorf("cdp connection closed: %w", err)
+		return nil, c.closedErr(err)
 	}
 
 	noAnswer, waited, stop := answerWait(ctx, c.quiet.Load())
@@ -344,13 +352,28 @@ func (c *Conn) CallSession(ctx context.Context, sessionID, method string, params
 		return nil, fmt.Errorf("cdp connection closed")
 	case <-c.ctx.Done():
 		c.deletePending(id)
-		return nil, fmt.Errorf("cdp connection closed")
+		return nil, c.closedErr(nil)
 	case resp := <-ch:
 		if resp.Error != nil {
 			return nil, fmt.Errorf("cdp error: code=%d message=%s", resp.Error.Code, resp.Error.Message)
 		}
 		return resp.Result, nil
 	}
+}
+
+// closedErr is the error of a call on a connection that has closed: the
+// reason the read loop stopped when there is one, otherwise err. A write to
+// the dead socket knows only that it is dead: "use of closed network
+// connection" was all a run of an Electron app said, twice, and why the
+// browser had let go could not be told from it.
+func (c *Conn) closedErr(err error) error {
+	if lost := c.lost.Load(); lost != nil {
+		err = *lost
+	}
+	if err == nil {
+		return fmt.Errorf("cdp connection closed")
+	}
+	return fmt.Errorf("cdp connection closed: %w", err)
 }
 
 func (c *Conn) deletePending(id int64) {

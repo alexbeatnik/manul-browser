@@ -99,10 +99,22 @@ Here the product opens in a new tab and *Add to cart* is clicked in it;
 `SWITCH TO TAB 1` returns to the tab the hunt began on, and
 `SWITCH TO TAB 'Checkout'` to the first open tab with "Checkout" in its title or URL.
 
+In an app you attached to (`--cdp`), a title also finds a page the hunt did not
+open: a second window, or a view embedded in the first. An Electron app's
+`WebContentsView` is a page of its own, so a hunt goes into it to check it or
+take its picture, and back:
+
+```hunt
+SWITCH TO TAB 'Shop'
+VERIFY that 'Your cart is empty' is present
+SCREENSHOT 'shop'
+SWITCH TO TAB 1
+```
+
 | Command | Description |
 |---------|-------------|
 | `SWITCH TO TAB <n>` | Run the next steps on open tab *n*: 1 is the hunt's first tab, then tabs in the order they were opened |
-| `SWITCH TO TAB '<text>'` | Run the next steps on the first open tab whose title or URL contains *text* |
+| `SWITCH TO TAB '<text>'` | Run the next steps on the first open tab whose title or URL contains *text*, or else on the one other page of the attached browser that does |
 
 ---
 

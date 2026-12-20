@@ -111,6 +111,14 @@ func serve(t *testing.T, o *origins) string {
 			_, _ = w.Write([]byte("real"))
 			return
 		}
+		// An answer that is no page, for a NAVIGATE that goes nowhere; with
+		// ?ms=, after a while.
+		if r.URL.Path == "/nothing" {
+			ms, _ := strconv.Atoi(r.URL.Query().Get("ms"))
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if r.URL.Path == "/slow" {
 			ms, _ := strconv.Atoi(r.URL.Query().Get("ms"))
 			time.Sleep(time.Duration(ms) * time.Millisecond)

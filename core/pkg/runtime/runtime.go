@@ -985,6 +985,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				best.Explain.Score.LabelMatch+best.Explain.Score.AriaMatch,
 				best.Explain.Score.TagSemantics,
 				best.Explain.Score.ProximityScore)
+			rt.logger.Info("  Element: %s", describeElement(winner))
 		}
 
 		// Visual feedback: flash highlight for every action (matches Python _highlight).
@@ -3726,6 +3727,24 @@ func (rt *Runtime) unreadable(ctx context.Context, errSnapshot error, deadline t
 		return errSnapshot
 	}
 	return rt.page.Wait(ctx, 200*time.Millisecond)
+}
+
+// describeElement says which element a step chose, for --explain: its tag and
+// role, the control it is inside, and where that leads. The text alone did not
+// tell a page's heading from the link card with the same words.
+func describeElement(el dom.ElementSnapshot) string {
+	s := "<" + el.Tag
+	if el.Role != "" {
+		s += fmt.Sprintf(" role=%q", el.Role)
+	}
+	s += ">"
+	if el.Within != "" && el.Tag != "a" && el.Tag != "button" && el.Role != el.Within {
+		s += ", inside a " + el.Within
+	}
+	if el.Href != "" {
+		s += fmt.Sprintf(", href=%q", el.Href)
+	}
+	return s
 }
 
 func (rt *Runtime) invalidateSnapshot() {

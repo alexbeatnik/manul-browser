@@ -26,7 +26,7 @@ pkg/browser         Browser/Page interfaces, CDP backend, Chrome process lifecyc
 pkg/runtime         DSL execution: probe → filter → score → resolve → act;
                     control flow, ScopedVariables, [SETUP]/[TEARDOWN], registries
 pkg/worker          Worker / WorkerPool / PortAllocator (parallel directory runs)
-pkg/dom             ElementSnapshot (37 normalized fields)
+pkg/dom             ElementSnapshot (40 normalized fields)
 pkg/heuristics      In-page JS probes (snapshot, visible-text, xpath, extract, page-text)
 pkg/scorer          Deterministic 4-channel scorer + contextual qualifiers
 pkg/dsl             .hunt parser, imports/@script aliases, command AST
@@ -288,6 +288,58 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 Not released yet.
 
+**Changes a suite may notice**
+
+- A `NAVIGATE` the browser cancelled, leaving the page as it was, fails on
+  Chromium. It passed, and Firefox failed it already. A server that answers
+  204 is one; a download still passes.
+- `CLICK the '…' link` (or `button`) no longer takes a heading or a paragraph
+  when a link or a button carries the whole name among other words.
+- The hunts of one attached run (`--cdp`) stay on the page the run began on.
+  Each took the first page the browser listed.
+
+**New**
+
+- **`SWITCH TO TAB '<title>'` reaches the other pages of an attached
+  browser**: an app's second window, or a view embedded in its first. Krok's
+  hunts filled a shop inside the app and could neither read it nor take its
+  picture, since Electron gives a `WebContentsView` a page of its own. When
+  several pages have the title the step fails and names them. A hunt in a
+  browser context of its own still sees only its own tabs.
+
+**Fixes**
+
+Found testing Krok, an Electron app with a practice site in a view of its own.
+
+- **A link asked for is not the heading with the same words.** A lesson's
+  card is one big link with an `<h3>`, and the page's `<h1>` said the same:
+  both scored 0.906, the `<h1>` came first, and the step passed with nothing
+  opened. The snapshot now says which elements are inside a link or a button,
+  and those win a tie; a plain heading asked for as a link or a button loses
+  to a control that says more than the name ("Sign in →").
+- **`--explain` names the element it chose**: `Element: <h3>, inside a link,
+  href="#/task/pw-1-1"`.
+- **An attached run keeps its page.** Once Krok had opened its practice view,
+  the browser could list that one first, and the next hunt file ran in it: two
+  runs of its course in four. The log of every hunt says which page it is on.
+  A retry after the page was lost opens it again.
+- **A cancelled `NAVIGATE` fails.** The practice view refuses the app's own
+  addresses with `net::ERR_ABORTED`, which the engine took for a download, so
+  the hunt above passed its `NAVIGATE` and failed later, on a text that could
+  not be there.
+- **A lost connection says why.** The reason the browser gave was dropped and
+  the next call reported "use of closed network connection". Two of Krok's
+  long runs lost theirs that way, for a reason not found yet.
+
+Found elsewhere:
+
+- **`manul --help` names every flag of run again.** 0.2.1 gave it a text of
+  its own that left out seven, `--jsonl`, `--hooks`, `--debug` and
+  `--locale` among them. The VS Code extension up to 0.1.4 reads there which
+  flags the engine takes, so on 0.2.1 and 0.2.2 it ran hunts without live
+  results, hook scripts or the debugger's first pause. Extension 0.1.5 asks
+  `manul run --help`. Found updating the extension to 0.2.2.
+
 **Build and CI**
 
 - **The workflows run on Node 24 actions.** GitHub retires Node 20 on its
@@ -303,6 +355,13 @@ Not released yet.
 - The Node binding's SIGTERM test waits for the engine's pid, not for the
   file the pid goes into: read while still empty, it gave pid 0, which always
   looks alive, and the test failed on CI after 0.2.2.
+- `TestUsage_NamesEveryFlagOfRun` holds `manul --help` to run's flags; it
+  fails on 0.2.2.
+- e2e: `link_card`, `nav_nothing` and, for attached runs,
+  `TestRun_AnAttachedRunStaysOnThePageItBeganOn`,
+  `TestRun_ARetryAfterALostPageOpensItAgain`,
+  `TestRun_AnAttachedRunSwitchesToAnotherPage` and, on both browsers,
+  `TestRun_SwitchToTabStaysInTheHuntsOwnContext`. Each fails on 0.2.2.
 
 ---
 

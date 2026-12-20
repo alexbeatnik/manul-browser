@@ -32,9 +32,14 @@ func (rt *Runtime) noteTabs(ctx context.Context) {
 	rt.tabs = []browser.Page{rt.page}
 	rt.openerOf = map[browser.Page]browser.Page{}
 	rt.seenTabs = map[string]bool{}
-	// A tab already open when the hunt began was not opened by any of its
-	// steps, so it is never followed.
-	if tabbed, ok := rt.page.(browser.Tabbed); ok {
+	rt.noteOpenedTabs(ctx, rt.page)
+}
+
+// noteOpenedTabs marks the tabs p has opened so far as seen. They were open
+// before the hunt came to p, not opened by any of its steps, so they are
+// never followed.
+func (rt *Runtime) noteOpenedTabs(ctx context.Context, p browser.Page) {
+	if tabbed, ok := p.(browser.Tabbed); ok {
 		if open, err := tabbed.OpenedTabs(ctx); err == nil {
 			for _, t := range open {
 				rt.seenTabs[t.ID] = true
@@ -68,7 +73,7 @@ func (rt *Runtime) followTabs(ctx context.Context) {
 		}
 		rt.selectTab(ctx, next)
 		url, _ := rt.page.CurrentURL(ctx)
-		rt.logger.ActionDetail("↩️", "The tab was closed; back to %s", url)
+		rt.logger.ActionDetail("↩️", "The tab was closed; back to %s", tabAddress(url))
 		if tabbed, ok = rt.page.(browser.Tabbed); !ok {
 			return
 		}
@@ -99,7 +104,7 @@ func (rt *Runtime) followTabs(ctx context.Context) {
 	rt.selectTab(ctx, next)
 	rt.waitForNewTab(ctx)
 	url, _ := rt.page.CurrentURL(ctx)
-	rt.logger.ActionDetail("🗂️", "Following the new tab (tab %d): %s", len(rt.tabs), url)
+	rt.logger.ActionDetail("🗂️", "Following the new tab (tab %d): %s", len(rt.tabs), tabAddress(url))
 }
 
 // pruneClosedTabs drops every tab that has been closed, so positions count
@@ -166,8 +171,9 @@ func (rt *Runtime) waitForNewTab(ctx context.Context) {
 
 // switchTab is SWITCH TO TAB: by position among the open tabs the hunt knows,
 // 1 being the one it began on, or by text found in a tab's title or URL.
-// Only tabs the hunt began on or followed are candidates — not every tab the
-// browser has open.
+// Positions count only the tabs the hunt began on, followed or went to. Text
+// that none of them has is looked for in the browser's other pages too
+// (reachTab).
 func (rt *Runtime) switchTab(ctx context.Context, cmd dsl.Command) (string, error) {
 	rt.pruneClosedTabs(ctx)
 	if want := strings.TrimSpace(rt.resolveVariables(cmd.Target)); want != "" {
@@ -179,12 +185,21 @@ func (rt *Runtime) switchTab(ctx context.Context, cmd dsl.Command) (string, erro
 			if raw, err := p.EvalJS(ctx, "JSON.stringify(document.title)"); err == nil {
 				_ = json.Unmarshal(raw, &title)
 			}
-			if strings.Contains(strings.ToLower(title), needle) || strings.Contains(strings.ToLower(url), needle) {
+			if tabHas(title, url, needle) {
 				rt.selectTab(ctx, p)
-				return fmt.Sprintf("tab %d: %s", i+1, url), nil
+				return fmt.Sprintf("tab %d: %s", i+1, tabAddress(url)), nil
 			}
 		}
-		return "", fmt.Errorf("SWITCH TO TAB: no open tab has %q in its title or URL (%d open)", want, len(rt.tabs))
+		p, err := rt.reachTab(ctx, want)
+		if err != nil {
+			return "", err
+		}
+		rt.noteOpenedTabs(ctx, p)
+		rt.openerOf[p] = rt.page
+		rt.tabs = append(rt.tabs, p)
+		rt.selectTab(ctx, p)
+		url, _ := p.CurrentURL(ctx)
+		return fmt.Sprintf("tab %d: %s", len(rt.tabs), tabAddress(url)), nil
 	}
 
 	raw := strings.TrimSpace(rt.resolveVariables(cmd.Value))
@@ -198,7 +213,73 @@ func (rt *Runtime) switchTab(ctx context.Context, cmd dsl.Command) (string, erro
 	p := rt.tabs[n-1]
 	rt.selectTab(ctx, p)
 	url, _ := p.CurrentURL(ctx)
-	return fmt.Sprintf("tab %d: %s", n, url), nil
+	return fmt.Sprintf("tab %d: %s", n, tabAddress(url)), nil
+}
+
+// reachTab attaches to the one page of the browser, opened by nobody the hunt
+// knows, that has want in its title or URL. In a browser the run attached to
+// that is how a hunt gets to an app's second window or to a view embedded in
+// its first, which Electron gives a page of its own: a shop inside the app
+// could not be read or photographed from the hunt that filled it (found
+// testing Krok). A page in a browser context of its own has no others.
+//
+// Two that match are an error and not the first of them: the browser lists
+// its pages in an order that changes from run to run.
+func (rt *Runtime) reachTab(ctx context.Context, want string) (browser.Page, error) {
+	known := map[string]bool{}
+	for _, p := range rt.tabs {
+		if t, ok := p.(browser.Tabbed); ok {
+			id, _ := t.TabID(ctx)
+			known[id] = true
+		}
+	}
+	var open, matching []browser.Tab
+	tabbed, ok := rt.page.(browser.Tabbed)
+	if ok {
+		open, _ = tabbed.OtherTabs(ctx)
+	}
+	more := 0
+	needle := strings.ToLower(want)
+	for _, t := range open {
+		if known[t.ID] {
+			continue
+		}
+		more++
+		if tabHas(t.Title, t.URL, needle) {
+			matching = append(matching, t)
+		}
+	}
+	switch len(matching) {
+	case 0:
+		return nil, fmt.Errorf("SWITCH TO TAB: no open tab has %q in its title or URL (%d open, %d more in the browser)", want, len(rt.tabs), more)
+	case 1:
+		p, err := tabbed.AttachTab(ctx, matching[0].ID)
+		if err != nil {
+			return nil, fmt.Errorf("SWITCH TO TAB %q: %w", want, err)
+		}
+		return p, nil
+	}
+	var names []string
+	for _, t := range matching {
+		names = append(names, fmt.Sprintf("%q (%.80s)", t.Title, tabAddress(t.URL)))
+	}
+	return nil, fmt.Errorf("SWITCH TO TAB: %d pages of the browser have %q in their title or URL, name one of them: %s", len(matching), want, strings.Join(names, ", "))
+}
+
+// tabHas reports whether a tab's title or address has needle, which is in
+// lower case.
+func tabHas(title, url, needle string) bool {
+	return strings.Contains(strings.ToLower(title), needle) || strings.Contains(strings.ToLower(tabAddress(url)), needle)
+}
+
+// tabAddress is a tab's URL to name it by. A data: URL holds the whole page,
+// as the URL of Krok's shop does: eight kilobytes in the log, and a tab that
+// any word of its source would find. Its media type is what is left.
+func tabAddress(url string) string {
+	if strings.HasPrefix(url, "data:") {
+		url, _, _ = strings.Cut(url, ",")
+	}
+	return url
 }
 
 // selectTab makes p the page steps run against and brings its tab to the

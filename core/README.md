@@ -203,7 +203,7 @@ CLICK the 'Add to cart' button
 SWITCH TO TAB 1
 ```
 
-Nothing to switch into for an iframe: same-origin, cross-origin and cross-site frames — a payment form, an embedded example, a widget in a shadow root — are read, filled, clicked, uploaded to and verified like the page itself. A tab a step opens (`target="_blank"`, `window.open`) is where the next step runs, and a popup that closes itself hands back to the tab that opened it. `SWITCH TO TAB <n>` or `SWITCH TO TAB '<title or URL>'` goes back to a tab that is still open.
+Nothing to switch into for an iframe: same-origin, cross-origin and cross-site frames — a payment form, an embedded example, a widget in a shadow root — are read, filled, clicked, uploaded to and verified like the page itself. A tab a step opens (`target="_blank"`, `window.open`) is where the next step runs, and a popup that closes itself hands back to the tab that opened it. `SWITCH TO TAB <n>` or `SWITCH TO TAB '<title or URL>'` goes back to a tab that is still open; in an app you attached to, a title also reaches its other windows and embedded views.
 
 ### Page scanning for LLM agents
 
