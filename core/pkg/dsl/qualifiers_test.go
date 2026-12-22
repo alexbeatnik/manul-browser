@@ -107,3 +107,45 @@ func TestParse_VerifyFieldTargetAndScrollInside(t *testing.T) {
 		}
 	}
 }
+
+// The type word after a qualifier's label is that label's, not the target's.
+func TestParse_ATypeWordAfterAQualifierIsNotTheTargets(t *testing.T) {
+	for line, want := range map[string]string{
+		"CLICK 'Edit' NEAR 'Newsletter' checkbox":        "",
+		"CLICK the 'Edit' button NEAR 'Newsletter' link": "button",
+		"HOVER over 'Edit' INSIDE 'Team' dropdown":       "",
+	} {
+		hunt, err := Parse(strings.NewReader(line + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmd := hunt.Commands[0]; cmd.Target != "Edit" || cmd.TypeHint != want {
+			t.Errorf("%s: target %q, type %q; want Edit, %q", line, cmd.Target, cmd.TypeHint, want)
+		}
+	}
+}
+
+// A state VERIFY keeps where it was told to look.
+func TestParse_AStateVerifyHasQualifiers(t *testing.T) {
+	for _, verb := range []string{"VERIFY", "VERIFY SOFTLY"} {
+		hunt, err := Parse(strings.NewReader(verb + " that 'Save it' is NOT checked NEAR 'Billing'\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := hunt.Commands[0]
+		if cmd.VerifyText != "Save it" || cmd.VerifyState != "checked" || !cmd.VerifyNegated || cmd.NearAnchor != "Billing" {
+			t.Errorf("%s: %+v", verb, cmd)
+		}
+	}
+}
+
+// A byte order mark is not part of the first line.
+func TestParse_AByteOrderMarkIsNotText(t *testing.T) {
+	hunt, err := Parse(strings.NewReader("\uFEFF@title: First\nCLICK 'Go'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hunt.Title != "First" || len(hunt.Commands) != 1 {
+		t.Errorf("title %q, %d commands", hunt.Title, len(hunt.Commands))
+	}
+}

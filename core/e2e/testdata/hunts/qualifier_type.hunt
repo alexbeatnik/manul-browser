@@ -1,0 +1,6 @@
+@title: The type word after a qualifier is the qualifier's, not the target's
+STEP 1: A button beside a checkbox
+    NAVIGATE to @SITE@/qualifier_type.html
+    CLICK 'Edit' NEAR 'Newsletter' checkbox
+    VERIFY that 'edited newsletter' is present
+DONE.

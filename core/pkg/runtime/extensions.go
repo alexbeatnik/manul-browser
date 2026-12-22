@@ -247,6 +247,9 @@ func (rt *Runtime) executeCallGo(ctx context.Context, cmd dsl.Command) (string, 
 // "1.234567e+06", and that is what the next FILL would type.
 func formatHostValue(v any) string {
 	switch n := v.(type) {
+	case nil:
+		// A null field is empty, as in a @data: file; it was "<nil>".
+		return ""
 	case float64:
 		return strconv.FormatFloat(n, 'f', -1, 64)
 	case float32:

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/explain"
 )
@@ -151,10 +152,16 @@ func GenerateHTML(result *explain.HuntResult, outDir string) (string, error) {
 	return outPath, nil
 }
 
+// maxTitleBytes keeps the name under the 255 bytes a file name may have.
+const maxTitleBytes = 150
+
+// sanitizeFilename is the part of a hunt's title a file name can carry:
+// letters and digits of any script. Only Latin ones were kept, and every
+// report of a Ukrainian suite was report_untitled_….
 func sanitizeFilename(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '-' || r == '_' {
 			return r
 		}
 		if r == ' ' {
@@ -162,6 +169,9 @@ func sanitizeFilename(s string) string {
 		}
 		return -1
 	}, s)
+	if len(s) > maxTitleBytes {
+		s = strings.ToValidUTF8(s[:maxTitleBytes], "")
+	}
 	if s == "" {
 		s = "untitled"
 	}

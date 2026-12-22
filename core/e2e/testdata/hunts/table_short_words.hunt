@@ -1,0 +1,11 @@
+@title: Short words of any alphabet name a column and a row
+# expect-output: price=[410 грн]
+# expect-output: motto=["Stay hungry"]
+STEP 1: Cyrillic headers of four letters
+    NAVIGATE to @SITE@/table_short_words.html
+    EXTRACT the 'Кава Ціна' into {price}
+    PRINT "price=[{price}]"
+STEP 2: Quotes on the page are part of its text
+    EXTRACT the 'Motto' into {motto}
+    PRINT "motto=[{motto}]"
+DONE.

@@ -45,3 +45,21 @@ func TestCLI_ScanDraftsOnlyWhatAPersonCanReach(t *testing.T) {
 		}
 	}
 }
+
+// What a web component draws is drafted too: only a control's own shadow root
+// was looked into, and an <order-form>'s fields were missing.
+func TestCLI_ScanDraftsAComponentsControls(t *testing.T) {
+	o := &origins{}
+	o.site = serve(t, o)
+	names, _ := browsers()
+	if !slices.Contains(names, "chromium") {
+		t.Skip("the scan launches Chrome")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, binary, "scan", o.site+"/shadow_form.html", "--headless",
+		"--output", filepath.Join(t.TempDir(), "draft.hunt")).CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "'Colour'") {
+		t.Errorf("no 'Colour' dropdown in the draft: %v\n%s", err, out)
+	}
+}

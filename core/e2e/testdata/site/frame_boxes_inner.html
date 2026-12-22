@@ -1,0 +1,5 @@
+<!doctype html><html><body><meta charset="utf-8">
+<form><input type="checkbox" id="a"> Alpha <br><input type="checkbox" id="b"> Beta</form>
+<p id="fo">inner: a=false b=false</p>
+<script>document.querySelector('form').onchange = () => { fo.textContent = 'inner: a=' + a.checked + ' b=' + b.checked; };</script>
+</body></html>

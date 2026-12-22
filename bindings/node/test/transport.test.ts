@@ -105,6 +105,15 @@ describe('a misbehaving engine', () => {
     });
   });
 
+  it('fails the call, not the process, when the engine no longer reads', async () => {
+    // The write fails after it was made, as an 'error' event on stdin. Nothing
+    // listened for it, and that ends the caller's process.
+    const t = await readyFake('deaf');
+    assert.equal(await t.call('state'), 'last words');
+    await new Promise((r) => setTimeout(r, 100));
+    await assert.rejects(() => t.call('state'), ProtocolError);
+  });
+
   it('answers a reverse call with an error when nothing handles it', async () => {
     // A bare Transport has no onInvoke. Leaving the invoke unanswered would
     // hang the engine inside its step; answering it fails the step instead.

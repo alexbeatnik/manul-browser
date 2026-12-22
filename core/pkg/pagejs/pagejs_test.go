@@ -186,3 +186,12 @@ func TestHTML5DragAtDropsOnlyWhereTheTargetAccepts(t *testing.T) {
 		t.Error("drop is not conditioned on a cancelled dragover")
 	}
 }
+
+// A value goes into the script as a JavaScript string: Go's own quoting has
+// escapes JavaScript reads as letters.
+func TestSetInputValue_WritesAJavaScriptString(t *testing.T) {
+	js := SetInputValue(1, "/x", "a\a\U000E0067\"b")
+	if strings.Contains(js, `\U000`) || strings.Contains(js, `\a`) || !strings.Contains(js, `"a\u0007`+"\U000E0067"+`\"b"`) {
+		t.Errorf("value written as Go quotes it:\n%s", js)
+	}
+}

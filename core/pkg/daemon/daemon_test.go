@@ -424,3 +424,24 @@ func TestRunRows_ABrowserThatDoesNotAnswerEndsTheRun(t *testing.T) {
 		t.Errorf("%d rows ran on a browser that does not answer", len(got))
 	}
 }
+
+// A day is not 24 hours when the clocks change: "daily at 09:00" ran an hour
+// off on that day.
+func TestNextRunDelay_KeepsTheHourWhenTheClocksChange(t *testing.T) {
+	kyiv, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Skip(err)
+	}
+	// The clocks went forward in the night to Sunday, 29 March 2026.
+	now := time.Date(2026, 3, 28, 10, 0, 0, 0, kyiv)
+	for _, expr := range []string{"daily at 09:00", "every sunday at 09:00"} {
+		s, err := ParseSchedule(expr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := now.Add(nextRunDelay(s, now))
+		if want := time.Date(2026, 3, 29, 9, 0, 0, 0, kyiv); !next.Equal(want) {
+			t.Errorf("%s: next run %s, want %s", expr, next, want)
+		}
+	}
+}

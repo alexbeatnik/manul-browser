@@ -99,6 +99,11 @@ export class Transport {
       stdio: ['pipe', 'pipe', options.stderr ?? 'inherit'],
     }) as ChildProcessWithoutNullStreams;
 
+    // A write to an engine that is going fails here, after #write returned, and
+    // an 'error' event nobody listens for ends the caller's process. Whoever
+    // waits is told when the engine closes, below.
+    this.#proc.stdin.on('error', () => {});
+
     this.#proc.stdout.setEncoding('utf8');
     this.#proc.stdout.on('data', (chunk: string) => this.#onData(chunk));
 

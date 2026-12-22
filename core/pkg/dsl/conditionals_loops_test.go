@@ -13,6 +13,8 @@ package dsl
 // ─────────────────────────────────────────────────────────────────────────────
 
 import (
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -31,7 +33,7 @@ func TestConditionals_IfClassified(t *testing.T) {
 }
 
 func TestConditionals_ElifClassified(t *testing.T) {
-	cmd := mustParseLine(t, "ELIF {role} == admin:")
+	cmd := parseCommandLine("ELIF {role} == admin:")
 	if cmd.Type != CmdElIf {
 		t.Errorf("type = %s, want %s", cmd.Type, CmdElIf)
 	}
@@ -41,7 +43,7 @@ func TestConditionals_ElifClassified(t *testing.T) {
 }
 
 func TestConditionals_ElseClassified(t *testing.T) {
-	cmd := mustParseLine(t, "ELSE:")
+	cmd := parseCommandLine("ELSE:")
 	if cmd.Type != CmdElse {
 		t.Errorf("type = %s, want %s", cmd.Type, CmdElse)
 	}
@@ -415,6 +417,57 @@ func TestConditionals_ConditionPatterns(t *testing.T) {
 		cmd := mustParseLine(t, tc.line)
 		if cmd.Condition != tc.condition {
 			t.Errorf("%q: condition = %q, want %q", tc.line, cmd.Condition, tc.condition)
+		}
+	}
+}
+
+// An END line is optional: the indentation has closed the block already.
+func TestParse_EndLinesCloseTheirBlocks(t *testing.T) {
+	src := "IF {x} == 'a':\n    REPEAT 2 TIMES:\n        PRINT \"r\"\n    END REPEAT\nELSE:\n    PRINT \"b\"\nEND IF\n" +
+		"WHILE {x}:\n    PRINT \"w\"\nEND WHILE\nFOR EACH {i} IN {l}:\n    PRINT \"f\"\nENDFOR\nPRINT \"after\"\n"
+	hunt, err := Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []CommandType
+	for _, c := range hunt.Commands {
+		got = append(got, c.Type)
+	}
+	want := []CommandType{CmdIf, CmdWhile, CmdForEach, CmdPrint}
+	if !slices.Equal(got, want) {
+		t.Fatalf("commands %v, want %v", got, want)
+	}
+	if b := hunt.Commands[0].Branches; len(b) != 2 || len(b[0].Body) != 1 || len(b[1].Body) != 1 {
+		t.Errorf("branches %+v", b)
+	}
+}
+
+// A line that belongs to no block says so when the hunt is read; it failed
+// when it was reached, as a command "not yet implemented", or never ran.
+func TestParse_StrayBlockLinesAreRefused(t *testing.T) {
+	for src, want := range map[string]string{
+		"ELSE:\n    PRINT \"x\"\n":                                                   "line 1",
+		"PRINT \"x\"\nELIF {a}:\n    PRINT \"y\"\n":                                  "line 2",
+		"PRINT \"x\"\nEND IF\n":                                                      "line 2",
+		"IF {a}:\nPRINT \"not indented\"\nEND IF\n":                                  "line 3",
+		"REPEAT 2 TIMES:\n    PRINT \"x\"\nEND WHILE\n":                              "line 3",
+		"IF {a}:\n    PRINT \"x\"\nELSE:\n    PRINT \"y\"\nELSE:\n    PRINT \"z\"\n": "line 5",
+	} {
+		if _, err := Parse(strings.NewReader(src)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want an error at %s", src, err, want)
+		}
+	}
+}
+
+// ParseFloat reads "inf" and "nan", and a wait for either never ended.
+func TestParse_WaitTakesOnlyATime(t *testing.T) {
+	for _, s := range []string{"inf", "NaN", "-1"} {
+		hunt, err := Parse(strings.NewReader("WAIT " + s + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cmd := hunt.Commands[0]; cmd.WaitExpr != s {
+			t.Errorf("WAIT %s: %v seconds, expression %q", s, cmd.WaitSeconds, cmd.WaitExpr)
 		}
 	}
 }

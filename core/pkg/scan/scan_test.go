@@ -302,3 +302,15 @@ func TestDecodeScan_AnAnswerThatDoesNotDecodeIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// A draft's label is read back as it is on the page, and is measured in
+// characters: 45 Cyrillic ones are 90 bytes, and the control was left out.
+func TestBuildHunt_LabelsAreQuotedAndMeasuredInCharacters(t *testing.T) {
+	long := strings.Repeat("п", 45)
+	out := BuildHunt("http://localhost/", []Element{{Type: "button", Identifier: "The users' list"}, {Type: "link", Identifier: long}})
+	for _, want := range []string{`Click the "The users' list" button`, "Click the '" + long + "' link"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q is not in:\n%s", want, out)
+		}
+	}
+}

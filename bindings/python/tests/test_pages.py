@@ -85,3 +85,12 @@ def test_a_page_without_a_name_says_so():
 
 def test_value_of_reads_one_label():
     assert Login(Recorder()).value_of("Price") == "24.50"
+
+
+def test_should_see_quotes_a_text_with_an_apostrophe():
+    s = Recorder()
+    Login(s).should_see("The users' list").should_not_see("Can't")
+    assert s.calls == [
+        ("step", """VERIFY that "The users' list" is present"""),
+        ("step", """VERIFY that "Can't" is NOT present"""),
+    ]

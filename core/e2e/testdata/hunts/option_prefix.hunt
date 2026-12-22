@@ -1,0 +1,6 @@
+@title: 'Option 1' is not 'Option 10'
+# expect-fail: Option 1
+STEP 1: An option the list does not have
+    NAVIGATE to @SITE@/option_prefix.html
+    CLICK 'Option 1'
+DONE.

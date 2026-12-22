@@ -1,0 +1,13 @@
+@title: CHECK and a SELECT from a drawn dropdown wait for the requests they start
+# expect-output: total=[12 goods]
+# expect-output: sorted=[by Cheapest]
+STEP 1: A filter box asks the server for its list
+    NAVIGATE to @SITE@/action_requests.html
+    CHECK the checkbox for 'In stock'
+    EXTRACT the 'Total' into {total}
+    PRINT "total=[{total}]"
+STEP 2: So does a drawn dropdown
+    SELECT 'Cheapest' from the 'Sort order' dropdown
+    EXTRACT the 'Sorted' into {sorted}
+    PRINT "sorted=[{sorted}]"
+DONE.

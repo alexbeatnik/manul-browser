@@ -30,7 +30,9 @@
         };
         var wordMatch = function(text, word) {
             if (word.length >= 5) return text.includes(word);
-            var re = new RegExp('\\b' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+            // Not \b, which knows only the Latin letters: 'ціна' was a word
+            // nowhere, and the column it names was never found.
+            var re = new RegExp('(?<![\\p{L}\\p{N}_])' + word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}_])', 'iu');
             return re.test(text);
         };
 

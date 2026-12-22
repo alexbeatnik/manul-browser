@@ -1,0 +1,7 @@
+@title: A captioned box in an iframe is ticked there, not on the page around it
+STEP 1: The page and the frame both have a box at the same path
+    NAVIGATE to @SITE@/frame_boxes.html
+    CHECK the checkbox for 'Beta'
+    VERIFY that 'inner: a=false b=true' is present
+    VERIFY that 'touched' is NOT present
+DONE.

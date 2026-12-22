@@ -255,3 +255,25 @@ func TestLoadFile_TheExtensionInAnyCase(t *testing.T) {
 		}
 	}
 }
+
+// Excel's "CSV UTF-8" begins with a byte order mark, which became part of the
+// first column's name.
+func TestLoadFile_AByteOrderMarkIsNotData(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"users.csv":  "email,name\nada@example.com,Ada\n",
+		"users.json": `[{"email": "ada@example.com", "name": "Ada"}]`,
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("\xef\xbb\xbf"+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := LoadFile(path, dir)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(rows) != 1 || rows[0]["email"] != "ada@example.com" {
+			t.Errorf("%s: rows = %v", name, rows)
+		}
+	}
+}

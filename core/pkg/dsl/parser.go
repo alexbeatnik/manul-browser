@@ -409,6 +409,11 @@ func parse(r io.Reader, library bool, runVars map[string]string) (*Hunt, error) 
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
+	// The byte order mark some Windows editors write is not part of the first
+	// line, which was read as no directive and no step.
+	if len(lines) > 0 {
+		lines[0] = strings.TrimPrefix(lines[0], "\uFEFF")
+	}
 	if err := parseLines(hunt, lines, library); err != nil {
 		return nil, err
 	}
@@ -486,6 +491,27 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		}
 		top.cmd.Body = append(top.cmd.Body, cmd)
 		return &top.cmd.Body[len(top.cmd.Body)-1]
+	}
+
+	// lastCommand is the last command of whichever list the parser is
+	// filling — not always the mission body — or nil.
+	lastCommand := func() *Command {
+		list := hunt.Commands
+		if len(stack) > 0 {
+			if top := stack[len(stack)-1]; top.branch != nil {
+				list = top.branch.Body
+			} else {
+				list = top.cmd.Body
+			}
+		} else if inSetup {
+			list = hunt.SetupCommands
+		} else if inTeardown {
+			list = hunt.TeardownCommands
+		}
+		if len(list) == 0 {
+			return nil
+		}
+		return &list[len(list)-1]
 	}
 
 	for i := 0; i < len(lines); i++ {
@@ -605,58 +631,46 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 			expanded = applyVars(hunt, trimmed)
 		}
 
+		// An END line may close a block that its indentation has closed already.
+		if opener, word := blockEnd(upper); opener != "" {
+			if last := lastCommand(); last == nil || last.Type != opener {
+				return fmt.Errorf("line %d: %s closes nothing: no %s at its indentation comes just before it, with its lines indented under it", i+1, strings.TrimSuffix(upper, ":"), word)
+			}
+			continue
+		}
+
 		if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") || upper == "ELSE:" || upper == "ELSE" {
-			var lastCmd *Command
-			if len(stack) == 0 {
-				// The IF this belongs to is the last command of whichever list
-				// the parser is currently filling — not always the mission body.
-				top := &hunt.Commands
-				if inSetup {
-					top = &hunt.SetupCommands
-				} else if inTeardown {
-					top = &hunt.TeardownCommands
-				}
-				if len(*top) > 0 {
-					lastCmd = &(*top)[len(*top)-1]
-				}
+			lastCmd := lastCommand()
+			if lastCmd == nil || lastCmd.Type != CmdIf {
+				return fmt.Errorf("line %d: %q has no IF: one at the same indentation must come just before it, with its lines indented under it", i+1, trimmed)
+			}
+			if lastCmd.Branches[len(lastCmd.Branches)-1].Kind == "else" {
+				return fmt.Errorf("line %d: %q comes after the ELSE of its IF and would never run", i+1, trimmed)
+			}
+
+			kind := "elif"
+			cond := ""
+			if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") {
+				// As written, as IF's condition is: the runtime puts in
+				// the values when it asks.
+				rest := stripPrefix(expanded, "ELSE IF ", "ELIF ")
+				cond = strings.TrimSuffix(strings.TrimSpace(rest), ":")
 			} else {
-				top := stack[len(stack)-1]
-				if top.branch != nil {
-					if len(top.branch.Body) > 0 {
-						lastCmd = &top.branch.Body[len(top.branch.Body)-1]
-					}
-				} else {
-					if len(top.cmd.Body) > 0 {
-						lastCmd = &top.cmd.Body[len(top.cmd.Body)-1]
-					}
-				}
+				kind = "else"
 			}
 
-			if lastCmd != nil && lastCmd.Type == CmdIf {
-				kind := "elif"
-				cond := ""
-				if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") {
-					// As written, as IF's condition is: the runtime puts in
-					// the values when it asks.
-					rest := stripPrefix(expanded, "ELSE IF ", "ELIF ")
-					cond = strings.TrimSuffix(strings.TrimSpace(rest), ":")
-				} else {
-					kind = "else"
-				}
+			lastCmd.Branches = append(lastCmd.Branches, Branch{
+				Kind:      kind,
+				Condition: cond,
+				Body:      []Command{},
+			})
 
-				lastCmd.Branches = append(lastCmd.Branches, Branch{
-					Kind:      kind,
-					Condition: cond,
-					Body:      []Command{},
-				})
-
-				stack = append(stack, stackFrame{
-					cmd:    lastCmd,
-					branch: &lastCmd.Branches[len(lastCmd.Branches)-1],
-					indent: indent,
-				})
-				continue
-			}
+			stack = append(stack, stackFrame{
+				cmd:    lastCmd,
+				branch: &lastCmd.Branches[len(lastCmd.Branches)-1],
+				indent: indent,
+			})
+			continue
 		}
 
 		cmd := parseCommandLine(expanded)
@@ -699,6 +713,21 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		}
 	}
 	return nil
+}
+
+// blockEnd names the block an END line closes, and "" for any other line.
+func blockEnd(upper string) (opener CommandType, word string) {
+	switch parseCommandLine(upper).Type {
+	case CmdEndIf:
+		return CmdIf, "IF"
+	case CmdEndFor:
+		return CmdForEach, "FOR EACH"
+	case CmdEndWhile:
+		return CmdWhile, "WHILE"
+	case CmdEndRepeat:
+		return CmdRepeat, "REPEAT"
+	}
+	return "", ""
 }
 
 // parseDirective handles @key: value header lines.
@@ -936,21 +965,21 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "DOUBLE CLICK "), strings.HasPrefix(upper, "DOUBLECLICK "):
 		cmd.Type = CmdDoubleClick
 		rest := stripPrefix(line, "DOUBLE CLICK ", "DOUBLECLICK ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
 
 	// ── RIGHT CLICK ───────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "RIGHT CLICK "), strings.HasPrefix(upper, "RIGHTCLICK "):
 		cmd.Type = CmdRightClick
 		rest := stripPrefix(line, "RIGHT CLICK ", "RIGHTCLICK ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
 
 	// ── CLICK ─────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "CLICK "):
 		cmd.Type = CmdClick
 		rest := stripPrefix(line, "CLICK ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
 
 	// ── FILL ──────────────────────────────────────────────────────────────────
@@ -1102,11 +1131,17 @@ func parseCommandLine(line string) Command {
 		cmd.Type = CmdVerifySoft
 		rest := stripPrefix(line, "VERIFY SOFTLY ")
 		cmd.VerifyText = extractVerifyText(rest, &cmd.VerifyNegated, &cmd.VerifyState)
+		if cmd.VerifyState != "" {
+			cmd = parseQualifiers(cmd, rest)
+		}
 
 	// ── VERIFY ────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "VERIFY "):
 		rest := stripPrefix(line, "VERIFY ")
 		cmd.VerifyText = extractVerifyText(rest, &cmd.VerifyNegated, &cmd.VerifyState)
+		if cmd.VerifyState != "" {
+			cmd = parseQualifiers(cmd, rest)
+		}
 		if cmd.VerifyState != "" {
 			cmd.Type = CmdVerifyField
 		} else {
@@ -1208,7 +1243,7 @@ func parseCommandLine(line string) Command {
 		rest = strings.TrimSuffix(strings.TrimSuffix(strings.ToUpper(rest), " SECONDS"), " SECOND")
 		rest = strings.ToLower(rest)
 		if waitFields := strings.Fields(rest); len(waitFields) > 0 {
-			if n, err := strconv.ParseFloat(waitFields[0], 64); err == nil {
+			if n, err := strconv.ParseFloat(waitFields[0], 64); err == nil && IsWaitSeconds(n) {
 				cmd.WaitSeconds = n
 			} else {
 				// Not a number yet, or not a number at all: the runtime finds
@@ -1221,7 +1256,7 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "HOVER "):
 		cmd.Type = CmdHover
 		rest := stripPrefix(line, "HOVER OVER THE ", "HOVER OVER ", "HOVER THE ", "HOVER ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
 
 	// ── DRAG ──────────────────────────────────────────────────────────────────
@@ -1572,6 +1607,19 @@ func qualifierStart(rest string) int {
 		}
 	}
 	return start
+}
+
+// targetPart is the part of rest that names the target: what stands before
+// the first qualifier. The type word after a qualifier's label is that
+// label's: CLICK 'Edit' NEAR 'Newsletter' checkbox looked for a checkbox
+// called Edit. A line whose first quoted text comes after such a word
+// (CLICK the button ON THE 'Login' panel) is read whole.
+func targetPart(rest string) string {
+	head := rest[:qualifierStart(rest)]
+	if extractFirstQuoted(head) == "" && extractFirstQuoted(rest) != "" {
+		return rest
+	}
+	return head
 }
 
 // parseQualifiers extracts NEAR / ON <region> / INSIDE qualifiers from a rest
@@ -1927,6 +1975,10 @@ func isStepHeader(line, upper string) bool {
 // of every quoted span overwritten, so a keyword search cannot match inside a
 // label.
 func MaskQuoted(s string) string { return maskQuoted(s) }
+
+// IsWaitSeconds reports whether n is a time WAIT can wait: not negative, and
+// neither NaN nor infinite, which ParseFloat reads too — WAIT inf never ended.
+func IsWaitSeconds(n float64) bool { return n >= 0 && n <= 1e9 }
 
 // Quote writes s as a quoted text that the parser reads back as s: in single
 // quotes, or in double quotes when an apostrophe in s would end a

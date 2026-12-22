@@ -26,6 +26,15 @@ from .session import RunOutcome, Session, StepOutcome
 P = TypeVar("P", bound="Page")
 
 
+def _quoted(text: str) -> str:
+    """The text in the quotes that hold it.
+
+    In single ones, "the users' list" ends at the apostrophe, and the step
+    looked for "the users".
+    """
+    return f'"{text}"' if "'" in text and '"' not in text else f"'{text}'"
+
+
 class StepFailed(AssertionError):
     """A step a page object ran did not pass. Carries the engine's outcome:
     its reason and the closest real labels."""
@@ -100,10 +109,10 @@ class Page:
         return self
 
     def should_see(self: P, *texts: str) -> P:
-        return self.do(*(f"VERIFY that '{t}' is present" for t in texts))
+        return self.do(*(f"VERIFY that {_quoted(t)} is present" for t in texts))
 
     def should_not_see(self: P, *texts: str) -> P:
-        return self.do(*(f"VERIFY that '{t}' is NOT present" for t in texts))
+        return self.do(*(f"VERIFY that {_quoted(t)} is NOT present" for t in texts))
 
     def value_of(self, label: str) -> str:
         """Read one labelled value without a full page scan."""

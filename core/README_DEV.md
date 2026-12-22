@@ -297,6 +297,20 @@ Not released yet.
   when a link or a button carries the whole name among other words.
 - The hunts of one attached run (`--cdp`) stay on the page the run began on.
   Each took the first page the browser listed.
+- `FILL` fails when a date, time or number field does not take the value:
+  `'31.12.2026'` where the field wants `2026-12-31`. The field was left empty
+  and the step passed.
+- A box ticked by `CHECK` stays as a later step left it. Every `CLICK` after a
+  `CHECK` put it back, so 'Clear all' cleared nothing.
+- `VERIFY that 'Save it' is checked NEAR 'Billing'` reads the box near
+  'Billing'. `NEAR`, `ON` and `INSIDE` were ignored there, and the first
+  'Save it' on the page answered.
+- `EXTRACT` keeps the quotation marks a text has on the page.
+- An `ELSE` or `ELIF` with no `IF` at its indentation, or after the `ELSE`, is
+  an error when the hunt is read, before any step runs. The first failed when
+  it was reached; the second never ran.
+- A report's file name keeps the letters of any script in the title. Every
+  report of a Ukrainian suite was `report_untitled_…`.
 
 **New**
 
@@ -339,6 +353,53 @@ Found elsewhere:
   flags the engine takes, so on 0.2.1 and 0.2.2 it ran hunts without live
   results, hook scripts or the debugger's first pause. Extension 0.1.5 asks
   `manul run --help`. Found updating the extension to 0.2.2.
+
+Found reviewing the code:
+
+- **`CHECK` in an iframe ticks the box in the iframe.** One known only by the
+  text after it could be taken from the page around the iframe, at the same
+  path.
+- **`INSIDE '…' row with '…'` takes the innermost row.** In a table laid out
+  inside another it took the outer row, and deleted the first user for any
+  name.
+- **A type word after a qualifier belongs to the qualifier.** `CLICK 'Edit'
+  NEAR 'Newsletter' checkbox` looked for a checkbox called 'Edit'.
+- **`CLICK 'Option 1'` does not choose 'Option 10'.**
+- **`CHECK`, `UNCHECK` and a drawn dropdown wait for the requests they start**,
+  as `CLICK` and a native `<select>` do. `SELECT` looks for a drawn
+  dropdown's option until `timeout`; it looked once, after 300 ms.
+- **`CLICK '… dropdown'` finds the dropdown beside its caption in an iframe.**
+- **`EXTRACT` finds a table's column by a short word that is not Latin**
+  ('Ціна').
+- **`FILL` types characters outside Go's and JavaScript's common escapes as
+  they are**: the flag of England arrived as "U000e0067…".
+- **A byte order mark** at the start of a `.hunt`, a CSV, a JSON data file, a
+  JSON fragment of `pages/` or `manul.config.json` is ignored. Excel's "CSV
+  UTF-8" lost its first column.
+- **`read_text` keeps prose it took for noise**: a long line with both an M
+  and a Z, and paragraphs in scripts without spaces.
+- **Parallel Firefox workers take a free port each.** The port was chosen
+  beforehand, and a second run could take it in between.
+- **`@schedule: daily at …` keeps its hour when the clocks change.**
+- **`manul scan`** drafts controls inside web components and long labels that
+  are not Latin, quotes a label with an apostrophe, and closes its browser on
+  Ctrl+C.
+- **`END IF`, `END REPEAT`, `END FOR` and `END WHILE` are taken.**
+  `dsl-for-llms.md` told models to write them, and each failed the hunt as
+  "not yet implemented".
+- **`WAIT inf`** fails; it never ended.
+- **A long title** no longer makes a report name no file system takes.
+- **Firefox's log is read to its end** past a line of over 1 MB. It stopped
+  there, and a full pipe can stop the browser.
+- **A null a hook or a `CALL GO` handler returns** is an empty variable, not
+  "<nil>".
+- **Node binding**: a write to an engine that has just exited fails the call;
+  it ended the caller's process with `EPIPE`.
+- **Python binding**: an engine that was refused at start-up is stopped, not
+  left running, and a call to one that has died raises `ProtocolError`, not
+  `BrokenPipeError`.
+- **Page objects**: `should_see` / `shouldSee` read a text with an apostrophe
+  whole.
 
 **Build and CI**
 

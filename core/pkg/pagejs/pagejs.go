@@ -13,6 +13,7 @@
 package pagejs
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -29,6 +30,17 @@ func Focus(id int, xpath string) string {
 
 // typedField selects the controls that take typed text.
 const typedField = `input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]):not([type=file]), textarea, select, [contenteditable]:not([contenteditable=false])`
+
+// jsText is text put into a script with %q. Go's own quoting writes an emoji
+// flag's or a control character as \U000e0067 or \a, which JavaScript reads as
+// the letters "U000e0067" and "a"; JSON's is a JavaScript string always.
+type jsText string
+
+// Format implements fmt.Formatter.
+func (s jsText) Format(f fmt.State, _ rune) {
+	b, _ := json.Marshal(string(s))
+	_, _ = f.Write(b)
+}
 
 // SetInputValue sets the value of an input element resolved by ID or XPath.
 // Uses the native HTMLInputElement/HTMLTextAreaElement value setter to
@@ -78,7 +90,17 @@ func SetInputValue(id int, xpath, value string) string {
 			}
 
 			if (nativeSetter) {
+				var before = el.value;
 				nativeSetter.call(el, %[3]q);
+				// A date or number field takes no value it cannot read and
+				// is left empty: '31.12.2026' for 2026-12-31. The step passed.
+				if (%[3]q !== '' && el.value === '' && el.tagName === 'INPUT' &&
+						/^(number|date|time|month|week|datetime-local)$/.test(el.type)) {
+					var format = {date: '2026-12-31', time: '23:59', month: '2026-12', week: '2026-W52',
+						'datetime-local': '2026-12-31T23:59', number: '1234.5'}[el.type];
+					nativeSetter.call(el, before);
+					throw new Error('a field of type ' + el.type + ' does not take ' + JSON.stringify(%[3]q) + '; it takes a value like ' + format);
+				}
 			} else if (el.isContentEditable) {
 				// A contenteditable has no value: assigning one creates a plain
 				// property and leaves the text as it was, so the step passed
@@ -111,7 +133,7 @@ func SetInputValue(id int, xpath, value string) string {
 			// step, not a fill that quietly did nothing.
 			throw new Error("Element not found");
 		}
-	`, id, xpath, value, typedField)
+	`, id, xpath, jsText(value), typedField)
 }
 
 // checkable is the JS that walks from a resolved element to the checkbox or
@@ -192,7 +214,7 @@ func CaptionedBox(id int, xpath, caption string) string {
 			node = node.parentElement || (node.parentNode && node.parentNode.host) || null;
 		}
 		return JSON.stringify({count: boxes.length, xpath: '/' + parts.join('/')});
-	})()`, id, xpath, caption)
+	})()`, id, xpath, jsText(caption))
 }
 
 // CheckedState reports the state of the checkbox, radio or ARIA-checkable
@@ -444,7 +466,7 @@ func SelectOption(id int, xpath, value string) string {
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 		return JSON.stringify({ matched: true, value: hit.value, options: options });
-	})()`, xpath, value, id)
+	})()`, xpath, jsText(value), id)
 }
 
 // FileInput resolves the file input associated with the element at ID or XPath

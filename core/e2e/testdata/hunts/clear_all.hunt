@@ -1,0 +1,8 @@
+@title: A click that unticks a box leaves it unticked
+STEP 1: Tick, then clear
+    NAVIGATE to @SITE@/clear_all.html
+    CHECK the checkbox for 'News'
+    VERIFY that 'News' is checked
+    CLICK the 'Clear all' button
+    VERIFY that 'News' is NOT checked
+DONE.

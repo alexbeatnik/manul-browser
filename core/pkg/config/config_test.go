@@ -613,3 +613,15 @@ func TestResponseTimeout_DefaultsTo30sAndCanBeSet(t *testing.T) {
 		}
 	}
 }
+
+// Windows editors may begin the file with a byte order mark.
+func TestLoad_AByteOrderMarkIsNotJSON(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("manul.config.json", []byte("\xef\xbb\xbf{\"timeout\": 1234}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil || cfg.DefaultTimeout != 1234*time.Millisecond {
+		t.Errorf("timeout %s, %v", cfg.DefaultTimeout, err)
+	}
+}

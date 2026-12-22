@@ -14,7 +14,7 @@ manul --html-report --screenshot on-fail examples/   # screenshots on failure
 manul --html-report --screenshot always examples/    # screenshot every step
 ```
 
-Each hunt gets a styled HTML report of its own, `reports/report_<title>_<YYYYMMDD_HHMMSS>_<seq>.html` — a hunt with `@data:` gets one per row. Directory and parallel runs produce the same per-hunt files; there is no aggregate index.
+Each hunt gets a styled HTML report of its own, `reports/report_<title>_<YYYYMMDD_HHMMSS>_<seq>.html` — a hunt with `@data:` gets one per row. Directory and parallel runs produce the same per-hunt files; there is no aggregate index. `<title>` is the hunt's title in lower case, its letters and digits in any script, at most 150 bytes of it.
 
 ### Screenshot modes
 

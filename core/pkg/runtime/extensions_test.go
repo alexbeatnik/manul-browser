@@ -320,3 +320,10 @@ func TestFormatHostValue(t *testing.T) {
 		}
 	}
 }
+
+// A null a handler returns is empty text, not "<nil>".
+func TestFormatHostValue_NullIsEmpty(t *testing.T) {
+	if got := formatHostValue(nil); got != "" {
+		t.Errorf("formatHostValue(nil) = %q", got)
+	}
+}

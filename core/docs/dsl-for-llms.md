@@ -55,6 +55,9 @@ scorer — **never** CSS/XPath. Always quote labels: `Click the 'Login' button`.
 | `CALL` | `CALL <step-block>` | — | invoke a reusable `@script` block |
 | `USE` | `USE <blueprint>` | — | expand a blueprint |
 
+The lines of a block are indented under it, and that is what closes it. The End
+line is optional, at the indentation of the block's first line.
+
 ## Agent API result shapes
 
 `run-step --compact` / `agent.Step` → **StepOutcome**:

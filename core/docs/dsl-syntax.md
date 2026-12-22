@@ -139,6 +139,7 @@ Type 'hello world' into the 'Search' field
 ```
 
 - `FILL` sets the value directly via CDP `DOM.setInputValue`
+- A date, time or number field takes only its own format, whatever the page shows: `2026-12-31`. One it does not take fails the step
 - `TYPE` simulates keystrokes via `Input.dispatchKeyEvent`
 
 ### Select
@@ -148,7 +149,7 @@ Select 'Option A' from the 'Category' dropdown
 Select 'United States' from the 'Country' select
 ```
 
-Handles both native `<select>` elements and custom dropdowns (clicks container, finds option by text).
+Handles both native `<select>` elements and custom dropdowns (clicks container, finds option by text, waiting for it up to `timeout`).
 
 ### Check / Uncheck
 
@@ -233,7 +234,7 @@ Click the 'Cancel' button INSIDE 'Share the post' dialog
 ```
 
 - `INSIDE 'Container'` — restricts to descendants of the container element
-- `INSIDE 'Container' row with 'Text'` — finds the container, then the row containing the text, then descendants of that row
+- `INSIDE 'Container' row with 'Text'` — finds the container, then the row containing the text (the innermost one, when tables are nested), then descendants of that row
 - `INSIDE 'Container' dialog` — a word after the label says what kind of container it is (`dialog`, `table`, `form`, `section`, …) and a container of that kind is preferred; a window is named by its `aria-label` or its text
 
 A window that is open is where a step looks: while an `aria-modal` window or a modal `<dialog>` is open, the page under it is not searched unless what is there is on top, and nothing in an `inert` part of the page ever is. A step needs no `INSIDE` to tell the window's 'Share' from the page's.
@@ -302,7 +303,7 @@ VERIFY that 'Toast' is hidden
 VERIFY that 'Option B' is selected
 ```
 
-States: `checked`, `unchecked`, `enabled`, `disabled`, `visible`, `hidden`, `selected`.
+States: `checked`, `unchecked`, `enabled`, `disabled`, `visible`, `hidden`, `selected`. `NEAR`, `ON` and `INSIDE` say which control is asked: `VERIFY that 'Save it' is checked NEAR 'Billing'`.
 
 ---
 
@@ -405,6 +406,10 @@ ELIF {role} == 'admin':
 ELSE:
     Click the 'Login' button
 ```
+
+The indentation closes a block. An `END IF`, `END REPEAT`, `END FOR` or
+`END WHILE` at its indentation is optional; one that closes nothing, and an
+`ELSE` with no `IF`, is an error when the hunt is read.
 
 Conditions supported:
 - Element presence: `'<target>' is present`, `'<target>' is NOT present`

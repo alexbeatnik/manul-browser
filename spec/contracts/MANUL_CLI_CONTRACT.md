@@ -34,7 +34,7 @@
     {
       "id": "scan",
       "syntax": "manul scan <URL> [--output <file>]",
-      "description": "Scan a URL for interactive elements and generate a draft .hunt file. An address without a scheme is opened over https; one with a scheme keeps it — file:///page.html, about: and data: included; until 0.2.0 https:// was put before anything not http, and file:///page.html became https://file:///page.html. The draft holds what a person can reach and read, as map does: nothing in an [inert] subtree, nothing behind an open modal, and no text set at font-size 0 in a label; until 0.2.0 it drafted steps for all three.",
+      "description": "Scan a URL for interactive elements and generate a draft .hunt file. An address without a scheme is opened over https; one with a scheme keeps it — file:///page.html, about: and data: included; until 0.2.0 https:// was put before anything not http, and file:///page.html became https://file:///page.html. The draft holds what a person can reach and read, as map does: nothing in an [inert] subtree, nothing behind an open modal, and no text set at font-size 0 in a label; until 0.2.0 it drafted steps for all three. Controls inside web components are drafted too, and Ctrl+C closes the browser it launched (since 0.2.3).",
       "positionalArgs": [
         {
           "name": "url",
@@ -432,7 +432,7 @@
     {
       "id": "html_report",
       "path": "reports/report_<title>_<YYYYMMDD_HHMMSS>_<seq>.html",
-      "description": "Self-contained HTML report, one per hunt (one per row for a hunt with @data:). <seq> is a per-process counter, so parallel workers never overwrite each other.",
+      "description": "Self-contained HTML report, one per hunt (one per row for a hunt with @data:). <seq> is a per-process counter, so parallel workers never overwrite each other. <title> is the hunt's title in lower case with _ for spaces: letters and digits of any script, - and _, at most 150 bytes, or untitled. Until 0.2.3 only Latin letters were kept, and a longer title could make a name no file system takes.",
       "alwaysGenerated": false,
       "trigger": "--html-report flag or html_report config key"
     },

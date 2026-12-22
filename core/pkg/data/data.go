@@ -70,11 +70,17 @@ func RowsFor(dataFile, huntPath string) ([]Row, error) {
 	return rows, nil
 }
 
+// utf8BOM is the byte order mark Excel writes at the start of a "CSV UTF-8"
+// file. Left in, it was part of the first column's name, and {email} was
+// never set; a JSON file with one did not parse.
+var utf8BOM = []byte("\xef\xbb\xbf")
+
 func loadJSON(path string) ([]Row, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
+	data = bytes.TrimPrefix(data, utf8BOM)
 	// Numbers are kept as written. Decoded to float64 and printed, an order id
 	// of 1234567 reaches the form as "1.234567e+06".
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -102,13 +108,12 @@ func loadJSON(path string) ([]Row, error) {
 }
 
 func loadCSV(path string) ([]Row, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 
-	reader := csv.NewReader(f)
+	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, utf8BOM)))
 	reader.TrimLeadingSpace = true
 	records, err := reader.ReadAll()
 	if err != nil {

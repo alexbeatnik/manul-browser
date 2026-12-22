@@ -1,0 +1,6 @@
+<!doctype html><html><body><meta charset="utf-8">
+<form><input type="checkbox" id="m1"> Main one <br><input type="checkbox" id="m2"> Main two</form>
+<p>main: <output id="mo">none</output></p>
+<iframe src="frame_boxes_inner.html" width="400" height="150"></iframe>
+<script>document.querySelector('form').onchange = () => { mo.textContent = 'touched'; };</script>
+</body></html>

@@ -572,3 +572,16 @@ func TestRegistry_ARouteAfterTheHashNamesAPage(t *testing.T) {
 		}
 	}
 }
+
+// A fragment saved with a byte order mark names its pages all the same.
+func TestRegistry_AByteOrderMarkIsNotJSON(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"site": "https://shop.example/", "Domain": "Shop", "https://shop.example/cart": "Cart"}`
+	if err := os.WriteFile(filepath.Join(dir, "shop.json"), []byte("\xef\xbb\xbf"+body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRegistry(dir)
+	if got := r.LookupPageName("https://shop.example/cart"); got != "Cart" {
+		t.Errorf("page is %q, want Cart", got)
+	}
+}

@@ -1527,7 +1527,7 @@ func cmdRecord(args []string) error {
 	}
 	// Ctrl+C stops the recording and closes the browser and its profile,
 	// rather than killing the engine with them still there.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return record.Run(ctx, url, out, *headless, *browserType)
 }
@@ -1563,7 +1563,10 @@ func cmdScan(args []string) error {
 		return perr
 	}
 
-	ctx := context.Background()
+	// Ctrl+C closes the browser the scan launched, as for record: it is in a
+	// process group of its own, and was left running.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	// CDP path: probe an existing Chrome's current page. Used by external
 	// drivers (e.g. OS-Manul) that own the browser lifecycle. URL arg is

@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -195,6 +196,8 @@ func applyJSONFile(cfg *Config) error {
 	}
 
 	var raw jsonConfig
+	// Windows editors may write a byte order mark, which is no JSON.
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
