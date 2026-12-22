@@ -1,0 +1,20 @@
+@title: An app that shows the focus with a class
+# config: {"focused_selector": ".focus"}
+STEP 1: The class is the focus
+    NAVIGATE to @SITE@/focus_class.html
+    VERIFY that 'Dune' is focused
+    VERIFY that 'Dune: Part Two' is NOT focused
+    PRESS ArrowRight
+    VERIFY that 'Dune: Part Two' is focused
+    VERIFY that 'Dune' is NOT focused
+STEP 2: A menu that is closed keeps the class
+    VERIFY that 'Subtitles' is NOT focused
+STEP 3: So does the page under a card
+    PRESS Enter
+    VERIFY that 'Play' is focused
+    VERIFY that 'Dune: Part Two' is NOT focused
+    PRESS ArrowRight
+    VERIFY that 'From the start' is focused
+    PRESS Escape
+    VERIFY that 'Dune: Part Two' is focused
+DONE.

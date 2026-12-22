@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
 	"github.com/alexbeatnik/manul-browser/core/pkg/config"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dom"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
@@ -374,6 +375,155 @@ func TestPress_ChordAndTarget(t *testing.T) {
 	hunt, _ = dsl.Parse(strings.NewReader("PRESS Enter ON 'Zzyzx'\n"))
 	if _, err := rt.RunHunt(context.Background(), hunt); err == nil {
 		t.Error("PRESS ON a target that is not there should fail, not press anyway")
+	}
+}
+
+func pressOn(t *testing.T, page *keyPage, src string) error {
+	t.Helper()
+	hunt, err := dsl.Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = New(regConfig(), page, utils.NewLoggerTo(nopWriter{}, nil)).RunHunt(context.Background(), hunt)
+	return err
+}
+
+// PRESS took any words for a key's name, and Chromium sent the page a keydown
+// with an empty key: PRESS ArowDown pressed nothing and passed. No key of the
+// line is pressed when one of them is wrong.
+func TestPress_AnUnknownKeyFails(t *testing.T) {
+	for step, key := range map[string]string{
+		"PRESS NoSuchKey":             `"NoSuchKey"`,
+		"PRESS ArowDown 3 TIMES":      `"ArowDown"`,
+		"PRESS ArrowDown -3 TIMES":    `"ArrowDown -3 TIMES"`,
+		"PRESS 3 TIMES":               `"3 TIMES"`,
+		"PRESS Enter THEN NoSuchKey":  `"NoSuchKey"`,
+		"PRESS Enter THEN":            `"Enter THEN"`,
+		"PRESS Enter 2 TIMES 3 TIMES": `"Enter 2 TIMES"`,
+		"PRESS Control+NoSuchKey":     `"NoSuchKey"`,
+		"PRESS Banana+A":              `"Banana+A"`,
+		"PRESS NoSuchKey ON 'Go'":     `"NoSuchKey"`,
+		"PRESS {unset}":               `"{unset}"`,
+	} {
+		page := &keyPage{MockPage: &MockPage{Elements: []dom.ElementSnapshot{regEl(1, "button", "Go")}}}
+		err := pressOn(t, page, step+"\n")
+		if err == nil || !strings.Contains(err.Error(), "no key called "+key) {
+			t.Errorf("%s: err = %v, want it to name the key %s", step, err, key)
+		}
+		if len(page.keys)+len(page.focused) != 0 {
+			t.Errorf("%s: pressed %v, focused %v", step, page.keys, page.focused)
+		}
+	}
+}
+
+// PRESS ArrowDown 3 TIMES waits for the page after each press, as the PRESS
+// of a REPEAT does; the keys THEN joins go out one after another, and the page
+// is waited for after the last.
+func TestPress_TimesAndThen(t *testing.T) {
+	for step, want := range map[string]string{
+		"PRESS ArrowDown 3 TIMES":                           "ArrowDown/0 wait ArrowDown/0 wait ArrowDown/0 wait",
+		"PRESS arrowdown 1 time":                            "arrowdown/0 wait",
+		"PRESS ArrowDown 0 TIMES":                           "",
+		"SET {n} = 2\nPRESS Shift+Tab {n} TIMES":            "Tab/8 wait Tab/8 wait",
+		"PRESS 3 2 TIMES":                                   "3/0 wait 3/0 wait",
+		"PRESS Enter THEN Escape":                           "Enter/0 Escape/0 wait",
+		"PRESS Enter then Escape then a":                    "Enter/0 Escape/0 a/0 wait",
+		"PRESS ArrowDown 2 TIMES THEN Enter":                "ArrowDown/0 wait ArrowDown/0 Enter/0 wait",
+		"PRESS Enter THEN ArrowDown 0 TIMES":                "Enter/0 wait",
+		"PRESS ArrowDown 2 TIMES ON 'Go'":                   "focus ArrowDown/0 wait ArrowDown/0 wait",
+		"PRESS ArrowDown ON 'Go' 2 TIMES":                   "focus ArrowDown/0 wait ArrowDown/0 wait",
+		"PRESS ArrowDown ON 'Go' THEN Enter":                "focus ArrowDown/0 Enter/0 wait",
+		"PRESS ArrowDown THEN Enter ON 'Go'":                "focus ArrowDown/0 Enter/0 wait",
+		"PRESS Tab ON 'One THEN two 2 TIMES'":               "focus Tab/0 wait",
+		"PRESS ArrowDown ON the 'Go' button 2 TIMES THEN a": "focus ArrowDown/0 wait ArrowDown/0 a/0 wait",
+	} {
+		page := &sequencePage{MockPage: &MockPage{Elements: []dom.ElementSnapshot{
+			regEl(1, "button", "Go"), regEl(2, "button", "One THEN two 2 TIMES")}}}
+		hunt, err := dsl.Parse(strings.NewReader(step + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := New(regConfig(), page, utils.NewLoggerTo(nopWriter{}, nil)).RunHunt(context.Background(), hunt); err != nil {
+			t.Errorf("%s: %v", step, err)
+		}
+		if got := strings.Join(page.did, " "); got != want {
+			t.Errorf("%s:\n got %q\nwant %q", step, got, want)
+		}
+	}
+}
+
+// With tv_keys a remote's button is pressed with the code the TV sends; the
+// other keys stay a keyboard's. A browser that cannot say the code, Firefox,
+// fails the step before anything is pressed.
+func TestPress_TVKeys(t *testing.T) {
+	press := func(page browser.Page, tvKeys, step string) error {
+		hunt, err := dsl.Parse(strings.NewReader(step + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := regConfig()
+		cfg.TVKeys = tvKeys
+		_, err = New(cfg, page, utils.NewLoggerTo(nopWriter{}, nil)).RunHunt(context.Background(), hunt)
+		return err
+	}
+	remote := &remotePage{keyPage: keyPage{MockPage: &MockPage{}}}
+	if err := press(remote, config.SamsungTVKeys, "PRESS MediaPlayPause THEN Back THEN Enter"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(remote.keys, " "); got != "MediaPlayPause=10252 Back=10009 Enter/0" {
+		t.Errorf("keys = %q", got)
+	}
+	plain := &remotePage{keyPage: keyPage{MockPage: &MockPage{}}}
+	if err := press(plain, "", "PRESS MediaPlayPause"); err != nil || strings.Join(plain.keys, " ") != "MediaPlayPause/0" {
+		t.Errorf("without tv_keys: %q, %v", plain.keys, err)
+	}
+	if err := press(plain, "", "PRESS Back"); err == nil || !strings.Contains(err.Error(), `no key called "Back"`) {
+		t.Errorf("Back without tv_keys: %v", err)
+	}
+	firefox := &keyPage{MockPage: &MockPage{}}
+	if err := press(firefox, config.SamsungTVKeys, "PRESS Enter THEN MediaStop"); err == nil || !strings.Contains(err.Error(), "only Chromium") || len(firefox.keys) > 0 {
+		t.Errorf("a page with no codes: %q, %v", firefox.keys, err)
+	}
+}
+
+type remotePage struct{ keyPage }
+
+func (p *remotePage) DispatchKeyCode(_ context.Context, key string, code, _ int) error {
+	p.keys = append(p.keys, fmt.Sprintf("%s=%d", key, code))
+	return nil
+}
+
+// sequencePage records what a PRESS does in order. The action window closes
+// once in every wait for the page (settleNavigation).
+type sequencePage struct {
+	*MockPage
+	did []string
+}
+
+func (p *sequencePage) DispatchKey(_ context.Context, key string, modifiers int) error {
+	p.did = append(p.did, fmt.Sprintf("%s/%d", key, modifiers))
+	return nil
+}
+
+func (p *sequencePage) Focus(context.Context, int, string) error {
+	p.did = append(p.did, "focus")
+	return nil
+}
+
+func (p *sequencePage) EvalJS(ctx context.Context, expr string) ([]byte, error) {
+	if expr == pagejs.CloseActionWindow {
+		p.did = append(p.did, "wait")
+	}
+	return p.MockPage.EvalJS(ctx, expr)
+}
+
+func TestPress_AKeyInAVariable(t *testing.T) {
+	page := &keyPage{MockPage: &MockPage{}}
+	if err := pressOn(t, page, "SET {key} = ArrowDown\nPRESS {key}\nPRESS Shift+{key}\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(page.keys, " "); got != "ArrowDown/0 ArrowDown/8" {
+		t.Errorf("keys = %q", got)
 	}
 }
 

@@ -306,6 +306,14 @@ Not released yet.
   'Billing'. `NEAR`, `ON` and `INSIDE` were ignored there, and the first
   'Save it' on the page answered.
 - `EXTRACT` keeps the quotation marks a text has on the page.
+- A `VERIFY` that says something the parser does not read is an error when the
+  hunt is read, and names the words. They were left out: `VERIFY that 'X' does
+  not exist`, `isn't present` and `is shown` passed when 'X' was on the page,
+  `'X' and 'Y' are present` looked for 'X' alone, and a text without quotes,
+  `VERIFY that Welcome is present`, passed on every page. `exists` and `the page
+  contains 'X'` are errors too: write `is present`.
+- `PRESS` fails on a name that is no key's, on Chromium as on Firefox:
+  `PRESS ArowDown` pressed nothing and passed.
 - An `ELSE` or `ELIF` with no `IF` at its indentation, or after the `ELSE`, is
   an error when the hunt is read, before any step runs. The first failed when
   it was reached; the second never ran.
@@ -320,6 +328,17 @@ Not released yet.
   picture, since Electron gives a `WebContentsView` a page of its own. When
   several pages have the title the step fails and names them. A hunt in a
   browser context of its own still sees only its own tabs.
+- **`VERIFY that 'X' is focused`** asks where the keyboard is, in iframes and web
+  components too, and a failure says what has the focus. An app that shows its
+  focus with a class names it: `"focused_selector": ".focus"` in
+  `manul.config.json`, or `MANUL_FOCUSED_SELECTOR`.
+- **`PRESS ArrowDown 3 TIMES`** presses a key several times and waits for the
+  page after each; `{n} TIMES` takes the number from a variable.
+- **`PRESS Enter THEN Escape`** presses keys one right after the other and waits
+  after the last.
+- **The buttons of a Samsung TV's remote**: with `"tv_keys": "samsung"`, or
+  `MANUL_TV_KEYS`, `PRESS MediaPlayPause`, `ColorF0Red` or `Back` reaches the page
+  with the key code the TV sends. Chromium only.
 
 **Fixes**
 
@@ -344,6 +363,19 @@ Found testing Krok, an Electron app with a practice site in a view of its own.
 - **A lost connection says why.** The reason the browser gave was dropped and
   the next call reported "use of closed network connection". Two of Krok's
   long runs lost theirs that way, for a reason not found yet.
+
+Found writing the tests of an app for a TV:
+
+- **Two numbers side by side are two numbers.** The page text glues
+  neighbouring inline elements, so a '+10' and a clock read
+  "+100:00 / 35:00": `VERIFY that '0:00 / 35:00' is present` failed, and
+  `is NOT present` passed. Digits drawn one to an element, with no gap, are
+  still one number.
+- **A `VERIFY` that is not understood is refused**, and so is an unknown key; see
+  above. Two spaces before a state (`is  disabled`) hid it as well.
+- **`PRESS {key}` presses the key the variable holds.** The name went to the
+  browser as written.
+- **A key's name is taken in any case**: `f5` and `insert`, as `enter` was.
 
 Found elsewhere:
 
@@ -423,6 +455,12 @@ Found reviewing the code:
   `TestRun_ARetryAfterALostPageOpensItAgain`,
   `TestRun_AnAttachedRunSwitchesToAnotherPage` and, on both browsers,
   `TestRun_SwitchToTabStaysInTheHuntsOwnContext`. Each fails on 0.2.2.
+- e2e: `glued_numbers`, `glued_numbers_not`, `unknown_key`, `key_names`,
+  `key_series`, `tv_keys`, `focus`, `focus_xsite`, `focus_wrong`, `focus_class`
+  and `focus_class_wrong`; unit tests for the glued page text, the wordings of
+  VERIFY, the focus, the keys and the two settings. Each hunt fails on the
+  engine before its change. A hunt may bring its own `# config:` and be `# only:`
+  for one browser.
 
 ---
 

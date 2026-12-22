@@ -1,0 +1,7 @@
+@title: The focus in a frame of another site
+STEP 1: Focus
+    NAVIGATE to @SITE@/pay.html
+    CLICK the 'Card number' field
+    VERIFY that 'Card number' is focused
+    VERIFY that 'Pay now' is NOT focused
+DONE.

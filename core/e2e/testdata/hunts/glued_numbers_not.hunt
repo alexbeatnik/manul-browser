@@ -1,0 +1,7 @@
+@title: A number glued to another is not absent
+# expect-fail: is present, but expected NOT to be
+# It passed: the clock was on the page, and so was what stood before it.
+STEP 1: Check
+    NAVIGATE to @SITE@/glued_numbers.html
+    VERIFY that '0:00 / 35:00' is NOT present
+DONE.

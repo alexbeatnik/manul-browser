@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,6 +101,15 @@ type ImportSpec struct {
 	Aliases map[string]string
 }
 
+// KeyPress is one key of a PRESS.
+type KeyPress struct {
+	// Key is the key or chord, as written.
+	Key string
+	// Times is how often it is pressed, as written: a number or a
+	// {variable}. Empty is once.
+	Times string
+}
+
 // Command is a single parsed DSL instruction.
 type Command struct {
 	// Type is the DSL verb.
@@ -163,8 +173,12 @@ type Command struct {
 	// ScrollContainer is the element label to scroll within.
 	ScrollContainer string
 
-	// PressKey is the key combination for PRESS commands.
+	// PressKey is the key combination for PRESS commands: the first of
+	// PressKeys.
 	PressKey string
+	// PressKeys are all the keys of a PRESS, in order: more than one when
+	// THEN joins them.
+	PressKeys []KeyPress
 
 	// WaitSeconds is the duration in seconds for WAIT commands.
 	WaitSeconds float64
@@ -674,6 +688,11 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		}
 
 		cmd := parseCommandLine(expanded)
+		if cmd.Type == CmdVerify || cmd.Type == CmdVerifySoft || (cmd.Type == CmdVerifyField && cmd.VerifyFieldKind == "") {
+			if err := checkVerifyLine(expanded); err != nil {
+				return fmt.Errorf("line %d: %w", i+1, err)
+			}
+		}
 		cmd.Raw = trimmed
 		cmd.LineNum = i + 1
 		cmd.StepBlock = currentStep
@@ -1195,17 +1214,37 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "PRESS "):
 		cmd.Type = CmdPress
 		rest := strings.TrimSpace(line[6:])
-		// Handle: PRESS Key ON 'Target'
-		onIdx := keywordIndex(rest, " ON ")
-		if onIdx >= 0 {
-			cmd.PressKey = strings.TrimSpace(rest[:onIdx])
-			cmd.PressTarget, _, _ = parseTarget(strings.TrimSpace(rest[onIdx+4:]))
-			if cmd.PressTarget == "" {
-				cmd.PressTarget = unquote(strings.TrimSpace(rest[onIdx+4:]))
+		// PRESS Key [N TIMES] [THEN Key [N TIMES]]… with ON 'Target' after
+		// any key: the target is focused once, before the first.
+		if onIdx := keywordIndex(rest, " ON "); onIdx >= 0 {
+			end := len(rest)
+			if i := keywordIndex(rest[onIdx:], " THEN "); i >= 0 {
+				end = onIdx + i
 			}
-		} else {
-			cmd.PressKey = rest
+			target, times := strings.TrimSpace(rest[onIdx+4:end]), ""
+			if m := reTimes.FindStringSubmatch(target); m != nil {
+				target, times = m[1], " "+m[2]+" TIMES"
+			}
+			cmd.PressTarget, _, _ = parseTarget(target)
+			if cmd.PressTarget == "" {
+				cmd.PressTarget = unquote(target)
+			}
+			rest = strings.TrimSpace(rest[:onIdx]) + times + rest[end:]
 		}
+		for rest != "" {
+			part := rest
+			if i := keywordIndex(rest, " THEN "); i >= 0 {
+				part, rest = rest[:i], strings.TrimSpace(rest[i+len(" THEN "):])
+			} else {
+				rest = ""
+			}
+			press := KeyPress{Key: strings.TrimSpace(part)}
+			if m := reTimes.FindStringSubmatch(press.Key); m != nil {
+				press.Key, press.Times = m[1], m[2]
+			}
+			cmd.PressKeys = append(cmd.PressKeys, press)
+		}
+		cmd.PressKey = cmd.PressKeys[0].Key
 
 	// ── WAIT FOR SELECTOR ─────────────────────────────────────────────────────
 	//
@@ -1705,19 +1744,96 @@ func splitLeadingQuoted(s string) (q, after string, ok bool) {
 	return q, s[end+1:], true
 }
 
+// reTimes splits "ArrowDown 3 TIMES" into the key and the number, which may be
+// a {variable}.
+var reTimes = regexp.MustCompile(`(?i)^(.*\S)\s+(\d+|\{[^{}]*\})\s+TIMES?$`)
+
 // reVerifyPage matches VERIFY [that] [the] page is [NOT] '…' on the line with
 // its quoted text masked; the group is the NOT.
 var reVerifyPage = regexp.MustCompile(`^VERIFY\s+(?:THAT\s+)?(?:THE\s+)?PAGE\s+IS\s+(NOT\s+)?['"]`)
+
+// verifyStates are the states VERIFY reads off an element. Present is not one
+// of them: it asks about the text of the page.
+var verifyStates = []string{"checked", "unchecked", "visible", "hidden", "enabled", "disabled", "selected", "focused"}
+
+// What a VERIFY may say around its quoted text, on the line with that text
+// masked: a word for the kind of thing it is before or after it, IS or ARE
+// [NOT] and a state, and qualifiers. Between the text and IS any word may
+// name the thing ('Pro' plan is selected), but one that turns the sentence
+// round or adds a second text to it.
+var (
+	reVerifyKind   = regexp.MustCompile(`(?i)^(?:\s*(?:the|a|an|text|label|title|heading|message|button|link|tab|menuitem|option|element|icon|image|field|input|textbox|textarea|search|email|password|dropdown|select|combobox|listbox|checkbox|radio|toggle|switch)(?:\s|$))*`)
+	reVerifyState  = regexp.MustCompile(`(?i)\s(?:is|are)(?:\s+not)?(?:\s+(\S+)|\s*$)`)
+	reVerifyTurn   = regexp.MustCompile(`(?i)(?:^|\s)(?:no|not|never|nor|neither|cannot|and|or|but|\S*n['’]t)(?:\s|$)|['"]`)
+	reVerifySecond = regexp.MustCompile(`(?i)\s(?:and|or|but|is|are)\s`)
+)
+
+// checkVerifyLine is the error of a VERIFY of text or of a state that says
+// something the parser does not read. What it did not know it left out: a page
+// that showed "Error" passed VERIFY that 'Error' does not exist, any page
+// passed VERIFY that Nonsense is present, and 'Save' is highlighted asked
+// whether "Save" was on the page.
+func checkVerifyLine(line string) error {
+	rest := stripPrefix(strings.TrimSpace(stripPrefix(line, "VERIFY SOFTLY ", "VERIFY ")), "THAT ")
+	from, to := quotedSpan(rest)
+	if to <= from {
+		return fmt.Errorf("VERIFY needs the text it looks for in quotes: VERIFY that 'text' is present")
+	}
+	masked := maskQuoted(rest)
+	unread := func(start, end int) error {
+		return fmt.Errorf("VERIFY does not understand %q; it reads VERIFY that 'text' is [NOT] present, %s, with NEAR, ON or INSIDE after it, and VERIFY 'field' has text, value or placeholder 'text'",
+			strings.TrimSpace(rest[start:end]), strings.Join(verifyStates, ", "))
+	}
+	before := masked[:from-1]
+	if n := len(reVerifyKind.FindString(before)); strings.TrimSpace(before[n:]) != "" {
+		return unread(n, from-1)
+	}
+
+	at := to + 1 // past the closing quote
+	kind, tail := masked[at:], ""
+	state := reVerifyState.FindStringSubmatchIndex(masked[at:])
+	if state != nil {
+		kind = masked[at : at+state[0]]
+		word := ""
+		if state[2] >= 0 {
+			word = strings.TrimRight(rest[at+state[2]:at+state[3]], ".,;:!?")
+			tail = masked[at+state[3]:]
+		}
+		if !strings.EqualFold(word, "present") && !slices.Contains(verifyStates, strings.ToLower(word)) {
+			return fmt.Errorf("VERIFY knows no state %q; the states are present, %s", word, strings.Join(verifyStates, ", "))
+		}
+	}
+	// A qualifier may stand before IS as well as after the state.
+	kindEnd := qualifierStart(kind)
+	if state == nil {
+		if n := len(reVerifyKind.FindString(kind[:kindEnd])); strings.Trim(kind[n:kindEnd], " \t.,;:!?") != "" {
+			return unread(at+n, len(rest))
+		}
+	} else if m := reVerifyTurn.FindStringIndex(kind[:kindEnd]); m != nil {
+		return unread(at+m[0], at+kindEnd)
+	}
+	for _, q := range []struct{ at, end int }{{at + kindEnd, at + len(kind)}, {len(rest) - len(tail), len(rest)}} {
+		text := strings.TrimLeft(masked[q.at:q.end], " \t.,;:!?")
+		start := q.end - len(text)
+		if text != "" && qualifierStart(" "+text) != 0 {
+			return unread(start, len(rest))
+		}
+		if m := reVerifySecond.FindStringIndex(text); m != nil {
+			return unread(start+m[0], len(rest))
+		}
+	}
+	return nil
+}
 
 // extractVerifyText parses "that 'X' is [NOT] present/checked/visible/…".
 func extractVerifyText(rest string, negated *bool, state *string) string {
 	rest = stripPrefix(rest, "THAT ", "that ")
 	q := extractFirstQuoted(rest)
-	upper := strings.ToUpper(maskQuoted(rest))
+	upper := strings.Join(strings.Fields(strings.ToUpper(maskQuoted(rest))), " ")
 	if strings.Contains(upper, " IS NOT ") || strings.Contains(upper, " ARE NOT ") {
 		*negated = true
 	}
-	for _, st := range []string{"checked", "unchecked", "visible", "hidden", "enabled", "disabled", "selected", "disappear"} {
+	for _, st := range append([]string{"disappear"}, verifyStates...) {
 		stateToken := strings.ToUpper(st)
 		if strings.Contains(upper, " IS "+stateToken) ||
 			strings.Contains(upper, " IS NOT "+stateToken) ||
@@ -1799,6 +1915,13 @@ func unquote(s string) string {
 // "Spirituality" — CLICK passed on the wrong page, and VERIFY that 'It's …'
 // checked for "It" and passed on almost any page.
 func extractFirstQuoted(s string) string {
+	from, to := quotedSpan(s)
+	return s[from:to]
+}
+
+// quotedSpan is where the first quoted text of s begins and ends, without its
+// quotes; both are 0 when there is none.
+func quotedSpan(s string) (from, to int) {
 	b := []byte(s)
 	for i := 0; i < len(b); i++ {
 		q := b[i]
@@ -1810,12 +1933,12 @@ func extractFirstQuoted(s string) string {
 		}
 		for j := i + 1; j < len(b); j++ {
 			if b[j] == q && (j+1 == len(b) || !isWordByte(b[j+1])) {
-				return s[i+1 : j]
+				return i + 1, j
 			}
 		}
-		return ""
+		return 0, 0
 	}
-	return ""
+	return 0, 0
 }
 
 func splitShellTokens(s string) []string {

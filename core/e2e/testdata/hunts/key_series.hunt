@@ -1,0 +1,19 @@
+@title: A key pressed several times, and keys one after another
+STEP 1: The page is waited for after each press
+    NAVIGATE to @SITE@/key_series.html
+    PRESS ArrowDown 3 TIMES
+    VERIFY that 'Row 3' is present
+    SET {n} = 2
+    PRESS ArrowDown {n} TIMES ON 'Filter'
+    VERIFY that 'Row 5 of the filter' is present
+STEP 2: THEN waits for nothing between the keys
+    PRESS Enter THEN Escape
+    VERIFY that 'Card given up' is present
+    PRESS Enter
+    PRESS Escape
+    VERIFY that 'Card opened' is present
+STEP 3: Both
+    PRESS ArrowDown 2 TIMES THEN Enter THEN Escape
+    VERIFY that 'Row 7 of the filter' is present
+    VERIFY that 'Card given up' is present
+DONE.

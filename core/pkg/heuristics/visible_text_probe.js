@@ -24,7 +24,7 @@
     };
     const faded = [];
     const inFaded = (el) => faded.some(f => f.contains(el));
-    const sizes = new WeakMap();
+    const sizes = new WeakMap(), unseen = new WeakSet();
     roots.forEach((root, i) => {
         if (i > 0) {
             // A shadow root's own text, a top-level child at a time:
@@ -39,6 +39,7 @@
         root.querySelectorAll('*').forEach(el => {
             const st = window.getComputedStyle(el);
             sizes.set(el, parseFloat(st.fontSize));
+            if (st.visibility !== 'visible') unseen.add(el);
             if (transparent(st) && !inFaded(el)) faded.push(el);
             if (st.display === 'none' || st.visibility === 'hidden' || inFaded(el)) return;
             if (el.title)       t += el.title + " ";
@@ -106,7 +107,10 @@
     // clicked", and 'inner clicked' is there. A mark (\u0001) goes where
     // the text of one node begins against a word in the one before, for
     // VERIFY to count as a word start; it reads the page without the marks.
+    // It goes wherever the two words stand glued, which between two digits
+    // would be wrong; those are marked below.
     const lastWord = /[\p{L}\p{N}]+$/u, firstWord = /^[\p{L}\p{N}]+/u;
+    const lastDigit = /\p{Nd}$/u, firstDigit = /^\p{Nd}/u;
     const glued = new Set();
     roots.forEach(root => {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -117,7 +121,7 @@
             const s = node.nodeValue || '';
             if (!s) continue;
             const a = prev.match(lastWord), b = s.match(firstWord);
-            if (a && b) glued.add(a[0].toLowerCase() + '\u0001' + b[0].toLowerCase());
+            if (a && b && !(lastDigit.test(prev) && firstDigit.test(s))) glued.add(a[0].toLowerCase() + '\u0001' + b[0].toLowerCase());
             prev = s;
         }
     });
@@ -125,6 +129,48 @@
     glued.forEach(pair => {
         const [before, after] = pair.split('\u0001'), word = before + after;
         for (let at = t.indexOf(word); at >= 0; at = t.indexOf(word, at + 1)) marks.add(at + before.length);
+    });
+    // Two numbers side by side are glued too: <span>+10</span><span>0:00</span>
+    // reads "+100:00". The mark there says where one number ends, so it goes to
+    // that very place and no other: with a 1 and a 2 side by side in a pager,
+    // one in every "12" would find 'Cart: 1' on "Cart: 12". The place is known
+    // by the text around it, a dozen characters each way, spaces aside. Digits
+    // that stand with no gap and nothing else in their nodes are one number,
+    // drawn a digit at a time.
+    const edge = (node, last) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const boxes = range.getClientRects();
+        return boxes[last ? boxes.length - 1 : 0];
+    };
+    const oneNumber = (a, b) => {
+        if (!/^\p{Nd}+$/u.test(a.nodeValue) || !/^\p{Nd}+$/u.test(b.nodeValue)) return false;
+        const x = edge(a, true), y = edge(b, false);
+        return !!x && !!y && Math.abs(y.left - x.right) < x.height / 4 && Math.abs(y.top - x.top) < x.height / 2;
+    };
+    let flat = '';
+    const where = []; // the offset in t of each character of flat
+    for (let i = 0; i < t.length; i++) if (t[i] !== ' ') { flat += t[i]; where.push(i); }
+    roots.forEach(root => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const joints = [];
+        let all = '', prev = null, node;
+        while ((node = walker.nextNode())) {
+            const p = node.parentElement, s = node.nodeValue || '';
+            if (!s) continue;
+            if (p && (/^(STYLE|SCRIPT|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(p.tagName) || unseen.has(p) ||
+                sizes.get(p) < 1 || inFaded(p) || (p.checkVisibility && !p.checkVisibility()))) continue;
+            if (prev && lastDigit.test(prev.nodeValue) && firstDigit.test(s) && !oneNumber(prev, node)) joints.push(all.length);
+            all += s.replace(/\s+/g, '').toLowerCase();
+            prev = node;
+        }
+        joints.forEach(j => {
+            const before = all.slice(Math.max(0, j - 12), j), around = before + all.slice(j, j + 12);
+            for (let at = flat.indexOf(around); at >= 0; at = flat.indexOf(around, at + 1)) {
+                const i = where[at + before.length];
+                if (t[i - 1] !== ' ') marks.add(i);
+            }
+        });
     });
     if (marks.size) {
         let out = '', from = 0;

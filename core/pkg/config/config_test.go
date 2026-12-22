@@ -614,6 +614,28 @@ func TestResponseTimeout_DefaultsTo30sAndCanBeSet(t *testing.T) {
 	}
 }
 
+// What an app for a TV needs told: the element it shows as focused, and that
+// the keys are a remote's.
+func TestTVSettings(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if cfg, err := Load(); err != nil || cfg.FocusedSelector != "" || cfg.TVKeys != "" {
+		t.Errorf("defaults: %q, %q, %v", cfg.FocusedSelector, cfg.TVKeys, err)
+	}
+	writeJSON(t, dir, map[string]any{"focused_selector": ".focus", "tv_keys": "Samsung"})
+	if cfg, err := Load(); err != nil || cfg.FocusedSelector != ".focus" || cfg.TVKeys != SamsungTVKeys {
+		t.Errorf("from the file: %q, %q, %v", cfg.FocusedSelector, cfg.TVKeys, err)
+	}
+	t.Setenv("MANUL_FOCUSED_SELECTOR", "[data-focused]")
+	if cfg, _ := Load(); cfg.FocusedSelector != "[data-focused]" {
+		t.Errorf("MANUL_FOCUSED_SELECTOR gave %q", cfg.FocusedSelector)
+	}
+	t.Setenv("MANUL_TV_KEYS", "lg")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), `"lg"`) || !strings.Contains(err.Error(), `"samsung"`) {
+		t.Errorf("MANUL_TV_KEYS=lg: %v", err)
+	}
+}
+
 // Windows editors may begin the file with a byte order mark.
 func TestLoad_AByteOrderMarkIsNotJSON(t *testing.T) {
 	t.Chdir(t.TempDir())

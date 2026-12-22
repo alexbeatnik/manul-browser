@@ -31,10 +31,11 @@ scorer — **never** CSS/XPath. Always quote labels: `Click the 'Login' button`.
 | `CHECK` / `UNCHECK` | `Check the checkbox for '<label>'` |
 | `HOVER` | `Hover over the '<label>'` |
 | `DRAG` | `DRAG '<label>' and drop it into '<target>'` |
-| `PRESS` | `Press <key>` (e.g. `Press Enter`) |
+| `PRESS` | `Press <key>` (e.g. `Press Enter`); `Press ArrowDown 3 TIMES`; `Press Enter THEN Escape` |
 | `SCROLL` | `SCROLL down` / `up`, optionally `inside '<container>'` |
 | `UPLOAD_FILE` | `Upload '<path>' to '<label>'` |
 | `VERIFY` | `VERIFY '<label>' has value\|text "<expected>"` |
+| `VERIFY` (text, state) | `VERIFY that '<label>' is [NOT] present` — or `checked`, `unchecked`, `visible`, `hidden`, `enabled`, `disabled`, `selected`, `focused`. The label is always quoted; any other wording (`does not exist`, `isn't`, `exists`) is an error |
 | `VERIFY_SOFT` | non-fatal `VERIFY` |
 | `EXTRACT` | `EXTRACT '<label>' into {var}` |
 | `WAIT` | `WAIT <seconds>` |

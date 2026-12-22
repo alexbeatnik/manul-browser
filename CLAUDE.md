@@ -49,7 +49,9 @@ Both browsers take eight to ten minutes, which is go test's default limit for a
 test binary: without `-timeout` the run is killed partway, every test so far
 passed, as 0.2.1's first CI run was. A single browser fits in it.
 A hunt that must fail says so with `# expect-fail: <text>`, and one whose PRINT
-output matters with `# expect-output: <text>`. Every hunt there was checked to
+output matters with `# expect-output: <text>`. `# config: {…}` gives it a
+`manul.config.json` of its own, and `# only: chromium` keeps it to one browser.
+Every hunt there was checked to
 fail on the engine before its fix — a fixture the old engine passes proves
 nothing. A bug found on a live site gets its smallest local page here.
 
@@ -327,6 +329,27 @@ count (`pagejs.RequestWatchFunction`) is a preload script on every page,
 app that keeps the `fetch` it found at start-up, as ofetch does, never calls
 one replaced later, and installed at the first step the count saw nothing.
 
+**What the parser does not know, it must refuse.** `VERIFY that 'Error' does
+not exist` lost the words it did not know and passed on a page that showed
+"Error"; `VERIFY that Welcome is present`, with no quotes, looked for an empty
+text and passed everywhere; `PRESS ArowDown` took anything for a key's name, and
+Chromium answers a name it does not know with a keydown whose key is empty, and
+no error. A VERIFY is read whole when the hunt is read (`checkVerifyLine`), a
+key before anything is focused (`browser.KnownKey`), since it may come from a
+variable. Firefox refuses an unknown key itself. A new form of VERIFY goes into
+`checkVerifyLine` too, or it is an error.
+
+**Several elements carry one name, and one of them has the focus.** `is focused`
+asks the page what has the focus (`pagejs.Focused`) and then whether the target
+names it; ranking the target first and asking whether the winner is focused
+fails on the second of three 'Edit' buttons. Two ways to pass wrongly had to be
+shut: a focused dialog carries the text of every button in it, and 'Dune' is
+in "Dune: Part Two" as well as in "Dune 2 h 35 min", whose title is a `<b>` and
+so no element of the snapshot (`rankFocused`). With `focused_selector` the class
+alone decides, and it is often left behind: on the page under a card, in a menu
+that is closed (`focus_class.html`). What is not shown or is covered does not
+count.
+
 **A fixed pause is paid on every page.** CLICK slept 500 ms before its
 settle and FILL, PRESS, HOVER, SELECT, NAVIGATE and the other pointer actions
 300 ms each, whether the page did anything or not; `CDPPage.Navigate` waited
@@ -388,6 +411,14 @@ word start on that text alone. The visible-text probe marks (`\x01`) where
 one text node begins against a word of the one before it, and `pageShows`
 counts a mark as a word start and reads the text without them; anything
 that shows the page text strips them (`glueMark`).
+
+Numbers are glued the same way: a '+10' beside a clock reads "+100:00 / 35:00",
+and the digit rule did not look at the mark, so '0:00 / 35:00' was not on the
+page and its `is NOT present` passed. Looking at it is not enough. The probe
+marks every place where the glued word stands, and a pager's `1` and `2` side
+by side would part each "12" on the page: 'Cart: 1' on "Cart: 12". A mark
+between two digits goes only where the text around it is the same too, and not
+between digits drawn one to an element with no gap (`glued_numbers.html`).
 
 **An empty query matches everything.** Pass 3 ranks the controls beside a
 caption with `""`, and `strings.Contains(x, "")` is true — every labelled field

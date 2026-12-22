@@ -61,3 +61,21 @@ func TestPageShows(t *testing.T) {
 		}
 	}
 }
+
+// '0:00 / 35:00' was not on a page that showed it beside a '+10': the glued
+// page text reads "+100:00 / 35:00", and only a word looked at the mark.
+func TestPageShows_GluedNumbers(t *testing.T) {
+	page := foldSpace(" +10" + glueMark + "0:00 / 35:00 +30" + glueMark + "8 cats · cart: 100 ")
+	for target, want := range map[string]bool{
+		"0:00 / 35:00": true,
+		"+10":          true,
+		"+30":          true,
+		"8 cats":       true,
+		"5:00":         false,
+		"cart: 10":     false,
+	} {
+		if got := pageShows(page, target); got != want {
+			t.Errorf("pageShows(%q) = %v, want %v", target, got, want)
+		}
+	}
+}

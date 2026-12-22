@@ -448,6 +448,8 @@ manul --headless --html-report examples/         # CI mode with reports
 | `channel` | `null` | Chrome/Chromium binary to launch (`chrome`, `msedge`, `chromium`, …). |
 | `executable_path` | `null` | Explicit path to a Chrome/Chromium (or Electron) executable. |
 | `locale` | `"en-US"` | Language the launched browser uses and asks pages for (`navigator.language`, `Accept-Language`), the same on both engines. |
+| `focused_selector` | `""` | What the app shows as focused, a CSS selector such as `".focus"`, for `VERIFY that 'X' is focused`. Empty asks the browser. For an app that moves a class about instead of the focus, as apps for a TV do. |
+| `tv_keys` | `""` | `"samsung"`: `PRESS` presses the buttons of a Samsung TV's remote (`MediaPlayPause`, `ColorF0Red`, `Back`, …) with the key codes the TV sends. Chromium only. |
 | `mute_audio` | `true` | A launched browser plays no sound (`--mute-audio`; a volume of 0 on Firefox); `false` turns it back on. An attached browser keeps its sound. |
 | `browser_args` | `[]` | Extra flags for the browser, after the engine's own: `["--no-sandbox"]` in a container, `["--window-size=1920,1080"]` for Chrome, `["-width", "1920", "-height", "1080"]` for Firefox. `MANUL_BROWSER_ARGS` takes them separated by spaces. |
 | `retries` | `0` | Run a failed hunt file again, up to N times; one that passes on a retry is reported as flaky. |

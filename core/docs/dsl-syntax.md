@@ -189,6 +189,9 @@ PRESS Enter
 PRESS Escape
 PRESS Control+A
 PRESS Tab ON 'Username'
+PRESS ArrowDown 3 TIMES
+PRESS Enter THEN Escape
+PRESS ArrowDown {rows} TIMES THEN Enter
 ```
 
 | Key | Support |
@@ -199,7 +202,13 @@ PRESS Tab ON 'Username'
 | `Control+A`, `Control+C`, `Control+V` | Modifier combos |
 | `F1`–`F12` | Full |
 
-The `ON '<target>'` qualifier focuses the element before dispatching the key.
+Any other name of `KeyboardEvent.key` — `MediaPlayPause`, `ColorF0Red` — is pressed on Chromium; Firefox has no way to press it, and the step fails. A name that is no key's fails the step on both, with nothing pressed.
+
+`N TIMES` presses the key N times and waits for the page after each press, as a `PRESS` in a `REPEAT` does. `THEN` presses the next key at once and waits only after the last one, for a page that must stand two keys in quick succession.
+
+With `"tv_keys": "samsung"` in `manul.config.json` the buttons of a Samsung TV's remote are keys too: `PRESS MediaPlayPause`, `PRESS ColorF0Red`, `PRESS Back`. They have the names of Samsung's Remote Control guide and reach the page with the `keyCode` the TV sends (10252, 403, 10009), by which an app for the TV knows them. Chromium only.
+
+The `ON '<target>'` qualifier focuses the element before dispatching the key — once, before the first of several.
 
 ---
 
@@ -254,6 +263,8 @@ VERIFY that 'Modal' is visible
 
 Hard assertion. Failure stops the hunt. Uses a polled visible-text probe with `DefaultTimeout` deadline.
 
+The text stands in quotes, and after it comes `is` (or `are`), `NOT` if need be, and `present` or a state. A line that says anything else is an error when the hunt is read, naming the words it does not understand: `VERIFY that 'Error' does not exist`, `VERIFY that 'Error' isn't present`, `VERIFY that 'A' and 'B' are present`, `VERIFY that Welcome is present`. A word for the kind of thing may stand beside the text: `VERIFY that the 'Save' button is enabled`.
+
 ### VERIFY SOFTLY
 
 ```hunt
@@ -301,9 +312,12 @@ VERIFY that 'Submit' is disabled
 VERIFY that 'Modal' is visible
 VERIFY that 'Toast' is hidden
 VERIFY that 'Option B' is selected
+VERIFY that 'Email' is focused
 ```
 
-States: `checked`, `unchecked`, `enabled`, `disabled`, `visible`, `hidden`, `selected`. `NEAR`, `ON` and `INSIDE` say which control is asked: `VERIFY that 'Save it' is checked NEAR 'Billing'`.
+States: `checked`, `unchecked`, `enabled`, `disabled`, `visible`, `hidden`, `selected`, `focused`. Any other word there is an error when the hunt is read. `NEAR`, `ON` and `INSIDE` say which control is asked: `VERIFY that 'Save it' is checked NEAR 'Billing'`.
+
+`focused` is where the keyboard is: the element the browser has focused, in an iframe or a web component too, or the option a combobox stands on. A failure says what has the focus instead. An app that shows its focus with a class, as apps for a TV do, names it in `manul.config.json`: `"focused_selector": ".focus"`. Every element it matches is then focused, unless it is hidden or something covers it.
 
 ---
 
@@ -572,7 +586,7 @@ When paused (`--debug` or `PAUSE`):
 | `HOVER` | Interaction | `Hover over the 'Profile' menu` |
 | `DRAG` | Interaction | `Drag 'Source' and drop it into 'Target'` |
 | `UPLOAD` | Interaction | `Upload '/path.png' to 'Avatar'` |
-| `PRESS` | Keyboard | `PRESS Control+A` |
+| `PRESS` | Keyboard | `PRESS Control+A`, `PRESS ArrowDown 3 TIMES`, `PRESS Enter THEN Escape` |
 | `SCROLL` | Navigation | `SCROLL DOWN inside the 'List'` |
 | `WAIT` | Timing | `WAIT 2` |
 | `WAIT FOR` | Timing | `Wait for 'Spinner' to be hidden` |

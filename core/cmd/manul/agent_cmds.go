@@ -150,7 +150,7 @@ func engineSchema() map[string]any {
 			{Verb: "UNCHECK", Syntax: "Uncheck the checkbox for '<label>'"},
 			{Verb: "HOVER", Syntax: "Hover over the '<label>'"},
 			{Verb: "DRAG", Syntax: "DRAG '<label>' and drop it into '<target>'"},
-			{Verb: "PRESS", Syntax: "Press <key>", Note: "e.g. Press Enter"},
+			{Verb: "PRESS", Syntax: "Press <key> [N TIMES] [THEN <key>]", Note: "e.g. Press Enter"},
 			{Verb: "SCROLL", Syntax: "SCROLL down|up [inside '<container>']", Note: "the window by a screen, or a scrolling box to its end"},
 			{Verb: "UPLOAD", Syntax: "Upload '<path>' to '<label>'"},
 			{Verb: "VERIFY", Syntax: "VERIFY '<label>' has value|text \"<expected>\"", Note: "hard assertion"},

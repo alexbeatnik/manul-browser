@@ -151,6 +151,13 @@ type Messenger interface {
 // messengerSeq tells apart the senders of one connection.
 var messengerSeq atomic.Uint64
 
+// KeyCoder is implemented by a backend that can press a key with a keyCode of
+// the caller's choosing. WebDriver BiDi has no way to say one.
+type KeyCoder interface {
+	// DispatchKeyCode is DispatchKey with the keyCode the page is to see.
+	DispatchKeyCode(ctx context.Context, key string, keyCode, modifiers int) error
+}
+
 // FrameRef identifies one frame (main document or iframe) and the index used to
 // route per-frame evaluation. Index 0 is always the main frame.
 type FrameRef struct {

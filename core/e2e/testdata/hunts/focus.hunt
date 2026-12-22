@@ -1,0 +1,50 @@
+@title: What has the focus
+# is focused was not a state: the word was left out, and the step asked
+# whether the text was on the page.
+STEP 1: The focus moves, and one element has it
+    NAVIGATE to @SITE@/focus.html
+    VERIFY that 'Email' is NOT focused
+    PRESS ArrowDown
+    VERIFY that 'Email' is focused
+    VERIFY that 'Save' is NOT focused
+    PRESS ArrowDown
+    VERIFY that 'Save' is focused
+    VERIFY that the 'Save' button is focused
+    VERIFY SOFTLY that 'Save' is focused
+    VERIFY that 'Email' is NOT focused
+    VERIFY that 'Save draft' is NOT focused
+STEP 2: A name that begins another's
+    PRESS ArrowDown
+    VERIFY that 'Save draft' is focused
+    VERIFY that 'Save' is NOT focused
+STEP 3: Two of one name
+    PRESS ArrowDown
+    PRESS ArrowDown
+    VERIFY that 'Edit' is focused
+    VERIFY that 'Edit' is focused NEAR 'Second row'
+    VERIFY that 'Edit' is NOT focused NEAR 'First row'
+STEP 4: A dialog has the focus, and no button in it
+    PRESS ArrowDown
+    VERIFY that 'Remove the post?' is focused
+    VERIFY that 'Remove' is NOT focused
+STEP 5: The option a combobox stands on
+    PRESS ArrowDown
+    VERIFY that 'City' is focused
+    VERIFY that 'Lviv' is focused
+    VERIFY that 'Kyiv' is NOT focused
+STEP 6: Two cards, one's title in the other's
+    PRESS ArrowDown 2 TIMES
+    VERIFY that 'Krok: the next step' is focused
+    VERIFY that 'Krok' is NOT focused
+STEP 7: In a shadow root
+    PRESS ArrowDown
+    VERIFY that 'Shadow button' is focused
+STEP 8: It is waited for
+    CLICK the 'Focus later' button
+    VERIFY that 'Late field' is focused
+STEP 9: In a frame, and then in none
+    CLICK the 'Card code' field
+    VERIFY that 'Card code' is focused
+    VERIFY that 'Card holder' is NOT focused
+    VERIFY that 'Late field' is NOT focused
+DONE.

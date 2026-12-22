@@ -16,8 +16,11 @@ func TestNormalizeKeyName(t *testing.T) {
 		{"ArrowUp", "ArrowUp"},
 		{"del", "Delete"},
 		{" Enter ", "Enter"},
+		{"f5", "F5"},
+		{"insert", "Insert"},
+		{"mediaplaypause", "MediaPlayPause"},
 		// Unknown names pass through (trimmed).
-		{"F5", "F5"},
+		{" NoSuchKey ", "NoSuchKey"},
 		{"a", "a"},
 	}
 	for _, c := range cases {
@@ -82,6 +85,32 @@ func TestKeyToVirtualCode(t *testing.T) {
 	for _, c := range cases {
 		if got := keyToVirtualCode(c.in); got != c.want {
 			t.Errorf("keyToVirtualCode(%q) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}
+
+func TestKnownKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		"Enter": true, "return": true, "page down": true, "space": true,
+		"f12": true, "Insert": true, "Shift": true, "a": true, "ї": true, "#": true, "+": true,
+		// Chromium gives the page these names, and an app for a TV reads them.
+		"MediaPlayPause": true, "ColorF0Red": true, "GoBack": true,
+		"NoSuchKey": false, "ArrowDown 3 TIMES": false, "KeyA": false, "F25": false, "": false,
+	} {
+		if got := KnownKey(key); got != want {
+			t.Errorf("KnownKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
+
+func TestSamsungKeyCode(t *testing.T) {
+	for key, want := range map[string]int{
+		"MediaPlayPause": 10252, "MediaPause": 19, "ColorF0Red": 403, "back": 10009, "E-Manual": 10146,
+		// A keyboard's own.
+		"Enter": 0, "ArrowDown": 0, "5": 0, "NoSuchKey": 0,
+	} {
+		if code, ok := SamsungKeyCode(key); code != want || ok != (want != 0) {
+			t.Errorf("SamsungKeyCode(%q) = %d, %v", key, code, ok)
 		}
 	}
 }

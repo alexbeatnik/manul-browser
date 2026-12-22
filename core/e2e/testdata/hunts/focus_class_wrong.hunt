@@ -1,0 +1,7 @@
+@title: A focused_selector that is no selector
+# config: {"focused_selector": "..focus"}
+# expect-fail: focused_selector "..focus"
+STEP 1: The selector
+    NAVIGATE to @SITE@/focus_class.html
+    VERIFY that 'Dune' is focused
+DONE.

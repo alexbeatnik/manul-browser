@@ -105,6 +105,9 @@ type ElementSnapshot struct {
 	IsChecked bool `json:"is_checked"`
 	// IsSelected reports whether the element is selected (option/aria-selected).
 	IsSelected bool `json:"is_selected"`
+	// IsFocused reports whether the element has the focus. The snapshot does
+	// not say; VERIFY … is focused sets it.
+	IsFocused bool `json:"-"`
 	// IsPlainText reports whether the element is a heading or a paragraph that
 	// nothing suggests can be clicked.
 	IsPlainText bool `json:"is_plain_text,omitempty"`

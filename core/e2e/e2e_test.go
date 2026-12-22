@@ -17,6 +17,8 @@
 //	# expect-fail: <text>    the hunt must fail, and a failed step's error
 //	                         must contain <text>
 //	# expect-output: <text>  the run's output must contain <text> (for PRINT)
+//	# config: <json>         the manul.config.json the hunt runs with
+//	# only: <browser>        the hunt is for this browser alone
 //
 // In a hunt and in a page, @SITE@ is the origin serving testdata/site,
 // @CROSS@ another port of 127.0.0.1 serving the same files — cross-origin
@@ -160,6 +162,8 @@ func browsers() (names []string, required bool) {
 type expectations struct {
 	failWith string
 	output   []string
+	config   string
+	only     string
 }
 
 func readExpectations(src string) expectations {
@@ -171,6 +175,12 @@ func readExpectations(src string) expectations {
 		}
 		if v, ok := strings.CutPrefix(line, "# expect-output:"); ok {
 			e.output = append(e.output, strings.TrimSpace(v))
+		}
+		if v, ok := strings.CutPrefix(line, "# config:"); ok {
+			e.config = strings.TrimSpace(v)
+		}
+		if v, ok := strings.CutPrefix(line, "# only:"); ok {
+			e.only = strings.TrimSpace(v)
 		}
 	}
 	return e
@@ -222,11 +232,19 @@ func runHunt(t *testing.T, browser string, required bool, path string, o *origin
 	}
 	src := strings.ReplaceAll(o.replace(string(raw)), "@TESTDATA@", filepath.ToSlash(testdata))
 	want := readExpectations(src)
+	if want.only != "" && want.only != browser {
+		t.Skipf("the hunt is for %s alone", want.only)
+	}
 
 	dir := t.TempDir()
 	hunt := filepath.Join(dir, filepath.Base(path))
 	if err := os.WriteFile(hunt, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if want.config != "" {
+		if err := os.WriteFile(filepath.Join(dir, "manul.config.json"), []byte(want.config), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), huntTimeout)

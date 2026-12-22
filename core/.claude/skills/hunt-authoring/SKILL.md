@@ -99,6 +99,7 @@ set); a circular import is a parse error.
 
 - `VERIFY that 'X' is present` / `is NOT present`
 - `VERIFY that 'Checkbox' is checked`
+- `VERIFY that 'Email' is focused`
 - `VERIFY 'Email' field has value '...'` — for inputs
 - `VERIFY 'Heading' field has text '...'` — for text content
 - `VERIFY SOFTLY that '...' is present` — warning-only, hunt continues
@@ -112,6 +113,8 @@ PRESS Enter
 PRESS Escape
 PRESS Control+A
 PRESS Tab ON 'Username'    # fires key event on a specific element
+PRESS ArrowDown 3 TIMES    # waits for the page after each press
+PRESS Enter THEN Escape    # one right after the other
 ```
 
 ### Network wait

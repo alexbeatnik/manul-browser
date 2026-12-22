@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Glued numbers</title>
+<!-- innerText puts nothing between neighbouring inline elements, so a seek
+     hint and a clock read "+100:00 / 35:00", and VERIFY took the whole of it
+     for one number: neither '+10' nor '0:00 / 35:00' was on the page. The
+     page numbers below stand side by side too, and must not split the "12"
+     of the cart; and a score drawn digit by digit is one number. -->
+<style>nav a { padding: 0 6px } .tile { display: inline-block; width: 90px }</style>
+<p><span>+10</span><span>0:00 / 35:00</span></p>
+<div><div class="tile">+30</div><div class="tile">8 cats</div></div>
+<nav><a href="#1">1</a><a href="#2">2</a><a href="#3">3</a></nav>
+<p>Cart: 12 items</p>
+<p>Score: <b>4</b><b>7</b></p>

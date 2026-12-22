@@ -652,33 +652,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		// followed by PRESS Enter to submit a form. "PRESS Key ON
 		// '<target>'" focuses the target first, and a chord such as
 		// Control+A holds its modifiers around the key.
-		chord := strings.TrimSpace(cmd.PressKey)
-		if chord == "" {
-			err = fmt.Errorf("PRESS: missing key name")
-			break
-		}
-		res.ActionValue = chord
-		if target := strings.TrimSpace(rt.resolveVariables(cmd.PressTarget)); target != "" {
-			res.TargetQuery = target
-			if focusErr := rt.focusTarget(ctx, target); focusErr != nil {
-				err = fmt.Errorf("PRESS %s ON %q: %w", chord, target, focusErr)
-				res.FailureReason = explain.ReasonNotFound
-				break
-			}
-		}
-		key, modifiers := splitKeyChord(chord)
-		rt.armNavigationWatch(ctx)
-		rt.acted = true
-		if dispatchErr := rt.page.DispatchKey(ctx, key, modifiers); dispatchErr != nil {
-			err = fmt.Errorf("PRESS %s: %w", chord, dispatchErr)
-			break
-		}
-		// Enter in a field submits its form. The results page came in under
-		// the steps that followed, still loading, and a CLICK measured a link
-		// that the page's images then pushed out from under the pointer.
-		// settleNavigation waits for it to start, and then for it to load.
-		rt.invalidateSnapshot()
-		rt.settleNavigation(ctx)
+		err = rt.press(ctx, cmd, &res)
 
 	case dsl.CmdPrint:
 		text := rt.resolveVariables(cmd.PrintText)
@@ -1793,9 +1767,12 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 			if !lastFound {
 				err = fmt.Errorf("verification failed: target field '%s' not found for state %q", target, cmd.VerifyState)
-				break
+			} else {
+				err = fmt.Errorf("verification failed: target '%s' expected state %s, actual state %s", target, expectedVerifyStateDescription(cmd.VerifyState, cmd.VerifyNegated), actualVerifyStateDescription(cmd.VerifyState, lastStateValue))
 			}
-			err = fmt.Errorf("verification failed: target '%s' expected state %s, actual state %s", target, expectedVerifyStateDescription(cmd.VerifyState, cmd.VerifyNegated), actualVerifyStateDescription(cmd.VerifyState, lastStateValue))
+			if cmd.VerifyState == "focused" {
+				err = fmt.Errorf("%w: %s", err, rt.describeFocus(ctx))
+			}
 		}
 
 	case dsl.CmdIf:
@@ -2304,8 +2281,10 @@ func (rt *Runtime) waitForLoad(ctx context.Context) error {
 // where the visible-text probe put a glueMark: the page text is innerText,
 // which puts nothing between neighbouring inline elements, so
 // <button>Deep button</button><span>inner clicked</span> reads "deep
-// button" glued to "inner clicked", and 'inner clicked' is on that page. The
-// end of a match is not held to a word: 'Shop' is in "Shopping".
+// button" glued to "inner clicked", and 'inner clicked' is on that page. A
+// mark between two digits parts two numbers the same way: a '+10' and a clock
+// beside it read "+100:00 / 35:00", and '0:00 / 35:00' was not on that page.
+// The end of a match is not held to a word: 'Shop' is in "Shopping".
 func pageShows(page, target string) bool {
 	t := foldSpace(target)
 	if t == "" {
@@ -2319,17 +2298,17 @@ func pageShows(page, target string) bool {
 		if j < 0 {
 			return false
 		}
-		at := i + j
+		at, end := i+j, i+j+len(t)
 		_, size := utf8.DecodeRuneInString(page[at:])
 		i = at + size
 		prev, _ := utf8.DecodeLastRuneInString(page[:at])
-		if at > 0 && unicode.IsDigit(first) && unicode.IsDigit(prev) {
+		if at > 0 && !glued[at] && unicode.IsDigit(first) && unicode.IsDigit(prev) {
 			continue
 		}
 		if at > 0 && !glued[at] && scorer.JoinsWord(first) && scorer.JoinsWord(prev) {
 			continue
 		}
-		if next, _ := utf8.DecodeRuneInString(page[at+len(t):]); at+len(t) < len(page) && unicode.IsDigit(last) && unicode.IsDigit(next) {
+		if next, _ := utf8.DecodeRuneInString(page[end:]); end < len(page) && !glued[end] && unicode.IsDigit(last) && unicode.IsDigit(next) {
 			continue
 		}
 		return true
@@ -2338,8 +2317,8 @@ func pageShows(page, target string) bool {
 }
 
 // glueMark is what the visible-text probe puts where one element's text
-// begins against a word of the element before it, which innerText glued
-// together.
+// begins against a word or a number of the element before it, which innerText
+// glued together.
 const glueMark = "\x01"
 
 // withoutGlueMarks is page without its glue marks, and the offsets in it
@@ -3075,6 +3054,9 @@ func (rt *Runtime) rankVerifyState(ctx context.Context, cmd dsl.Command, target 
 	if elements, _, err = rt.applyContextualFilters(cmd, elements); err != nil {
 		return nil, err
 	}
+	if cmd.VerifyState == "focused" {
+		return rt.rankFocused(ctx, target, elements, anchor)
+	}
 	return rankForVerifyState(target, cmd.VerifyState, elements, anchor, rt.logger), nil
 }
 
@@ -3165,6 +3147,8 @@ func elementMatchesVerifyState(el dom.ElementSnapshot, state string) bool {
 		return !el.IsVisible || el.IsHidden
 	case "selected":
 		return el.IsSelected
+	case "focused":
+		return el.IsFocused
 	default:
 		return false
 	}
@@ -3254,6 +3238,8 @@ func verifyRankedCandidateAcceptable(state string, ranked []scorer.RankedCandida
 	switch strings.ToLower(strings.TrimSpace(state)) {
 	case "checked", "unchecked", "selected":
 		return !selectionIsAmbiguous(ranked)
+	case "focused":
+		return true // rankFocused keeps only what the target names
 	default:
 		return ranked[0].Explain.Score.Total > 0.3
 	}

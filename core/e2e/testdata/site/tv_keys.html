@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Remote</title>
+<!-- An app for a Samsung TV: it knows the buttons of the remote by keyCode. -->
+<ul id="log"></ul>
+<script>
+const buttons = {13: 'OK', 40: 'Down', 19: 'Pause', 403: 'Red', 412: 'Rewind', 413: 'Stop', 415: 'Play',
+  417: 'Forward', 427: 'Channel up', 10009: 'Back', 10252: 'Play or pause'};
+addEventListener('keydown', (e) => {
+  const li = document.createElement('li');
+  li.textContent = `button: ${buttons[e.keyCode] || 'unknown ' + e.keyCode}`;
+  document.getElementById('log').append(li);
+});
+</script>

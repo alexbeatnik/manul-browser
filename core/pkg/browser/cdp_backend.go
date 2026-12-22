@@ -741,11 +741,16 @@ func (p *CDPPage) GetElementCenter(ctx context.Context, id int, xpath string) (f
 }
 
 func (p *CDPPage) DispatchKey(ctx context.Context, key string, modifiers int) error {
+	return p.DispatchKeyCode(ctx, key, keyToVirtualCode(normalizeKeyName(key)), modifiers)
+}
+
+// DispatchKeyCode implements KeyCoder.
+func (p *CDPPage) DispatchKeyCode(ctx context.Context, key string, keyCode, modifiers int) error {
 	key = normalizeKeyName(key)
 	params := cdp.KeyEventParams{
 		Key:                   key,
 		Code:                  keyToCode(key),
-		WindowsVirtualKeyCode: keyToVirtualCode(key),
+		WindowsVirtualKeyCode: keyCode,
 		Modifiers:             modifiers,
 	}
 	// Character-producing keys must carry text on keyDown: Chrome treats a
@@ -771,7 +776,8 @@ func (p *CDPPage) DispatchKey(ctx context.Context, key string, modifiers int) er
 
 // normalizeKeyName maps the spellings agents/LLMs actually emit ("enter",
 // "ESC", "Return", "space") to the canonical DOM KeyboardEvent.key values
-// Chrome expects. Unknown names pass through unchanged.
+// Chrome expects, and a name in any case to its own. Unknown names pass
+// through unchanged.
 func normalizeKeyName(key string) string {
 	switch strings.ToLower(strings.TrimSpace(key)) {
 	case "enter", "return":
@@ -803,7 +809,11 @@ func normalizeKeyName(key string) string {
 	case "pagedown", "page down":
 		return "PageDown"
 	}
-	return strings.TrimSpace(key)
+	key = strings.TrimSpace(key)
+	if name, ok := keyNames[strings.ToLower(key)]; ok {
+		return name
+	}
+	return key
 }
 
 // keyText returns the character a key produces ("" for non-printing keys).
