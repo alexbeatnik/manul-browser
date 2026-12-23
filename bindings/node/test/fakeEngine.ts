@@ -15,13 +15,12 @@
  * - `bom`      puts a UTF-8 BOM ahead of the ready line, as Windows pipes do;
  * - `garbage`  answers the first request with a line that is not JSON;
  * - `die`      exits with status 5 on the first request, without answering;
- * - `deaf`     answers the first request, stops reading, and exits a moment later;
+ * - `deaf`     answers the first request, none after it, and exits a moment later;
  * - `stubborn` ignores `close` and the end of its input, so only a kill stops it.
  * - `mute`     never answers `close`, as an engine that has stopped answering:
  *              it answers after 30 s, so a close that waits fails, not hangs.
  */
 
-import { closeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 type Json = unknown;
@@ -59,6 +58,9 @@ let registered: { controls: Array<{ page: string; target: string }>; calls: stri
 /** The last request seen, so a test can check what actually went on the wire. */
 let lastRequest: Record<string, Json> | null = null;
 
+/** Whether `deaf` has given its one answer. */
+let leaving = false;
+
 let pendingInvoke: ((msg: Record<string, Json>) => void) | null = null;
 let invokeSeq = 0;
 
@@ -94,8 +96,9 @@ async function handle(msg: Record<string, Json>): Promise<void> {
   }
   if (mode === 'die') process.exit(5);
   if (mode === 'deaf') {
-    closeSync(0);
-    setTimeout(() => process.exit(5), 300);
+    if (leaving) return;
+    leaving = true;
+    setTimeout(() => process.exit(5), 50);
     return ok('last words');
   }
 

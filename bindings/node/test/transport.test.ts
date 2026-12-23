@@ -105,12 +105,15 @@ describe('a misbehaving engine', () => {
     });
   });
 
-  it('fails the call, not the process, when the engine no longer reads', async () => {
+  it('fails the call, not the process, when the engine has just exited', async () => {
     // The write fails after it was made, as an 'error' event on stdin. Nothing
     // listened for it, and that ends the caller's process.
     const t = await readyFake('deaf');
     assert.equal(await t.call('state'), 'last words');
-    await new Promise((r) => setTimeout(r, 100));
+    // The engine exits while this thread sleeps, so the call below writes to it
+    // before Node has heard. An engine that closes its stdin would not do: on
+    // Windows Node leaves descriptor 0 open, and the engine went on answering.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
     await assert.rejects(() => t.call('state'), ProtocolError);
   });
 
