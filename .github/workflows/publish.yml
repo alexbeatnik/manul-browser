@@ -269,6 +269,30 @@ jobs:
           [ -n "$path" ] || { echo "::error::Playwright installed no Chromium binary"; exit 1; }
           echo "chrome-path=$path" >> "$GITHUB_OUTPUT"
 
+      # setup-chrome 2 keeps what is inside "Google Chrome for Testing.app" and
+      # drops the folder itself. Chrome started from such a path answers on its
+      # port and never brings up a page: Page.enable went unanswered on both
+      # macOS targets, and 0.2.3 did not go out. A link with the right name is
+      # enough. https://github.com/browser-actions/setup-chrome/issues/658
+      - name: Give Chrome its .app folder back
+        id: app
+        if: runner.os == 'macOS'
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          path=$CHROME
+          case "$CHROME" in
+            *.app/Contents/MacOS/*) ;;
+            *)
+              app="$RUNNER_TEMP/Google Chrome for Testing.app"
+              ln -s "${CHROME%/Contents/MacOS/*}" "$app"
+              path="$app/Contents/MacOS/${CHROME##*/}"
+              ;;
+          esac
+          "$path" --version
+          echo "chrome-path=$path" >> "$GITHUB_OUTPUT"
+
       # Ubuntu 24.04 lets only AppArmor-profiled programs create user
       # namespaces, which is what Chrome's sandbox is made of. A downloaded
       # Chrome has no profile, so it would refuse to start; the runner is
@@ -300,7 +324,7 @@ jobs:
 
       - name: Drive a real Chrome through the wheel
         env:
-          MANUL_CHROME: ${{ steps.chrome.outputs.chrome-path || steps.chromium.outputs.chrome-path }}
+          MANUL_CHROME: ${{ steps.app.outputs.chrome-path || steps.chrome.outputs.chrome-path || steps.chromium.outputs.chrome-path }}
         run: python bindings/python/tests/smoke_release.py
 
       - name: Install the npm packages for this platform
@@ -320,7 +344,7 @@ jobs:
       - name: Drive a real Chrome through the npm package
         working-directory: npm-smoke
         env:
-          MANUL_CHROME: ${{ steps.chrome.outputs.chrome-path || steps.chromium.outputs.chrome-path }}
+          MANUL_CHROME: ${{ steps.app.outputs.chrome-path || steps.chrome.outputs.chrome-path || steps.chromium.outputs.chrome-path }}
         run: |
           set -euo pipefail
           got=$(npx --no-install manul --version | awk '{print $2}')
