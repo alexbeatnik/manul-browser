@@ -9,6 +9,8 @@
       var el = document.getElementById('name');
       el.value = 'Ada';
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      // The test stops the recording once it hears this.
+      fetch('/done');
     }, 500);
   </script>
 </body>

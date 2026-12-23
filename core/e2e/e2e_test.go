@@ -80,7 +80,12 @@ func TestMain(m *testing.M) {
 }
 
 // origins are the three a fixture can name; see the package doc.
-type origins struct{ site, cross, xsite string }
+type origins struct {
+	site, cross, xsite string
+	// done hears of a page that asks for /done: one that does something by
+	// itself, saying it has. Nil where no page of the test does.
+	done chan struct{}
+}
 
 func (o *origins) replace(s string) string {
 	return strings.NewReplacer("@SITE@", o.site, "@CROSS@", o.cross, "@XSITE@", o.xsite).Replace(s)
@@ -112,6 +117,14 @@ func serve(t *testing.T, o *origins) string {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set("Cache-Control", "public, max-age=3600")
 			_, _ = w.Write([]byte("real"))
+			return
+		}
+		if r.URL.Path == "/done" {
+			select {
+			case o.done <- struct{}{}:
+			default:
+			}
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		// An answer that is no page, for a NAVIGATE that goes nowhere; with
