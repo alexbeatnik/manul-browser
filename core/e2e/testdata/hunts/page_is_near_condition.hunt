@@ -1,0 +1,8 @@
+@title: Nor for a condition
+# expect-fail: line 6: the page is '…' ends at the name and does not read "INSIDE 'Nowhere'"
+# It ran the body: the page is not Saved, and INSIDE was not read.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    IF the page is NOT 'Saved' INSIDE 'Nowhere':
+        PRINT 'wrong'
+DONE.

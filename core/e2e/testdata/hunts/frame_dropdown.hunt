@@ -1,0 +1,7 @@
+@title: A dropdown named by its caption in an iframe opens there
+STEP 1: The page around it has a combobox too
+    NAVIGATE to @SITE@/frame_dropdown.html
+    CLICK 'Size dropdown'
+    VERIFY that 'size opened' is present
+    VERIFY that 'host closed' is present
+DONE.

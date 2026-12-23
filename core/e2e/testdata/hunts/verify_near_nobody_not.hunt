@@ -1,0 +1,7 @@
+@title: Nor is it known to be absent there
+# expect-fail: near anchor not found: "Nobody"
+# It passed: Refunded is nowhere on the page, and neither is Nobody.
+STEP 1: Check
+    NAVIGATE to @SITE@/verify_where.html
+    VERIFY that 'Refunded' is NOT present NEAR 'Nobody'
+DONE.

@@ -8,6 +8,7 @@
 package pages
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -124,7 +125,7 @@ func (r *Registry) Reload() {
 			continue
 		}
 		var raw map[string]any
-		if jsonErr := json.Unmarshal(data, &raw); jsonErr != nil {
+		if jsonErr := json.Unmarshal(bytes.TrimPrefix(data, utf8BOM), &raw); jsonErr != nil {
 			continue
 		}
 		for siteKey, siteVal := range normalizeFragment(raw) {
@@ -556,7 +557,7 @@ func (r *Registry) autoPopulate(rawURL string) string {
 	var wrapped map[string]any
 	if data, readErr := os.ReadFile(fragmentPath); readErr == nil {
 		var raw map[string]any
-		if jsonErr := json.Unmarshal(data, &raw); jsonErr == nil {
+		if jsonErr := json.Unmarshal(bytes.TrimPrefix(data, utf8BOM), &raw); jsonErr == nil {
 			if allDict(raw) && len(raw) > 0 {
 				wrapped = raw
 				if _, ok := raw[siteRoot]; ok {
@@ -763,6 +764,10 @@ func (m stringMapMap) setdefault(key string, value map[string]string) map[string
 	return value
 }
 
+// utf8BOM is the byte order mark a Windows editor may begin a file with. A
+// fragment with one is no JSON, and was passed over without a word.
+var utf8BOM = []byte("\xef\xbb\xbf")
+
 // MigrateLegacyJSON reads a legacy pages.json (wrapped or lean) and writes
 // per-site fragments into <outDir>/<safe_netloc>.json.
 func MigrateLegacyJSON(legacyPath, outDir string) error {
@@ -771,7 +776,7 @@ func MigrateLegacyJSON(legacyPath, outDir string) error {
 		return fmt.Errorf("read legacy pages.json: %w", err)
 	}
 	var raw map[string]any
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := json.Unmarshal(bytes.TrimPrefix(data, utf8BOM), &raw); err != nil {
 		return fmt.Errorf("parse legacy pages.json: %w", err)
 	}
 

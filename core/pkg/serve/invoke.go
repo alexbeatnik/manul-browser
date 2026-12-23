@@ -346,6 +346,9 @@ func (s *Server) bridgeHook(kind, tag string) lifecycle.Handler {
 		}
 		for k, v := range published {
 			if strings.TrimSpace(k) != "" {
+				if v == nil {
+					v = "" // as a null in a @data: file, not "<nil>"
+				}
 				g.SetVar(k, fmt.Sprint(v))
 			}
 		}

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>One shot</title></head>
+<body>
+<!-- The first press in the browser closes its tab, every one after it works:
+     a run's first attempt loses the page it was on. The tab is opened by the
+     test, at this address, so that the page may close it. -->
+<button>Go</button>
+<output id="said"></output>
+<script>
+  document.querySelector('button').addEventListener('click', () => {
+    if (!localStorage.oneShot) {
+      localStorage.oneShot = 'spent';
+      window.close();
+      return;
+    }
+    document.getElementById('said').textContent = 'went';
+  });
+</script>
+</body>
+</html>

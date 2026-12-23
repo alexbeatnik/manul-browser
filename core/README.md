@@ -203,7 +203,7 @@ CLICK the 'Add to cart' button
 SWITCH TO TAB 1
 ```
 
-Nothing to switch into for an iframe: same-origin, cross-origin and cross-site frames — a payment form, an embedded example, a widget in a shadow root — are read, filled, clicked, uploaded to and verified like the page itself. A tab a step opens (`target="_blank"`, `window.open`) is where the next step runs, and a popup that closes itself hands back to the tab that opened it. `SWITCH TO TAB <n>` or `SWITCH TO TAB '<title or URL>'` goes back to a tab that is still open.
+Nothing to switch into for an iframe: same-origin, cross-origin and cross-site frames — a payment form, an embedded example, a widget in a shadow root — are read, filled, clicked, uploaded to and verified like the page itself. A tab a step opens (`target="_blank"`, `window.open`) is where the next step runs, and a popup that closes itself hands back to the tab that opened it. `SWITCH TO TAB <n>` or `SWITCH TO TAB '<title or URL>'` goes back to a tab that is still open; in an app you attached to, a title also reaches its other windows and embedded views.
 
 ### Page scanning for LLM agents
 
@@ -448,6 +448,8 @@ manul --headless --html-report examples/         # CI mode with reports
 | `channel` | `null` | Chrome/Chromium binary to launch (`chrome`, `msedge`, `chromium`, …). |
 | `executable_path` | `null` | Explicit path to a Chrome/Chromium (or Electron) executable. |
 | `locale` | `"en-US"` | Language the launched browser uses and asks pages for (`navigator.language`, `Accept-Language`), the same on both engines. |
+| `focused_selector` | `""` | What the app shows as focused, a CSS selector such as `".focus"`, for `VERIFY that 'X' is focused`. Empty asks the browser. For an app that moves a class about instead of the focus, as apps for a TV do. |
+| `tv_keys` | `""` | `"samsung"`: `PRESS` presses the buttons of a Samsung TV's remote (`MediaPlayPause`, `ColorF0Red`, `Back`, …) with the key codes the TV sends. Chromium only. |
 | `mute_audio` | `true` | A launched browser plays no sound (`--mute-audio`; a volume of 0 on Firefox); `false` turns it back on. An attached browser keeps its sound. |
 | `browser_args` | `[]` | Extra flags for the browser, after the engine's own: `["--no-sandbox"]` in a container, `["--window-size=1920,1080"]` for Chrome, `["-width", "1920", "-height", "1080"]` for Firefox. `MANUL_BROWSER_ARGS` takes them separated by spaces. |
 | `retries` | `0` | Run a failed hunt file again, up to N times; one that passes on a retry is reported as flaky. |
@@ -593,7 +595,7 @@ Manul Browser is alpha-stage and solo-developed. If deterministic, explainable b
 - Embeddable `pkg/agent` API (`Read`/`ReadText`/`Step`/`Run`/`Map`) with typed failure reasons and plain-language rendering for LLM drivers
 - Strongly-typed extension API (`CALL GO`, `RegisterCustomControl`); race-detector-safe CDP transport
 
-**Version:** `0.2.2` — `manul --version` and the contracts report `0.2.2` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.2.2`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.2.2`, not `v0.2.2` — the plain `v0.2.2` tag belongs to the binary and wheel release.
+**Version:** `0.2.3` — `manul --version` and the contracts report `0.2.3` (no prefix); the git module tag carries the `v` prefix Go requires: `go get github.com/alexbeatnik/manul-browser/core@v0.2.3`. The engine is a module in a subdirectory, so that request resolves to the tag `core/v0.2.3`, not `v0.2.3` — the plain `v0.2.3` tag belongs to the binary and wheel release.
 
 ## License
 

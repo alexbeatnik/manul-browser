@@ -1,0 +1,13 @@
+<!doctype html><html><body><meta charset="utf-8">
+<style>#opts{display:none}#opts.open{display:block}</style>
+<label><input type="checkbox" id="stock"> In stock</label>
+<div><span id="lbl">Sort order</span> <div role="combobox" id="cb" aria-labelledby="lbl" tabindex="0" style="border:1px solid;width:150px">Newest</div>
+<ul id="opts" role="listbox"><li role="option">Cheapest</li><li role="option">Dearest</li></ul></div>
+<p>Total: <span id="total">50 goods</span></p>
+<p>Sorted: <span id="sorted">by date</span></p>
+<script>
+function later(id, text) { fetch('/slow?ms=700').then(r => r.text()).then(() => { document.getElementById(id).textContent = text; }); }
+stock.onchange = () => later('total', stock.checked ? '12 goods' : '50 goods');
+cb.onclick = () => opts.classList.toggle('open');
+opts.onclick = (e) => { cb.textContent = e.target.textContent; opts.classList.remove('open'); later('sorted', 'by ' + e.target.textContent); };
+</script></body></html>

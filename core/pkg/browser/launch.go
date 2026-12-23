@@ -164,6 +164,10 @@ type Backend interface {
 	// (case-insensitive); an empty substring means FirstPage.
 	PageMatching(ctx context.Context, urlSubstr string) (Page, error)
 
+	// PageByID attaches to the page with the id Tabbed.TabID gave, and fails
+	// when that page is no longer open.
+	PageByID(ctx context.Context, id string) (Page, error)
+
 	// OpenTarget opens a background tab at url and returns it with the id
 	// CloseTarget reaps it by.
 	OpenTarget(ctx context.Context, url string) (Page, string, error)

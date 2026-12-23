@@ -1,0 +1,7 @@
+@title: What TYPE types stands in quotes
+# expect-fail: line 6: the step does not read "hello": the text stands in quotes
+# It typed 'Email' into the field: the first text in quotes.
+STEP 1: Type
+    NAVIGATE to @SITE@/action_words.html
+    TYPE hello into the 'Email' field
+DONE.

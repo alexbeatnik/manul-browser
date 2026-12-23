@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,9 +49,9 @@ const (
 //
 // CONCURRENCY CONTRACT: A Runtime instance is NOT safe for concurrent use.
 // Each goroutine executing hunts must own its own Runtime, Page, and
-// (typically) ChromeProcess. The DOM snapshot cache, variable store, and
-// sticky checkbox state are unguarded by design — sharing a Runtime across
-// goroutines will cause data races detectable by `go test -race`.
+// (typically) ChromeProcess. The DOM snapshot cache and variable store are
+// unguarded by design — sharing a Runtime across goroutines will cause data
+// races detectable by `go test -race`.
 //
 // To run multiple hunts in parallel, construct one Runtime per worker via
 // pkg/worker.NewWorker rather than sharing a single Runtime.
@@ -64,8 +65,10 @@ type Runtime struct {
 	// sourcePath is the .hunt file path, used for resolving relative mock/data files.
 	sourcePath string
 
-	cachedElements       []dom.ElementSnapshot
-	stickyCheckboxStates map[string]bool
+	cachedElements []dom.ElementSnapshot
+	// containers are the named <nav>, <form>, <table> and the like of the last
+	// snapshot. They are kept out of its elements: INSIDE alone looks at them.
+	containers []dom.ElementSnapshot
 
 	// debug state — only populated when cfg.DebugMode is true
 	breakLines        map[int]bool             // source line numbers that are breakpoints; empty = pause every step
@@ -113,14 +116,13 @@ type Runtime struct {
 func New(cfg config.Config, page browser.Page, logger *utils.Logger) *Runtime {
 	browser.SetResponseTimeout(cfg.ResponseTimeout)
 	rt := &Runtime{
-		cfg:                  cfg,
-		page:                 page,
-		origin:               page,
-		logger:               logger,
-		vars:                 NewScopedVariables(),
-		pages:                pages.NewRegistry(""),
-		stickyCheckboxStates: make(map[string]bool),
-		breakLines:           make(map[int]bool),
+		cfg:        cfg,
+		page:       page,
+		origin:     page,
+		logger:     logger,
+		vars:       NewScopedVariables(),
+		pages:      pages.NewRegistry(""),
+		breakLines: make(map[int]bool),
 	}
 	for _, ln := range cfg.BreakLines {
 		rt.breakLines[ln] = true
@@ -611,7 +613,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			// wait of no time at all that passed.
 			resolved := strings.TrimSpace(rt.resolveVariables(cmd.WaitExpr))
 			n, perr := strconv.ParseFloat(resolved, 64)
-			if perr != nil || n < 0 {
+			if perr != nil || !dsl.IsWaitSeconds(n) {
 				err = fmt.Errorf("WAIT: %q is not a number of seconds", resolved)
 				break
 			}
@@ -654,33 +656,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		// followed by PRESS Enter to submit a form. "PRESS Key ON
 		// '<target>'" focuses the target first, and a chord such as
 		// Control+A holds its modifiers around the key.
-		chord := strings.TrimSpace(cmd.PressKey)
-		if chord == "" {
-			err = fmt.Errorf("PRESS: missing key name")
-			break
-		}
-		res.ActionValue = chord
-		if target := strings.TrimSpace(rt.resolveVariables(cmd.PressTarget)); target != "" {
-			res.TargetQuery = target
-			if focusErr := rt.focusTarget(ctx, target); focusErr != nil {
-				err = fmt.Errorf("PRESS %s ON %q: %w", chord, target, focusErr)
-				res.FailureReason = explain.ReasonNotFound
-				break
-			}
-		}
-		key, modifiers := splitKeyChord(chord)
-		rt.armNavigationWatch(ctx)
-		rt.acted = true
-		if dispatchErr := rt.page.DispatchKey(ctx, key, modifiers); dispatchErr != nil {
-			err = fmt.Errorf("PRESS %s: %w", chord, dispatchErr)
-			break
-		}
-		// Enter in a field submits its form. The results page came in under
-		// the steps that followed, still loading, and a CLICK measured a link
-		// that the page's images then pushed out from under the pointer.
-		// settleNavigation waits for it to start, and then for it to load.
-		rt.invalidateSnapshot()
-		rt.settleNavigation(ctx)
+		err = rt.press(ctx, cmd, &res)
 
 	case dsl.CmdPrint:
 		text := rt.resolveVariables(cmd.PrintText)
@@ -985,6 +961,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				best.Explain.Score.LabelMatch+best.Explain.Score.AriaMatch,
 				best.Explain.Score.TagSemantics,
 				best.Explain.Score.ProximityScore)
+			rt.logger.Info("  Element: %s", describeElement(winner))
 		}
 
 		// Visual feedback: flash highlight for every action (matches Python _highlight).
@@ -1049,6 +1026,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 		case dsl.CmdClick:
 			if isDropdownLikeQuery(targetPath) && !isDropdownLikeElement(winner) {
+				rt.armNavigationWatch(ctx)
 				handled, clickErr := rt.tryClickNearbyDropdownControl(ctx, winner)
 				rt.acted = rt.acted || handled || clickErr != nil
 				if clickErr != nil {
@@ -1057,11 +1035,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				}
 				if handled {
 					rt.invalidateSnapshot()
-					if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-						err = waitErr
-					} else if stickyErr := rt.reconcileStickyCheckboxStates(ctx); stickyErr != nil {
-						err = stickyErr
-					}
+					rt.settleNavigation(ctx)
 					break
 				}
 			}
@@ -1082,9 +1056,6 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 					// first, whatever the click did.
 					rt.invalidateSnapshot()
 					rt.settleNavigation(ctx)
-					if stickyErr := rt.reconcileStickyCheckboxStates(ctx); stickyErr != nil {
-						err = stickyErr
-					}
 				}
 			}
 		case dsl.CmdDoubleClick:
@@ -1124,13 +1095,15 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				res.FailureReason = explain.ReasonNotFound
 				break
 			}
+			// A filter box asks the server for its list, or submits its form.
+			rt.armNavigationWatch(ctx)
 			rt.acted = true
 			err = rt.pageFor(winner).SetChecked(ctx, winner.ID, winner.XPath, checked)
 			if err == nil {
-				rt.rememberStickyCheckboxState(targetPath, checked)
 				rt.invalidateSnapshot()
-				if verifyErr := rt.ensureCheckboxTargetState(ctx, winner, targetPath, checked, ranked); verifyErr != nil {
-					err = verifyErr
+				if err = rt.ensureCheckboxTargetState(ctx, winner, targetPath, checked, ranked); err == nil {
+					rt.invalidateSnapshot()
+					rt.settleNavigation(ctx)
 				}
 			}
 		case dsl.CmdSelect:
@@ -1170,6 +1143,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				// snapshot recorded is where the dropdown used to be.
 				ox, oy, openErr := rt.clickPoint(ctx, winner, targetPath)
 				if openErr == nil {
+					rt.armNavigationWatch(ctx)
 					rt.acted = true
 					openErr = rt.page.Click(ctx, ox, oy)
 				}
@@ -1178,39 +1152,61 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 					break
 				}
 				rt.invalidateSnapshot()
-				if waitErr := rt.page.Wait(ctx, 300*time.Millisecond); waitErr != nil {
-					err = waitErr
-					break
-				}
+				rt.settleNavigation(ctx)
 
-				// Re-probe to find the option that appeared
-				elements, probeErr := rt.loadSnapshot(ctx)
-				if probeErr != nil {
-					err = fmt.Errorf("select %q: %w", val, probeErr)
-					break
-				}
-
-				// Exclude the container itself and hidden elements from option search
-				var candidates []dom.ElementSnapshot
-				for _, e := range elements {
-					if e.ID != winner.ID && e.IsVisible && e.Tag != "input" {
-						candidates = append(candidates, e)
-					}
-				}
-
-				// Same rule as a native <select>: an option that is not in the
-				// list fails the step rather than clicking whatever ranked first.
-				rankedOpt := scorer.Rank(val, "", "clickable", candidates, 1, nil)
-				if len(rankedOpt) > 0 && scorer.MatchesQuery(val, &rankedOpt[0].Element) {
-					opt := rankedOpt[0].Element
-					rt.logger.Info("Selected option %q (Tag=%s ID=%d)", val, opt.Tag, opt.ID)
-					cx, cy, centerErr := rt.pageFor(opt).GetElementCenter(ctx, opt.ID, opt.XPath)
-					if centerErr != nil {
-						err = fmt.Errorf("select %q: center calc: %w", val, centerErr)
+				// Re-probe to find the option that appeared. The list may slide
+				// open, or be drawn from an answer that is slow to come, so it
+				// is looked for as long as a target is.
+				var rankedOpt []scorer.RankedCandidate
+				optDeadline := time.Now().Add(rt.cfg.DefaultTimeout)
+				for {
+					elements, probeErr := rt.loadSnapshot(ctx)
+					if probeErr != nil {
+						err = fmt.Errorf("select %q: %w", val, probeErr)
 						break
 					}
-					err = rt.page.Click(ctx, cx, cy)
+
+					// Exclude the container itself and hidden elements from option search
+					var candidates []dom.ElementSnapshot
+					for _, e := range elements {
+						if e.ID != winner.ID && e.IsVisible && e.Tag != "input" {
+							candidates = append(candidates, e)
+						}
+					}
+
+					// Same rule as a native <select>: an option that is not in the
+					// list fails the step rather than clicking whatever ranked first.
+					rankedOpt = scorer.Rank(val, "", "clickable", candidates, 1, nil)
+					if len(rankedOpt) > 0 && scorer.MatchesQuery(val, &rankedOpt[0].Element) {
+						break
+					}
+					rankedOpt = nil
+					if !time.Now().Before(optDeadline) {
+						break
+					}
+					if err = rt.page.Wait(ctx, targetPollInterval); err != nil {
+						break
+					}
 					rt.invalidateSnapshot()
+				}
+				if err != nil {
+					break
+				}
+				if len(rankedOpt) > 0 {
+					opt := rankedOpt[0].Element
+					rt.logger.Info("Selected option %q (Tag=%s ID=%d)", val, opt.Tag, opt.ID)
+					cx, cy, pointErr := rt.clickPoint(ctx, opt, val)
+					if pointErr != nil {
+						err = fmt.Errorf("select %q: %w", val, pointErr)
+						break
+					}
+					rt.armNavigationWatch(ctx)
+					if err = rt.page.Click(ctx, cx, cy); err == nil {
+						// Choosing may reload the page or ask the server, as
+						// a native <select>'s change does.
+						rt.invalidateSnapshot()
+						rt.settleNavigation(ctx)
+					}
 				} else {
 					err = fmt.Errorf("could not find option %q after opening %q", val, targetPath)
 				}
@@ -1439,7 +1435,11 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				rt.logger.ActionWarn(fmt.Sprintf("VERIFY SOFTLY skipped: probe error: %v", errSnapshot))
 				break
 			}
-			ranked := rankForVerifyState(target, cmd.VerifyState, elements, rt.logger)
+			ranked, qualifierErr := rt.rankVerifyState(ctx, cmd, target, elements)
+			if qualifierErr != nil {
+				rt.softFail(fmt.Sprintf("VERIFY SOFTLY failed (non-fatal): %v", qualifierErr))
+				break
+			}
 			found := verifyRankedCandidateAcceptable(cmd.VerifyState, ranked)
 			if found {
 				satisfied = elementMatchesVerifyState(ranked[0].Element, cmd.VerifyState)
@@ -1465,18 +1465,27 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 				break
 			}
 		} else {
-			raw, errProbe := rt.visibleText(ctx)
+			rt.invalidateSnapshot()
+			cmd = rt.resolveQualifiers(cmd)
+			raw, missing, errProbe := rt.verifyText(ctx, cmd)
 			if errProbe != nil {
 				rt.logger.ActionWarn(fmt.Sprintf("VERIFY SOFTLY skipped: probe error: %v", errProbe))
 				break
 			}
-			satisfied = pageShows(foldSpace(string(raw)), target)
+			if missing != nil {
+				rt.softFail(fmt.Sprintf("VERIFY SOFTLY failed (non-fatal): %v", missing))
+				break
+			}
+			satisfied = pageShows(foldSpace(raw), target)
 		}
 		if cmd.VerifyNegated {
 			satisfied = !satisfied
 			expect = "NOT " + expect
 		}
 		if !satisfied {
+			if where := describeExtractScope(cmd); where != "" && cmd.VerifyState == "" {
+				expect += " " + where
+			}
 			msg := fmt.Sprintf("VERIFY SOFTLY failed (non-fatal): '%s' expected %s", target, expect)
 			rt.logger.ActionWarn(msg)
 			if rt.activeHuntRes != nil {
@@ -1497,7 +1506,8 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		var present bool
 		var pageText string
 		var probed bool
-		var lastProbeErr error
+		var missing, lastProbeErr error
+		cmd = rt.resolveQualifiers(cmd)
 		deadline := time.Now().Add(rt.cfg.DefaultTimeout)
 		if dlat, ok := ctx.Deadline(); ok && dlat.Before(deadline) {
 			deadline = dlat
@@ -1505,10 +1515,10 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 
 		for {
 			rt.pollTick(ctx)
-			raw, errProbe := rt.visibleText(ctx)
+			raw, notThere, errProbe := rt.verifyText(ctx, cmd)
 			if errProbe == nil {
-				probed = true
-				pageText = foldSpace(string(raw))
+				probed, missing = true, notThere
+				pageText = foldSpace(raw)
 				present = pageShows(pageText, target)
 			} else {
 				lastProbeErr = errProbe
@@ -1522,7 +1532,8 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			// `is NOT present` sit out the whole timeout whenever it was
 			// true, and fail on the first look whenever the text had not
 			// finished disappearing.
-			if (errProbe == nil && present != cmd.VerifyNegated) || time.Now().After(deadline) {
+			// Where to look has to be there for either to be true.
+			if (errProbe == nil && missing == nil && present != cmd.VerifyNegated) || time.Now().After(deadline) {
 				break
 			}
 			if waitErr := rt.page.Wait(ctx, 200*time.Millisecond); waitErr != nil {
@@ -1540,14 +1551,26 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			break
 		}
 
+		if missing != nil {
+			err = fmt.Errorf("verification failed: %w", missing)
+			break
+		}
+		where := describeExtractScope(cmd)
+		if where != "" {
+			where = " " + where
+		}
 		if cmd.VerifyNegated {
 			if present {
-				err = fmt.Errorf("verification failed: '%s' is present, but expected NOT to be", target)
+				err = fmt.Errorf("verification failed: '%s' is present%s, but expected NOT to be", target, where)
 			}
 		} else {
 			if !present {
-				rt.logger.Error("VERIFY FAILED. pageText sample: %s", truncateRunes(strings.ReplaceAll(pageText, glueMark, ""), 500))
-				err = fmt.Errorf("verification failed: '%s' is not present", target)
+				pageText = strings.ReplaceAll(pageText, glueMark, "")
+				rt.logger.Error("VERIFY FAILED. pageText sample: %s", truncateRunes(pageText, 500))
+				err = fmt.Errorf("verification failed: '%s' is not present%s", target, where)
+				if where != "" {
+					err = fmt.Errorf("%w; the text there: %q", err, truncateRunes(pageText, 120))
+				}
 			}
 		}
 
@@ -1689,6 +1712,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 		lastStateValue := false
 		var lastWinner dom.ElementSnapshot
 		var ranked []scorer.RankedCandidate
+		var qualifierErr error
 
 		for {
 			rt.pollTick(ctx)
@@ -1702,7 +1726,7 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 			res.CandidatesConsidered = len(elements)
 
-			ranked = rankForVerifyState(target, cmd.VerifyState, elements, rt.logger)
+			ranked, qualifierErr = rt.rankVerifyState(ctx, cmd, target, elements)
 			lastFound = verifyRankedCandidateAcceptable(cmd.VerifyState, ranked)
 			if lastFound {
 				lastWinner = ranked[0].Element
@@ -1724,7 +1748,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 					}
 				}
 			}
-			if lastFound {
+			if qualifierErr != nil {
+				// Where to look is not there: neither state is known.
+			} else if lastFound {
 				verifySatisfied := lastStateValue
 				if cmd.VerifyNegated {
 					verifySatisfied = !verifySatisfied
@@ -1762,11 +1788,18 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			break
 		}
 		if !stateVerified {
-			if !lastFound {
-				err = fmt.Errorf("verification failed: target field '%s' not found for state %q", target, cmd.VerifyState)
+			if qualifierErr != nil {
+				err = fmt.Errorf("verification failed: %w", qualifierErr)
 				break
 			}
-			err = fmt.Errorf("verification failed: target '%s' expected state %s, actual state %s", target, expectedVerifyStateDescription(cmd.VerifyState, cmd.VerifyNegated), actualVerifyStateDescription(cmd.VerifyState, lastStateValue))
+			if !lastFound {
+				err = fmt.Errorf("verification failed: target field '%s' not found for state %q", target, cmd.VerifyState)
+			} else {
+				err = fmt.Errorf("verification failed: target '%s' expected state %s, actual state %s", target, expectedVerifyStateDescription(cmd.VerifyState, cmd.VerifyNegated), actualVerifyStateDescription(cmd.VerifyState, lastStateValue))
+			}
+			if cmd.VerifyState == "focused" {
+				err = fmt.Errorf("%w: %s", err, rt.describeFocus(ctx))
+			}
 		}
 
 	case dsl.CmdIf:
@@ -1965,7 +1998,9 @@ func decodeExtractResult(raw []byte) (value string, fromField bool) {
 	if json.Unmarshal(raw, &field) == nil && field.Field {
 		return field.Value, true
 	}
-	return strings.Trim(string(raw), "\""), false // Unquote JSON string if needed
+	// Bare, so quotes at its ends are the page's own: "Stay hungry" was read
+	// without them.
+	return string(raw), false
 }
 
 // classifyFailure derives a machine-readable FailureReason from a failed
@@ -2129,11 +2164,12 @@ func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, er
 	}
 
 	mode := ""
-	switch {
-	case strings.Contains(keywords, "exist"):
+	what, negated := dsl.ConditionAsks(cond)
+	switch what {
+	case "exists":
 		// 2. (button|link|field|element|checkbox) 'Target' [not] exists
 		mode = "clickable"
-	case strings.Contains(keywords, "is present") || strings.Contains(keywords, "is not present"):
+	case "present":
 		// 3. text 'Target' is [not] present
 		mode = "none"
 	default:
@@ -2142,12 +2178,34 @@ func (rt *Runtime) evaluateCondition(ctx context.Context, cond string) (bool, er
 	if strings.TrimSpace(target) == "" {
 		return false, fmt.Errorf("condition names no target: %q", cond)
 	}
-	negated := strings.Contains(keywords, "not exist") || strings.Contains(keywords, "n't exist") ||
-		strings.Contains(keywords, "is not present")
 
+	where := rt.resolveQualifiers(dsl.ConditionWhere(cond))
+	scoped := describeExtractScope(where) != ""
+	if scoped {
+		rt.invalidateSnapshot()
+	}
 	elements, err := rt.loadSnapshot(ctx)
 	if err != nil {
 		return false, err
+	}
+	if scoped {
+		// Asked of the place NEAR, ON and INSIDE point to; they were read and
+		// not used, and 'Late' is present NEAR 'Nobody' was true wherever the
+		// page said Late.
+		there, missing, err := rt.readPlace(ctx, where)
+		if err != nil {
+			return false, err
+		}
+		if missing != nil {
+			// Nothing is known of a place that is not there: neither that the
+			// target is in it nor that it is not.
+			rt.logger.ActionDetail("❔", "%s: false, %v", cond, missing)
+			return false, nil
+		}
+		if mode == "none" {
+			return pageShows(foldSpace(there.text), target) != negated, nil
+		}
+		elements = there.among(elements)
 	}
 	// Ranked as if nothing were disabled: the scorer zeroes a disabled
 	// element, and a disabled 'Pay' button did not exist.
@@ -2273,8 +2331,10 @@ func (rt *Runtime) waitForLoad(ctx context.Context) error {
 // where the visible-text probe put a glueMark: the page text is innerText,
 // which puts nothing between neighbouring inline elements, so
 // <button>Deep button</button><span>inner clicked</span> reads "deep
-// button" glued to "inner clicked", and 'inner clicked' is on that page. The
-// end of a match is not held to a word: 'Shop' is in "Shopping".
+// button" glued to "inner clicked", and 'inner clicked' is on that page. A
+// mark between two digits parts two numbers the same way: a '+10' and a clock
+// beside it read "+100:00 / 35:00", and '0:00 / 35:00' was not on that page.
+// The end of a match is not held to a word: 'Shop' is in "Shopping".
 func pageShows(page, target string) bool {
 	t := foldSpace(target)
 	if t == "" {
@@ -2288,17 +2348,17 @@ func pageShows(page, target string) bool {
 		if j < 0 {
 			return false
 		}
-		at := i + j
+		at, end := i+j, i+j+len(t)
 		_, size := utf8.DecodeRuneInString(page[at:])
 		i = at + size
 		prev, _ := utf8.DecodeLastRuneInString(page[:at])
-		if at > 0 && unicode.IsDigit(first) && unicode.IsDigit(prev) {
+		if at > 0 && !glued[at] && unicode.IsDigit(first) && unicode.IsDigit(prev) {
 			continue
 		}
 		if at > 0 && !glued[at] && scorer.JoinsWord(first) && scorer.JoinsWord(prev) {
 			continue
 		}
-		if next, _ := utf8.DecodeRuneInString(page[at+len(t):]); at+len(t) < len(page) && unicode.IsDigit(last) && unicode.IsDigit(next) {
+		if next, _ := utf8.DecodeRuneInString(page[end:]); end < len(page) && !glued[end] && unicode.IsDigit(last) && unicode.IsDigit(next) {
 			continue
 		}
 		return true
@@ -2307,8 +2367,8 @@ func pageShows(page, target string) bool {
 }
 
 // glueMark is what the visible-text probe puts where one element's text
-// begins against a word of the element before it, which innerText glued
-// together.
+// begins against a word or a number of the element before it, which innerText
+// glued together.
 const glueMark = "\x01"
 
 // withoutGlueMarks is page without its glue marks, and the offsets in it
@@ -2373,6 +2433,18 @@ func (rt *Runtime) resolveUploadPath(path string) (string, error) {
 
 func (rt *Runtime) resolveVariables(s string) string {
 	return rt.vars.Interpolate(s)
+}
+
+// resolveQualifiers is cmd with the variables of its NEAR and INSIDE filled
+// in. One that comes out empty stays as written, a label no page has: with
+// nothing in {who}, NEAR '{who}' would be no NEAR at all.
+func (rt *Runtime) resolveQualifiers(cmd dsl.Command) dsl.Command {
+	for _, label := range []*string{&cmd.NearAnchor, &cmd.InsideContainer, &cmd.InsideRowText} {
+		if v := rt.resolveVariables(*label); strings.TrimSpace(v) != "" {
+			*label = v
+		}
+	}
+	return cmd
 }
 
 func (rt *Runtime) passesAntiPhantomGuard(mode string, query string, el dom.ElementSnapshot) bool {
@@ -2710,7 +2782,11 @@ func (rt *Runtime) applyContextualFilters(cmd dsl.Command, elements []dom.Elemen
 		if err != nil {
 			return nil, "", fmt.Errorf("inside row anchor not found: %q", cmd.InsideRowText)
 		}
-		rowFiltered := candidatesInSameRow(rowAnchor, filtered)
+		target := cmd.Target
+		if cmd.VerifyState != "" {
+			target = cmd.VerifyText
+		}
+		rowFiltered := candidatesInSameRow(rowAnchor, rt.resolveVariables(target), filtered)
 		if len(rowFiltered) == 0 {
 			return nil, "", fmt.Errorf("no candidates found inside row %q", cmd.InsideRowText)
 		}
@@ -2739,9 +2815,17 @@ func (rt *Runtime) resolveContainerDescendants(label, kind string, elements []do
 // container it is (INSIDE 'Share the post' dialog), a match of that kind comes
 // first: the window's title names it as well as the window does. When no
 // match has anything inside it, the best match is returned with the error.
+//
+// A <nav>, <form>, <table> or the like comes before all of them when the label
+// is its whole name, and after them when it is part of the name: a box that
+// has the label in its text matches as well as that.
 func (rt *Runtime) pickContainer(label, kind string, elements []dom.ElementSnapshot) (dom.ElementSnapshot, []dom.ElementSnapshot, error) {
 	resolved := rt.resolveVariables(label)
 	ranked := scorer.Rank(resolved, "", string(dsl.ModeNone), elements, containerCandidates, nil)
+	named, ok := rt.namedContainer(resolved, kind, true, elements)
+	if ok && kind != "" && containerIs(named, kind) {
+		return withInside(named, label, elements)
+	}
 	if kind != "" {
 		for _, cand := range ranked {
 			if cand.Explain.Score.Total < ThresholdAmbiguous {
@@ -2753,6 +2837,17 @@ func (rt *Runtime) pickContainer(label, kind string, elements []dom.ElementSnaps
 				}
 			}
 		}
+	}
+	if ok {
+		// A section and the list in it may have one name; the section is the
+		// larger, and holds what the list does.
+		for _, el := range elements {
+			if el.FrameIndex == named.FrameIndex && scorer.IsXPathAncestor(el.XPath, named.XPath) && isNamed(el, resolved, kind) {
+				named = el
+				break
+			}
+		}
+		return withInside(named, label, elements)
 	}
 	var best *dom.ElementSnapshot
 	for i, cand := range ranked {
@@ -2766,10 +2861,63 @@ func (rt *Runtime) pickContainer(label, kind string, elements []dom.ElementSnaps
 			return cand.Element, inside, nil
 		}
 	}
+	if partly, ok := rt.namedContainer(resolved, kind, false, elements); ok {
+		return withInside(partly, label, elements)
+	}
 	if best == nil {
 		return dom.ElementSnapshot{}, nil, fmt.Errorf("inside container not found: %q", label)
 	}
 	return *best, nil, fmt.Errorf("no candidates found inside container %q", label)
+}
+
+// withInside is container with the elements inside it, as pickContainer
+// returns them.
+func withInside(container dom.ElementSnapshot, label string, elements []dom.ElementSnapshot) (dom.ElementSnapshot, []dom.ElementSnapshot, error) {
+	inside := descendantsOf(container, elements)
+	if len(inside) == 0 {
+		return container, nil, fmt.Errorf("no candidates found inside container %q", label)
+	}
+	return container, inside, nil
+}
+
+// isNamed reports whether label is the whole name of el: its aria-label, or
+// the text that labels it. The name may end in the kind the step wrote, as
+// INSIDE 'Login' form means a form named "Login form".
+func isNamed(el dom.ElementSnapshot, label, kind string) bool {
+	label = normalizeCandidateText(label)
+	for _, name := range []string{el.NormAriaLabel, el.NormLabelText} {
+		if name != "" && (name == label || kind != "" && name == label+" "+kind) {
+			return true
+		}
+	}
+	return false
+}
+
+// namedContainer is the <nav>, <form>, <table> or the like that label names:
+// with whole by its whole name, otherwise by a part of it. One of that kind
+// comes first, then one with elements inside it, then the first on the page.
+func (rt *Runtime) namedContainer(label, kind string, whole bool, elements []dom.ElementSnapshot) (dom.ElementSnapshot, bool) {
+	var found dom.ElementSnapshot
+	best := 0
+	if strings.TrimSpace(label) == "" {
+		return found, false // an empty {variable} is a part of every name
+	}
+	for _, c := range rt.containers {
+		if whole && !isNamed(c, label, kind) || !scorer.ContainsQuery(label, &c) {
+			continue
+		}
+		rank := 1
+		if kind != "" && containerIs(c, kind) {
+			rank += 2
+		}
+		if len(descendantsOf(c, elements)) > 0 {
+			rank++
+		}
+		if rank > best {
+			found, best = c, rank
+		}
+	}
+	return found, best > 0
 }
 
 // extractScope is where an EXTRACT looks, as the extraction probe reads it:
@@ -2817,11 +2965,11 @@ func (rt *Runtime) extractScope(ctx context.Context, cmd dsl.Command) (*extractS
 		if err != nil {
 			return nil, -1, fmt.Errorf("inside row anchor not found: %q", cmd.InsideRowText)
 		}
-		row := rowXPathPrefix(anchor.XPath)
-		if row == "" {
+		rows := rowXPaths(anchor.XPath)
+		if len(rows) == 0 {
 			return nil, -1, fmt.Errorf("no table row holds %q", cmd.InsideRowText)
 		}
-		scope.Roots = []string{row}
+		scope.Roots = rows[:1]
 		frame = anchor.FrameIndex
 	}
 	if cmd.NearAnchor != "" {
@@ -2874,30 +3022,45 @@ var nonTextInputTypes = map[string]bool{
 }
 
 func checkboxCandidatesInSameRow(anchor dom.ElementSnapshot, elements []dom.ElementSnapshot) []dom.ElementSnapshot {
-	rowPrefix := rowXPathPrefix(anchor.XPath)
-	if rowPrefix == "" {
-		return nil
-	}
-	var out []dom.ElementSnapshot
-	for _, element := range elements {
-		if !element.IsInteractive(string(dsl.ModeCheckbox)) {
-			continue
+	for _, row := range rowXPaths(anchor.XPath) {
+		var out []dom.ElementSnapshot
+		for _, element := range inRow(row, anchor.FrameIndex, elements) {
+			if element.IsInteractive(string(dsl.ModeCheckbox)) {
+				out = append(out, element)
+			}
 		}
-		if element.FrameIndex == anchor.FrameIndex && strings.HasPrefix(element.XPath, rowPrefix+"/") {
-			out = append(out, element)
+		if len(out) > 0 {
+			return out
 		}
 	}
-	return out
+	return nil
 }
 
-func candidatesInSameRow(anchor dom.ElementSnapshot, elements []dom.ElementSnapshot) []dom.ElementSnapshot {
-	rowPrefix := rowXPathPrefix(anchor.XPath)
-	if rowPrefix == "" {
-		return nil
+// candidatesInSameRow returns the elements of the innermost row around anchor
+// that has something carrying the target in it, or of the innermost row when
+// none does: the text a row is known by may stand in a small table of its own
+// inside one of the row's cells.
+func candidatesInSameRow(anchor dom.ElementSnapshot, target string, elements []dom.ElementSnapshot) []dom.ElementSnapshot {
+	var innermost []dom.ElementSnapshot
+	for i, row := range rowXPaths(anchor.XPath) {
+		in := inRow(row, anchor.FrameIndex, elements)
+		if i == 0 {
+			innermost = in
+		}
+		for j := range in {
+			if target != "" && scorer.MatchesQuery(target, &in[j]) {
+				return in
+			}
+		}
 	}
+	return innermost
+}
+
+// inRow returns the elements below the row at xpath in the given frame.
+func inRow(xpath string, frameIndex int, elements []dom.ElementSnapshot) []dom.ElementSnapshot {
 	var out []dom.ElementSnapshot
 	for _, element := range elements {
-		if element.FrameIndex == anchor.FrameIndex && strings.HasPrefix(element.XPath, rowPrefix+"/") {
+		if element.FrameIndex == frameIndex && strings.HasPrefix(element.XPath, xpath+"/") {
 			out = append(out, element)
 		}
 	}
@@ -2918,19 +3081,19 @@ func descendantsOf(container dom.ElementSnapshot, elements []dom.ElementSnapshot
 	return out
 }
 
-func rowXPathPrefix(xpath string) string {
+// rowXPaths are the table rows around xpath, the innermost first. A table may
+// stand in a cell of another, and the outermost row was taken for the row: in
+// a layout table that is the whole page, and INSIDE … row with 'Bob' acted on
+// Ada's row.
+func rowXPaths(xpath string) []string {
 	parts := strings.Split(strings.Trim(xpath, "/"), "/")
-	if len(parts) == 0 {
-		return ""
-	}
-	prefix := make([]string, 0, len(parts))
-	for _, part := range parts {
-		prefix = append(prefix, part)
-		if strings.HasPrefix(part, "tr[") {
-			return "/" + strings.Join(prefix, "/")
+	var rows []string
+	for i := len(parts) - 1; i >= 0; i-- {
+		if strings.HasPrefix(parts[i], "tr[") {
+			rows = append(rows, "/"+strings.Join(parts[:i+1], "/"))
 		}
 	}
-	return ""
+	return rows
 }
 
 func filterRegionCandidates(region string, elements []dom.ElementSnapshot) []dom.ElementSnapshot {
@@ -2982,7 +3145,7 @@ func elementMatchesRegion(region string, el dom.ElementSnapshot, viewportHeight 
 		}
 		return bottom >= viewportHeight*0.85
 	default:
-		return true
+		return false
 	}
 }
 
@@ -3014,7 +3177,40 @@ func isDropdownLikeElement(el dom.ElementSnapshot) bool {
 	return strings.Contains(haystack, "dropdown") || strings.Contains(haystack, "combo") || strings.Contains(haystack, "select")
 }
 
-func rankForVerifyState(target, state string, elements []dom.ElementSnapshot, logger *utils.Logger) []scorer.RankedCandidate {
+// qualified is the elements a step chooses among, where its ON and INSIDE say
+// to look, and the anchor its NEAR ranks them by.
+func (rt *Runtime) qualified(ctx context.Context, cmd dsl.Command, elements []dom.ElementSnapshot) ([]dom.ElementSnapshot, *scorer.AnchorContext, error) {
+	anchor, err := rt.resolveAnchor(ctx, cmd.NearAnchor, elements)
+	if err != nil {
+		return nil, nil, err
+	}
+	elements, _, err = rt.applyContextualFilters(cmd, elements)
+	return elements, anchor, err
+}
+
+// rankVerifyState ranks what a state VERIFY asks about, where its NEAR, ON and
+// INSIDE say to look. They were dropped, and the first 'Save it' box on the
+// page answered for the one INSIDE 'Billing'.
+func (rt *Runtime) rankVerifyState(ctx context.Context, cmd dsl.Command, target string, elements []dom.ElementSnapshot) ([]scorer.RankedCandidate, error) {
+	elements, anchor, err := rt.qualified(ctx, cmd, elements)
+	if err != nil {
+		return nil, err
+	}
+	if cmd.VerifyState == "focused" {
+		return rt.rankFocused(ctx, target, elements, anchor)
+	}
+	return rankForVerifyState(target, cmd.VerifyState, elements, anchor, rt.logger), nil
+}
+
+// softFail records what a VERIFY SOFTLY found wrong.
+func (rt *Runtime) softFail(msg string) {
+	rt.logger.ActionWarn(msg)
+	if rt.activeHuntRes != nil {
+		rt.activeHuntRes.SoftErrors = append(rt.activeHuntRes.SoftErrors, msg)
+	}
+}
+
+func rankForVerifyState(target, state string, elements []dom.ElementSnapshot, anchor *scorer.AnchorContext, logger *utils.Logger) []scorer.RankedCandidate {
 	mode := dsl.ModeNone
 	typeHint := ""
 	switch strings.ToLower(state) {
@@ -3026,12 +3222,12 @@ func rankForVerifyState(target, state string, elements []dom.ElementSnapshot, lo
 	}
 	probe := asIfEnabled(elements)
 	if mode != dsl.ModeNone && target != "" {
-		ranked, _ := resolveRestrictiveCandidates(target, typeHint, mode, probe, nil, nil)
+		ranked, _ := resolveRestrictiveCandidates(target, typeHint, mode, probe, anchor, nil)
 		if len(ranked) > 0 {
 			return restoreDisabled(ranked, elements)
 		}
 	}
-	return restoreDisabled(scorer.Rank(target, "", "none", probe, 1, nil), elements)
+	return restoreDisabled(scorer.Rank(target, "", "none", probe, 1, anchor), elements)
 }
 
 // asIfEnabled copies elements with the disabled flag cleared, for ranking.
@@ -3093,6 +3289,8 @@ func elementMatchesVerifyState(el dom.ElementSnapshot, state string) bool {
 		return !el.IsVisible || el.IsHidden
 	case "selected":
 		return el.IsSelected
+	case "focused":
+		return el.IsFocused
 	default:
 		return false
 	}
@@ -3182,6 +3380,8 @@ func verifyRankedCandidateAcceptable(state string, ranked []scorer.RankedCandida
 	switch strings.ToLower(strings.TrimSpace(state)) {
 	case "checked", "unchecked", "selected":
 		return !selectionIsAmbiguous(ranked)
+	case "focused":
+		return true // rankFocused keeps only what the target names
 	default:
 		return ranked[0].Explain.Score.Total > 0.3
 	}
@@ -3227,8 +3427,8 @@ func (rt *Runtime) ensureCheckboxTargetState(ctx context.Context, acted dom.Elem
 	}
 	tried := map[string]bool{}
 	for _, candidate := range retryCandidates {
-		key := candidate.Element.XPath
-		if key == "" {
+		key := fmt.Sprintf("%d:%s", candidate.Element.FrameIndex, candidate.Element.XPath)
+		if candidate.Element.XPath == "" {
 			key = fmt.Sprintf("id:%d", candidate.Element.ID)
 		}
 		if tried[key] {
@@ -3260,7 +3460,7 @@ func (rt *Runtime) checkboxTargetHasState(ctx context.Context, target string, de
 	if err != nil {
 		return false, err
 	}
-	ranked := rankForVerifyState(target, "checked", elements, nil)
+	ranked := rankForVerifyState(target, "checked", elements, nil, nil)
 	if !verifyRankedCandidateAcceptable("checked", ranked) {
 		return false, nil
 	}
@@ -3406,13 +3606,15 @@ func (rt *Runtime) captionedBox(ctx context.Context, el dom.ElementSnapshot, tar
 		return el, fmt.Errorf("target not found: %q names an element holding %d checkboxes, and none of them is captioned %q", target, pick.Count, target)
 	}
 	for _, candidate := range elements {
-		if candidate.XPath == pick.XPath {
+		// The path is one in el's own frame: the page around an iframe may
+		// have a box at the same one, and that was the one ticked.
+		if candidate.XPath == pick.XPath && candidate.FrameIndex == el.FrameIndex {
 			return candidate, nil
 		}
 	}
 	// Not in the snapshot; the page finds it by its path. An ID of -1 is
 	// in no registry, so the path is what is used.
-	return dom.ElementSnapshot{ID: -1, XPath: pick.XPath, Tag: "input"}, nil
+	return dom.ElementSnapshot{ID: -1, XPath: pick.XPath, Tag: "input", FrameIndex: el.FrameIndex}, nil
 }
 
 // captionName is text as a caption names something: case, spacing and a
@@ -3456,49 +3658,6 @@ func (rt *Runtime) checkedState(ctx context.Context, el dom.ElementSnapshot) (ch
 	return state.Checked, state.Found
 }
 
-func (rt *Runtime) rememberStickyCheckboxState(target string, checked bool) {
-	target = strings.TrimSpace(target)
-	if target == "" {
-		return
-	}
-	if rt.stickyCheckboxStates == nil {
-		rt.stickyCheckboxStates = make(map[string]bool)
-	}
-	rt.stickyCheckboxStates[target] = checked
-}
-
-func (rt *Runtime) reconcileStickyCheckboxStates(ctx context.Context) error {
-	if len(rt.stickyCheckboxStates) == 0 {
-		return nil
-	}
-	states := rt.stickyCheckboxStates
-	rt.stickyCheckboxStates = nil
-	elements, err := rt.loadSnapshot(ctx)
-	if err != nil {
-		rt.stickyCheckboxStates = states
-		return err
-	}
-	for target, desired := range states {
-		ranked := rankForVerifyState(target, "checked", elements, nil)
-		if !verifyRankedCandidateAcceptable("checked", ranked) {
-			continue
-		}
-		winner := ranked[0].Element
-		if winner.IsChecked == desired {
-			continue
-		}
-		if err := rt.pageFor(winner).SetChecked(ctx, winner.ID, winner.XPath, desired); err != nil {
-			return err
-		}
-		rt.invalidateSnapshot()
-		elements, err = rt.loadSnapshot(ctx)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (rt *Runtime) tryClickNearbyDropdownControl(ctx context.Context, anchor dom.ElementSnapshot) (bool, error) {
 	js := fmt.Sprintf(`(() => {
 		const anchor = (window.__manulReg && window.__manulReg[%[1]d]) || document.evaluate(%[2]q, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
@@ -3534,7 +3693,7 @@ func (rt *Runtime) tryClickNearbyDropdownControl(ctx context.Context, anchor dom
 
 		let target = null;
 		for (const selector of preferredSelectors) {
-			const matches = Array.from(document.querySelectorAll(selector)).filter(isVisible);
+			const matches = Array.from(root.querySelectorAll(selector)).filter(isVisible);
 			const preferred = matches.find(node => node.id === 'comboBox' || node.getAttribute('role') === 'combobox' || node.tagName === 'INPUT');
 			if (preferred) {
 				target = preferred;
@@ -3576,7 +3735,7 @@ func (rt *Runtime) tryClickNearbyDropdownControl(ctx context.Context, anchor dom
 		return true;
 	})()`, anchor.ID, anchor.XPath)
 
-	raw, err := rt.page.EvalJS(ctx, js)
+	raw, err := rt.pageFor(anchor).EvalJS(ctx, js)
 	if err != nil {
 		return false, err
 	}
@@ -3635,7 +3794,17 @@ func (rt *Runtime) tryClickDropdownTriggerByLabel(ctx context.Context, targetPat
 	if err != nil {
 		return false, err
 	}
-	return strings.TrimSpace(string(raw)) == "true", nil
+	if strings.TrimSpace(string(raw)) == "true" {
+		return true, nil
+	}
+	// The caption may be in an iframe; its dropdown is beside it there. The
+	// step clicked the caption, and passed with nothing opened.
+	for _, f := range rt.Frames(ctx) {
+		if raw, ferr := f.Page.EvalJS(ctx, js); ferr == nil && strings.TrimSpace(string(raw)) == "true" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (rt *Runtime) tryClickVisibleDropdownOption(ctx context.Context, targetPath string) (bool, error) {
@@ -3664,8 +3833,12 @@ func (rt *Runtime) tryClickVisibleDropdownOption(ctx context.Context, targetPath
 		const candidates = Array.from(list.querySelectorAll('.option, [role="option"], div, li'))
 			.filter(isVisible)
 			.filter((node) => normalize(node.innerText) !== '');
+		// 'Option 1' is not in "Option 10", and a wrapper that holds every
+		// option holds the words too: the innermost element with them.
+		const words = new RegExp('(?<![\\p{L}\\p{N}])' + wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'u');
 		const target = candidates.find((node) => normalize(node.innerText) === wanted) ||
-			candidates.find((node) => normalize(node.innerText).includes(wanted));
+			candidates.find((node, _, all) => words.test(normalize(node.innerText)) &&
+				!all.some((other) => other !== node && node.contains(other) && words.test(normalize(other.innerText))));
 		if (!target) return false;
 
 		target.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -3710,6 +3883,13 @@ func (rt *Runtime) loadSnapshot(ctx context.Context) ([]dom.ElementSnapshot, err
 		return nil, fmt.Errorf("parse probe failed: %w", err)
 	}
 	elements = append(elements, rt.frameElements(ctx)...)
+	rt.containers = nil
+	elements = slices.DeleteFunc(elements, func(el dom.ElementSnapshot) bool {
+		if el.IsContainer {
+			rt.containers = append(rt.containers, el)
+		}
+		return el.IsContainer
+	})
 	if !rt.cfg.DisableCache {
 		rt.cachedElements = elements
 	}
@@ -3726,6 +3906,24 @@ func (rt *Runtime) unreadable(ctx context.Context, errSnapshot error, deadline t
 		return errSnapshot
 	}
 	return rt.page.Wait(ctx, 200*time.Millisecond)
+}
+
+// describeElement says which element a step chose, for --explain: its tag and
+// role, the control it is inside, and where that leads. The text alone did not
+// tell a page's heading from the link card with the same words.
+func describeElement(el dom.ElementSnapshot) string {
+	s := "<" + el.Tag
+	if el.Role != "" {
+		s += fmt.Sprintf(" role=%q", el.Role)
+	}
+	s += ">"
+	if el.Within != "" && el.Tag != "a" && el.Tag != "button" && el.Role != el.Within {
+		s += ", inside a " + el.Within
+	}
+	if el.Href != "" {
+		s += fmt.Sprintf(", href=%q", el.Href)
+	}
+	return s
 }
 
 func (rt *Runtime) invalidateSnapshot() {
@@ -3896,16 +4094,22 @@ func pass3CandidateAcceptable(ranked []scorer.RankedCandidate) bool {
 		best.ProximityScore-runnerUp.ProximityScore >= ThresholdPass3NearerGap
 }
 
-// focusTarget gives keyboard focus to the element a PRESS … ON '<target>' names.
-// A field is tried first, since that is what a key is usually aimed at, then
-// anything clickable.
-func (rt *Runtime) focusTarget(ctx context.Context, target string) error {
+// focusTarget gives keyboard focus to the element a PRESS … ON '<target>' names,
+// where its NEAR, ON and INSIDE say to look. A field is tried first, since that
+// is what a key is usually aimed at, then anything clickable.
+func (rt *Runtime) focusTarget(ctx context.Context, cmd dsl.Command, target string) error {
 	elements, err := rt.loadSnapshot(ctx)
 	if err != nil {
 		return err
 	}
+	cmd = rt.resolveQualifiers(cmd)
+	cmd.Target = target
+	elements, anchor, err := rt.qualified(ctx, cmd, elements)
+	if err != nil {
+		return err
+	}
 	for _, mode := range []dsl.InteractionMode{dsl.ModeInput, dsl.ModeClickable} {
-		ranked := scorer.Rank(target, "", string(mode), elements, 1, nil)
+		ranked := scorer.Rank(target, "", string(mode), elements, 1, anchor)
 		if len(ranked) == 0 || ranked[0].Explain.Score.Total < ThresholdAmbiguous ||
 			!scorer.MatchesQuery(target, &ranked[0].Element) {
 			continue

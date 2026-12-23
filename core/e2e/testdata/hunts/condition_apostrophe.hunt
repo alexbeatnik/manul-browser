@@ -1,0 +1,10 @@
+@title: doesn’t is doesn't, whichever apostrophe it has
+# expect-output: Zed is not there
+# It was read as exists: the first body ran, and the second did not.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    IF button 'Remove' doesn’t exist:
+        VERIFY that 'no Remove button' is present
+    IF button 'Zed' doesn’t exist:
+        PRINT 'Zed is not there'
+DONE.

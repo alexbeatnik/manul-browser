@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -100,6 +101,15 @@ type ImportSpec struct {
 	Aliases map[string]string
 }
 
+// KeyPress is one key of a PRESS.
+type KeyPress struct {
+	// Key is the key or chord, as written.
+	Key string
+	// Times is how often it is pressed, as written: a number or a
+	// {variable}. Empty is once.
+	Times string
+}
+
 // Command is a single parsed DSL instruction.
 type Command struct {
 	// Type is the DSL verb.
@@ -131,7 +141,8 @@ type Command struct {
 
 	// NearAnchor is the NEAR qualifier anchor label.
 	NearAnchor string
-	// OnRegion is the ON <region> qualifier (header, footer, sidebar, …).
+	// OnRegion is the ON <region> qualifier, header or footer. Any other is an
+	// error when the hunt is read.
 	OnRegion string
 	// InsideContainer is the INSIDE qualifier container label.
 	InsideContainer string
@@ -163,8 +174,12 @@ type Command struct {
 	// ScrollContainer is the element label to scroll within.
 	ScrollContainer string
 
-	// PressKey is the key combination for PRESS commands.
+	// PressKey is the key combination for PRESS commands: the first of
+	// PressKeys.
 	PressKey string
+	// PressKeys are all the keys of a PRESS, in order: more than one when
+	// THEN joins them.
+	PressKeys []KeyPress
 
 	// WaitSeconds is the duration in seconds for WAIT commands.
 	WaitSeconds float64
@@ -409,6 +424,11 @@ func parse(r io.Reader, library bool, runVars map[string]string) (*Hunt, error) 
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
+	// The byte order mark some Windows editors write is not part of the first
+	// line, which was read as no directive and no step.
+	if len(lines) > 0 {
+		lines[0] = strings.TrimPrefix(lines[0], "\uFEFF")
+	}
 	if err := parseLines(hunt, lines, library); err != nil {
 		return nil, err
 	}
@@ -486,6 +506,27 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		}
 		top.cmd.Body = append(top.cmd.Body, cmd)
 		return &top.cmd.Body[len(top.cmd.Body)-1]
+	}
+
+	// lastCommand is the last command of whichever list the parser is
+	// filling — not always the mission body — or nil.
+	lastCommand := func() *Command {
+		list := hunt.Commands
+		if len(stack) > 0 {
+			if top := stack[len(stack)-1]; top.branch != nil {
+				list = top.branch.Body
+			} else {
+				list = top.cmd.Body
+			}
+		} else if inSetup {
+			list = hunt.SetupCommands
+		} else if inTeardown {
+			list = hunt.TeardownCommands
+		}
+		if len(list) == 0 {
+			return nil
+		}
+		return &list[len(list)-1]
 	}
 
 	for i := 0; i < len(lines); i++ {
@@ -605,61 +646,87 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 			expanded = applyVars(hunt, trimmed)
 		}
 
-		if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") || upper == "ELSE:" || upper == "ELSE" {
-			var lastCmd *Command
-			if len(stack) == 0 {
-				// The IF this belongs to is the last command of whichever list
-				// the parser is currently filling — not always the mission body.
-				top := &hunt.Commands
-				if inSetup {
-					top = &hunt.SetupCommands
-				} else if inTeardown {
-					top = &hunt.TeardownCommands
-				}
-				if len(*top) > 0 {
-					lastCmd = &(*top)[len(*top)-1]
-				}
-			} else {
-				top := stack[len(stack)-1]
-				if top.branch != nil {
-					if len(top.branch.Body) > 0 {
-						lastCmd = &top.branch.Body[len(top.branch.Body)-1]
-					}
-				} else {
-					if len(top.cmd.Body) > 0 {
-						lastCmd = &top.cmd.Body[len(top.cmd.Body)-1]
-					}
-				}
+		// An END line may close a block that its indentation has closed already.
+		if opener, word := blockEnd(upper); opener != "" {
+			if last := lastCommand(); last == nil || last.Type != opener {
+				return fmt.Errorf("line %d: %s closes nothing: no %s at its indentation comes just before it, with its lines indented under it", i+1, strings.TrimSuffix(upper, ":"), word)
 			}
-
-			if lastCmd != nil && lastCmd.Type == CmdIf {
-				kind := "elif"
-				cond := ""
-				if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") {
-					// As written, as IF's condition is: the runtime puts in
-					// the values when it asks.
-					rest := stripPrefix(expanded, "ELSE IF ", "ELIF ")
-					cond = strings.TrimSuffix(strings.TrimSpace(rest), ":")
-				} else {
-					kind = "else"
-				}
-
-				lastCmd.Branches = append(lastCmd.Branches, Branch{
-					Kind:      kind,
-					Condition: cond,
-					Body:      []Command{},
-				})
-
-				stack = append(stack, stackFrame{
-					cmd:    lastCmd,
-					branch: &lastCmd.Branches[len(lastCmd.Branches)-1],
-					indent: indent,
-				})
-				continue
-			}
+			continue
 		}
 
-		cmd := parseCommandLine(expanded)
+		if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") || upper == "ELSE:" || upper == "ELSE" {
+			lastCmd := lastCommand()
+			if lastCmd == nil || lastCmd.Type != CmdIf {
+				return fmt.Errorf("line %d: %q has no IF: one at the same indentation must come just before it, with its lines indented under it", i+1, trimmed)
+			}
+			if lastCmd.Branches[len(lastCmd.Branches)-1].Kind == "else" {
+				return fmt.Errorf("line %d: %q comes after the ELSE of its IF and would never run", i+1, trimmed)
+			}
+
+			kind := "elif"
+			cond := ""
+			if strings.HasPrefix(upper, "ELIF ") || strings.HasPrefix(upper, "ELSE IF ") {
+				// As written, as IF's condition is: the runtime puts in
+				// the values when it asks.
+				rest := stripPrefix(expanded, "ELSE IF ", "ELIF ")
+				cond = strings.TrimSuffix(strings.TrimSpace(rest), ":")
+			} else {
+				kind = "else"
+			}
+			if err := checkCondition(cond); err != nil {
+				return fmt.Errorf("line %d: %w", i+1, err)
+			}
+
+			lastCmd.Branches = append(lastCmd.Branches, Branch{
+				Kind:      kind,
+				Condition: cond,
+				Body:      []Command{},
+			})
+
+			stack = append(stack, stackFrame{
+				cmd:    lastCmd,
+				branch: &lastCmd.Branches[len(lastCmd.Branches)-1],
+				indent: indent,
+			})
+			continue
+		}
+
+		cmd, said := readCommandLine(expanded)
+		if cmd.Type == CmdVerify || cmd.Type == CmdVerifySoft || (cmd.Type == CmdVerifyField && cmd.VerifyFieldKind == "") {
+			if err := checkVerifyLine(expanded); err != nil {
+				return fmt.Errorf("line %d: %w", i+1, err)
+			}
+		}
+		if cmd.Type == CmdVerifyPage {
+			if err := checkPageIs(expanded); err != nil {
+				return fmt.Errorf("line %d: %w", i+1, err)
+			}
+		}
+		if cmd.Type == CmdExtract && strings.ContainsAny(cmd.ExtractVar, `{}'"`) {
+			return fmt.Errorf("line %d: EXTRACT reads '…' into {variable}, with NEAR, ON or INSIDE before INTO or after the variable, not %q", i+1, cmd.ExtractVar)
+		}
+		if cmd.Type == CmdScroll {
+			if err := checkScroll(expanded); err != nil {
+				return fmt.Errorf("line %d: %w", i+1, err)
+			}
+		}
+		if cmd.Type == CmdDrag {
+			if err := checkDrag(expanded); err != nil {
+				return fmt.Errorf("line %d: %w", i+1, err)
+			}
+		}
+		if err := checkRegion(cmd); err != nil {
+			return fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if err := checkPhrases(said); err != nil {
+			return fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if err := checkField(cmd); err != nil {
+			return fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if err := checkCondition(cmd.Condition); err != nil {
+			return fmt.Errorf("line %d: %w", i+1, err)
+		}
 		cmd.Raw = trimmed
 		cmd.LineNum = i + 1
 		cmd.StepBlock = currentStep
@@ -699,6 +766,21 @@ func parseLines(hunt *Hunt, lines []string, library bool) error {
 		}
 	}
 	return nil
+}
+
+// blockEnd names the block an END line closes, and "" for any other line.
+func blockEnd(upper string) (opener CommandType, word string) {
+	switch parseCommandLine(upper).Type {
+	case CmdEndIf:
+		return CmdIf, "IF"
+	case CmdEndFor:
+		return CmdForEach, "FOR EACH"
+	case CmdEndWhile:
+		return CmdWhile, "WHILE"
+	case CmdEndRepeat:
+		return CmdRepeat, "REPEAT"
+	}
+	return "", ""
 }
 
 // parseDirective handles @key: value header lines.
@@ -908,6 +990,13 @@ func parseCommand(line string, _ int) (Command, error) {
 
 // parseCommandLine is the internal parser.
 func parseCommandLine(line string) Command {
+	cmd, _ := readCommandLine(line)
+	return cmd
+}
+
+// readCommandLine is the command of a line, and the parts of the line that
+// name something, for checkPhrases to read to their end.
+func readCommandLine(line string) (cmd Command, said []phrase) {
 	upper := strings.ToUpper(line)
 	// For keyword tests that must not fire on words inside a quoted label.
 	maskedUpper := strings.ToUpper(maskQuoted(line))
@@ -916,7 +1005,7 @@ func parseCommandLine(line string) Command {
 	if len(fields) > 0 {
 		firstWord = fields[0]
 	}
-	cmd := Command{Verb: firstWord}
+	cmd = Command{Verb: firstWord}
 
 	switch {
 	// ── NAVIGATE ──────────────────────────────────────────────────────────────
@@ -936,22 +1025,25 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "DOUBLE CLICK "), strings.HasPrefix(upper, "DOUBLECLICK "):
 		cmd.Type = CmdDoubleClick
 		rest := stripPrefix(line, "DOUBLE CLICK ", "DOUBLECLICK ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
+		said = append(said, targetPhrase(rest))
 
 	// ── RIGHT CLICK ───────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "RIGHT CLICK "), strings.HasPrefix(upper, "RIGHTCLICK "):
 		cmd.Type = CmdRightClick
 		rest := stripPrefix(line, "RIGHT CLICK ", "RIGHTCLICK ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
+		said = append(said, targetPhrase(rest))
 
 	// ── CLICK ─────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "CLICK "):
 		cmd.Type = CmdClick
 		rest := stripPrefix(line, "CLICK ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
+		said = append(said, targetPhrase(rest))
 
 	// ── FILL ──────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "FILL ") || strings.HasPrefix(upper, "FILL THE "):
@@ -971,28 +1063,34 @@ func parseCommandLine(line string) Command {
 			cmd.Target, _, _ = parseTarget(head[:qualifierStart(head)])
 		}
 		cmd = parseQualifiers(cmd, head)
+		name := phrase{text: head}
 		if withIdx >= 0 {
 			val := strings.TrimSpace(rest[withIdx+6:])
 			if q, after, ok := splitLeadingQuoted(val); ok {
 				cmd.Value = q
 				cmd = parseQualifiers(cmd, " "+after)
+				name = phrase{text: head + " " + after, cut: len(head)}
 			} else {
 				cmd.Value = unquote(val)
 			}
 		}
+		said = append(said, name)
 
 	// ── TYPE ──────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "TYPE "):
 		cmd.Type = CmdType
 		cmd.InteractionMode = ModeInput
-		rest := stripPrefix(line, "TYPE ")
+		rest := stripPrefix(line, "TYPE ") + " " // so that an INTO at the end is one
 		// "TYPE 'value' into the 'target' field"
 		firstQ := extractFirstQuoted(rest)
 		cmd.Value = firstQ
 		intoIdx := keywordIndex(rest, " INTO ")
 		if intoIdx >= 0 {
-			tail := rest[intoIdx+6:]
+			tail := rest[intoIdx+len(" INTO"):]
 			cmd.Target, _, _ = parseTarget(strings.TrimSpace(tail[:qualifierStart(tail)]))
+			said = append(said, phrase{text: rest[:intoIdx], bare: bareNever}, phrase{text: tail})
+		} else {
+			said = append(said, phrase{text: rest, bare: bareNever})
 		}
 		cmd = parseQualifiers(cmd, rest)
 
@@ -1001,14 +1099,17 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "SELECT "), strings.HasPrefix(upper, "CHOOSE "):
 		cmd.Type = CmdSelect
 		cmd.InteractionMode = ModeSelect
-		rest := stripPrefix(line, "SELECT ", "CHOOSE ")
+		rest := stripPrefix(line, "SELECT ", "CHOOSE ") + " "
 		// "SELECT 'value' from the 'target' dropdown"
 		firstQ := extractFirstQuoted(rest)
 		cmd.Value = firstQ
 		fromIdx := keywordIndex(rest, " FROM ")
 		if fromIdx >= 0 {
-			tail := rest[fromIdx+6:]
+			tail := rest[fromIdx+len(" FROM"):]
 			cmd.Target, cmd.TypeHint, _ = parseTarget(strings.TrimSpace(tail[:qualifierStart(tail)]))
+			said = append(said, phrase{text: rest[:fromIdx], bare: bareNever}, phrase{text: tail})
+		} else {
+			said = append(said, phrase{text: rest, bare: bareNever})
 		}
 		cmd = parseQualifiers(cmd, rest)
 
@@ -1022,8 +1123,14 @@ func parseCommandLine(line string) Command {
 		if forIdx >= 0 {
 			tail := rest[forIdx+5:]
 			cmd.Target = firstQuotedOr(tail[:qualifierStart(tail)])
+			if extractFirstQuoted(tail[:qualifierStart(tail)]) != "" {
+				said = append(said, phrase{text: rest})
+			} else {
+				said = append(said, phrase{text: rest[:forIdx], bare: bareElsewhere}, phrase{text: tail, bare: bareAll})
+			}
 		} else {
 			cmd.Target, cmd.TypeHint, _ = parseTarget(rest)
+			said = append(said, targetPhrase(rest))
 		}
 		cmd = parseQualifiers(cmd, rest)
 
@@ -1036,8 +1143,14 @@ func parseCommandLine(line string) Command {
 		if forIdx >= 0 {
 			tail := rest[forIdx+5:]
 			cmd.Target = firstQuotedOr(tail[:qualifierStart(tail)])
+			if extractFirstQuoted(tail[:qualifierStart(tail)]) != "" {
+				said = append(said, phrase{text: rest})
+			} else {
+				said = append(said, phrase{text: rest[:forIdx], bare: bareElsewhere}, phrase{text: tail, bare: bareAll})
+			}
 		} else {
 			cmd.Target, cmd.TypeHint, _ = parseTarget(rest)
+			said = append(said, targetPhrase(rest))
 		}
 		cmd = parseQualifiers(cmd, rest)
 
@@ -1047,8 +1160,10 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "VERIFY VISUAL "):
 		cmd.Type = CmdVerifyVisual
 		rest := stripPrefix(line, "VERIFY VISUAL ")
-		cmd.Target, cmd.TypeHint, _ = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, _ = parseTarget(targetPart(rest))
 		cmd.InteractionMode = ModeNone
+		cmd = parseQualifiers(cmd, rest)
+		said = append(said, targetPhrase(rest))
 
 	// ── VERIFY that the page is 'X' ──────────────────────────────────────────
 	// Ahead of the text forms, which would look for the name as text.
@@ -1087,12 +1202,15 @@ func parseCommandLine(line string) Command {
 				// value. 'M-Track Solo' NEAR 'Точність такту' was all value,
 				// and NEAR was on nothing.
 				cmd = parseQualifiers(cmd, before)
+				name := phrase{text: before}
 				if q, tail, ok := splitLeadingQuoted(after); ok {
 					cmd.Value = q
 					cmd = parseQualifiers(cmd, " "+tail)
+					name = phrase{text: before + " " + tail, cut: len(before)}
 				} else {
 					cmd.Value = unquote(after)
 				}
+				said = append(said, name)
 				break
 			}
 		}
@@ -1102,11 +1220,13 @@ func parseCommandLine(line string) Command {
 		cmd.Type = CmdVerifySoft
 		rest := stripPrefix(line, "VERIFY SOFTLY ")
 		cmd.VerifyText = extractVerifyText(rest, &cmd.VerifyNegated, &cmd.VerifyState)
+		cmd = parseQualifiers(cmd, withoutState(rest))
 
 	// ── VERIFY ────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "VERIFY "):
 		rest := stripPrefix(line, "VERIFY ")
 		cmd.VerifyText = extractVerifyText(rest, &cmd.VerifyNegated, &cmd.VerifyState)
+		cmd = parseQualifiers(cmd, withoutState(rest))
 		if cmd.VerifyState != "" {
 			cmd.Type = CmdVerifyField
 		} else {
@@ -1120,15 +1240,20 @@ func parseCommandLine(line string) Command {
 		rest := stripPrefix(line, "EXTRACT ")
 		// "EXTRACT the 'Target' into {var}"
 		rest = stripPrefix(rest, "THE ", "the ")
-		head := rest
+		head, where := rest, ""
 		intoIdx := keywordIndex(rest, " INTO ")
 		if intoIdx >= 0 {
 			head = rest[:intoIdx]
-			varStr := strings.TrimSpace(rest[intoIdx+6:])
-			cmd.ExtractVar = strings.Trim(varStr, "{}")
+			// NEAR, ON and INSIDE may stand after the variable too. They
+			// became a part of its name, and {total} was never set.
+			into := rest[intoIdx+len(" INTO"):]
+			at := qualifierStart(into)
+			where = into[at:]
+			cmd.ExtractVar = strings.Trim(strings.Trim(into[:at], " \t.,;:!?"), "{}")
 		}
 		cmd.Target = firstQuotedOr(head[:qualifierStart(head)])
-		cmd = parseQualifiers(cmd, head)
+		cmd = parseQualifiers(cmd, head+where)
+		said = append(said, phrase{text: head + where, cut: len(head), bare: bareAll})
 
 	// ── SCROLL ────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "SCROLL "):
@@ -1160,17 +1285,41 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "PRESS "):
 		cmd.Type = CmdPress
 		rest := strings.TrimSpace(line[6:])
-		// Handle: PRESS Key ON 'Target'
-		onIdx := keywordIndex(rest, " ON ")
-		if onIdx >= 0 {
-			cmd.PressKey = strings.TrimSpace(rest[:onIdx])
-			cmd.PressTarget, _, _ = parseTarget(strings.TrimSpace(rest[onIdx+4:]))
-			if cmd.PressTarget == "" {
-				cmd.PressTarget = unquote(strings.TrimSpace(rest[onIdx+4:]))
+		// PRESS Key [N TIMES] [THEN Key [N TIMES]]… with ON 'Target' after
+		// any key: the target is focused once, before the first.
+		if onIdx := keywordIndex(rest, " ON "); onIdx >= 0 {
+			end := len(rest)
+			if i := keywordIndex(rest[onIdx:], " THEN "); i >= 0 {
+				end = onIdx + i
 			}
-		} else {
-			cmd.PressKey = rest
+			target, times := strings.TrimSpace(rest[onIdx+4:end]), ""
+			if m := reTimes.FindStringSubmatch(target); m != nil {
+				target, times = m[1], " "+m[2]+" TIMES"
+			}
+			cmd.PressTarget, _, _ = parseTarget(targetPart(target))
+			if cmd.PressTarget == "" {
+				cmd.PressTarget = unquote(target)
+			}
+			cmd.Target = cmd.PressTarget
+			cmd = parseQualifiers(cmd, target)
+			cmd.Target = ""
+			said = append(said, targetPhrase(target))
+			rest = strings.TrimSpace(rest[:onIdx]) + times + rest[end:]
 		}
+		for rest != "" {
+			part := rest
+			if i := keywordIndex(rest, " THEN "); i >= 0 {
+				part, rest = rest[:i], strings.TrimSpace(rest[i+len(" THEN "):])
+			} else {
+				rest = ""
+			}
+			press := KeyPress{Key: strings.TrimSpace(part)}
+			if m := reTimes.FindStringSubmatch(press.Key); m != nil {
+				press.Key, press.Times = m[1], m[2]
+			}
+			cmd.PressKeys = append(cmd.PressKeys, press)
+		}
+		cmd.PressKey = cmd.PressKeys[0].Key
 
 	// ── WAIT FOR SELECTOR ─────────────────────────────────────────────────────
 	//
@@ -1193,12 +1342,20 @@ func parseCommandLine(line string) Command {
 		// "WAIT FOR 'Element' to be visible/hidden/enabled/disappear…"
 		firstQ := extractFirstQuoted(rest)
 		cmd.Target = firstQ
-		toBeIdx := keywordIndex(rest, " TO BE ")
-		if toBeIdx >= 0 {
-			cmd.WaitForState = strings.ToLower(strings.TrimSpace(rest[toBeIdx+7:]))
-		} else if toDisappearIdx := keywordIndex(rest, " TO DISAPPEAR"); toDisappearIdx >= 0 {
+		// Qualifiers before the state or after it. After it they were part of
+		// the state's name, and before it they were on nothing.
+		if at := keywordIndex(rest, " TO BE "); at >= 0 {
+			state := rest[at+6:]
+			end := qualifierStart(state)
+			cmd.WaitForState = strings.ToLower(strings.TrimSpace(state[:end]))
+			rest = rest[:at] + state[end:]
+		} else if at := keywordIndex(rest, " TO DISAPPEAR"); at >= 0 {
 			cmd.WaitForState = "disappear"
+			rest = rest[:at] + rest[at+len(" TO DISAPPEAR"):]
 		}
+		cmd = parseQualifiers(cmd, rest)
+		// 'X' disappears is no name of X: the wait was over at once.
+		said = append(said, phrase{text: rest, bare: bareNever, strict: true})
 
 	// ── WAIT N ────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "WAIT "):
@@ -1208,7 +1365,7 @@ func parseCommandLine(line string) Command {
 		rest = strings.TrimSuffix(strings.TrimSuffix(strings.ToUpper(rest), " SECONDS"), " SECOND")
 		rest = strings.ToLower(rest)
 		if waitFields := strings.Fields(rest); len(waitFields) > 0 {
-			if n, err := strconv.ParseFloat(waitFields[0], 64); err == nil {
+			if n, err := strconv.ParseFloat(waitFields[0], 64); err == nil && IsWaitSeconds(n) {
 				cmd.WaitSeconds = n
 			} else {
 				// Not a number yet, or not a number at all: the runtime finds
@@ -1221,8 +1378,9 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "HOVER "):
 		cmd.Type = CmdHover
 		rest := stripPrefix(line, "HOVER OVER THE ", "HOVER OVER ", "HOVER THE ", "HOVER ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
 		cmd = parseQualifiers(cmd, rest)
+		said = append(said, targetPhrase(rest))
 
 	// ── DRAG ──────────────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "DRAG "):
@@ -1277,7 +1435,9 @@ func parseCommandLine(line string) Command {
 	case strings.HasPrefix(upper, "HIGHLIGHT "):
 		cmd.Type = CmdHighlight
 		rest := stripPrefix(line, "HIGHLIGHT THE ", "HIGHLIGHT ")
-		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(rest)
+		cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(targetPart(rest))
+		cmd = parseQualifiers(cmd, rest)
+		said = append(said, targetPhrase(rest))
 
 	// ── UPLOAD FILE ───────────────────────────────────────────────────────────
 	case strings.HasPrefix(upper, "UPLOAD ") || strings.HasPrefix(upper, "UPLOAD_FILE "):
@@ -1290,6 +1450,7 @@ func parseCommandLine(line string) Command {
 			tail := rest[toIdx+4:]
 			cmd.Target, cmd.TypeHint, cmd.InteractionMode = parseTarget(strings.TrimSpace(tail[:qualifierStart(tail)]))
 			cmd = parseQualifiers(cmd, tail)
+			said = append(said, phrase{text: tail})
 		} else {
 			cmd.UploadFilePath = unquote(rest)
 			cmd.UploadFile = cmd.UploadFilePath
@@ -1426,7 +1587,7 @@ func parseCommandLine(line string) Command {
 		cmd.Type = CmdUnknown
 	}
 
-	return cmd
+	return cmd, said
 }
 
 func parseCallGo(rest string) (name string, args []string, resultVar string) {
@@ -1488,12 +1649,14 @@ func parseMock(s string) (method, pattern, file string) {
 
 // parseTarget extracts the quoted label, type-hint, and interaction mode
 // from a command tail like: "the 'Submit' button", "'Login' link", "on 'Save'".
+var targetLeads = []string{"THE ", "ON THE ", "ON ", "FOR THE ", "FOR ", "OVER THE ", "OVER "}
+
 func parseTarget(s string) (target, typeHint string, mode InteractionMode) {
 	mode = ModeClickable
 	upper := strings.ToUpper(s)
 
 	// Strip leading "THE ", "ON THE ", "ON ", "FOR THE ", "FOR ".
-	s = stripPrefix(s, "THE ", "ON THE ", "ON ", "FOR THE ", "FOR ", "OVER THE ", "OVER ")
+	s = stripPrefix(s, targetLeads...)
 
 	// Extract first quoted string.
 	target = extractFirstQuoted(s)
@@ -1574,6 +1737,19 @@ func qualifierStart(rest string) int {
 	return start
 }
 
+// targetPart is the part of rest that names the target: what stands before
+// the first qualifier. The type word after a qualifier's label is that
+// label's: CLICK 'Edit' NEAR 'Newsletter' checkbox looked for a checkbox
+// called Edit. A line whose first quoted text comes after such a word
+// (CLICK the button ON THE 'Login' panel) is read whole.
+func targetPart(rest string) string {
+	head := rest[:qualifierStart(rest)]
+	if extractFirstQuoted(head) == "" && extractFirstQuoted(rest) != "" {
+		return rest
+	}
+	return head
+}
+
 // parseQualifiers extracts NEAR / ON <region> / INSIDE qualifiers from a rest
 // string, in any order, each one's argument ending where the next begins.
 // NEAR and ON took the rest of the line: NEAR 'Row 1' ON main anchored on
@@ -1605,8 +1781,17 @@ func parseQualifiers(cmd Command, rest string) Command {
 		case " NEAR ":
 			cmd.NearAnchor = firstQuotedOr(arg)
 		case " ON ":
-			if !strings.HasPrefix(strings.ToUpper(arg), "THE ") {
-				cmd.OnRegion = strings.ToLower(firstQuotedOr(arg))
+			region, before := strings.TrimRight(arg, " \t.,;:!?"), strings.TrimSpace(rest[:q.at])
+			label := extractFirstQuoted(region)
+			if label != "" && label == cmd.Target && before != "" && extractFirstQuoted(before) == "" {
+				// CLICK the button ON THE 'Login' panel names its target there.
+				continue
+			}
+			if label != "" && !strings.HasPrefix(strings.ToUpper(region), "THE ") {
+				region = label
+			}
+			if !strings.EqualFold(region, "THE PAGE") {
+				cmd.OnRegion = strings.ToLower(region)
 			}
 		case " INSIDE ":
 			after := stripPrefix(arg, "THE ")
@@ -1657,19 +1842,555 @@ func splitLeadingQuoted(s string) (q, after string, ok bool) {
 	return q, s[end+1:], true
 }
 
+// reTimes splits "ArrowDown 3 TIMES" into the key and the number, which may be
+// a {variable}.
+var reTimes = regexp.MustCompile(`(?i)^(.*\S)\s+(\d+|\{[^{}]*\})\s+TIMES?$`)
+
 // reVerifyPage matches VERIFY [that] [the] page is [NOT] '…' on the line with
 // its quoted text masked; the group is the NOT.
 var reVerifyPage = regexp.MustCompile(`^VERIFY\s+(?:THAT\s+)?(?:THE\s+)?PAGE\s+IS\s+(NOT\s+)?['"]`)
+
+// verifyStates are the states VERIFY reads off an element. Present is not one
+// of them: it asks about the text of the page.
+var verifyStates = []string{"checked", "unchecked", "visible", "hidden", "enabled", "disabled", "selected", "focused"}
+
+// kindWords name the kind of thing a quoted text is.
+const kindWords = `the|a|an|text|label|title|heading|message|button|link|tab|menuitem|option|element|icon|image|field|input|textbox|textarea|search|email|password|dropdown|select|combobox|listbox|checkbox|radio|toggle|switch`
+
+// What a VERIFY may say around its quoted text, on the line with that text
+// masked: a word for the kind of thing it is before or after it, IS or ARE
+// [NOT] and a state, and qualifiers. Between the text and IS any word may
+// name the thing ('Pro' plan is selected), but one that turns the sentence
+// round or adds a second text to it.
+var (
+	reVerifyKind   = regexp.MustCompile(`(?i)^(?:\s*(?:` + kindWords + `)(?:\s|$))*`)
+	reVerifyState  = regexp.MustCompile(`(?i)\s(?:is|are)(?:\s+not)?(?:\s+(\S+)|\s*$)`)
+	reVerifyTurn   = regexp.MustCompile(`(?i)(?:^|\s)(?:no|not|never|nor|neither|cannot|and|or|but|\S*n['’]t)(?:\s|$)|['"]`)
+	reVerifySecond = regexp.MustCompile(`(?i)\s(?:and|or|but|is|are)\s`)
+	// NEAR, INSIDE or a row WITH an empty label.
+	reVerifyNowhere = regexp.MustCompile(`(?i)\s(?:near|inside(?:\s+the)?|with)\s+(?:''|"")`)
+)
+
+// checkVerifyLine is the error of a VERIFY of text or of a state that says
+// something the parser does not read. What it did not know it left out: a page
+// that showed "Error" passed VERIFY that 'Error' does not exist, any page
+// passed VERIFY that Nonsense is present, and 'Save' is highlighted asked
+// whether "Save" was on the page.
+func checkVerifyLine(line string) error {
+	rest := stripPrefix(strings.TrimSpace(stripPrefix(line, "VERIFY SOFTLY ", "VERIFY ")), "THAT ")
+	from, to := quotedSpan(rest)
+	if to <= from {
+		return fmt.Errorf("VERIFY needs the text it looks for in quotes: VERIFY that 'text' is present")
+	}
+	masked := maskQuoted(rest)
+	unread := func(start, end int) error {
+		return fmt.Errorf("VERIFY does not understand %q; it reads VERIFY that 'text' is [NOT] present, %s, with NEAR, ON or INSIDE after it, and VERIFY 'field' has text, value or placeholder 'text'",
+			strings.TrimSpace(rest[start:end]), strings.Join(verifyStates, ", "))
+	}
+	before := masked[:from-1]
+	if n := readLead(before); strings.TrimSpace(before[n:]) != "" {
+		return unread(n, from-1)
+	}
+
+	at := to + 1 // past the closing quote
+	kind, tail := masked[at:], ""
+	state := reVerifyState.FindStringSubmatchIndex(masked[at:])
+	present := true
+	if state != nil {
+		kind = masked[at : at+state[0]]
+		word := ""
+		if state[2] >= 0 {
+			word = strings.TrimRight(rest[at+state[2]:at+state[3]], ".,;:!?")
+			tail = masked[at+state[3]:]
+		}
+		present = strings.EqualFold(word, "present")
+		if !present && !slices.Contains(verifyStates, strings.ToLower(word)) {
+			return fmt.Errorf("VERIFY knows no state %q; the states are present, %s", word, strings.Join(verifyStates, ", "))
+		}
+	}
+	// A qualifier may stand before IS as well as after the state.
+	kindEnd := qualifierStart(kind)
+	if state == nil {
+		if n := readKinds(kind[:kindEnd]); strings.Trim(kind[n:kindEnd], " \t.,;:!?") != "" {
+			return unread(at+n, len(rest))
+		}
+	} else if m := reVerifyTurn.FindStringIndex(kind[:kindEnd]); m != nil {
+		return unread(at+m[0], at+kindEnd)
+	} else if n := readName(kind[:kindEnd]); strings.Trim(kind[n:kindEnd], " \t.,;:!?") != "" {
+		return unread(at+n, at+kindEnd)
+	}
+	for _, q := range []struct{ at, end int }{{at + kindEnd, at + len(kind)}, {len(rest) - len(tail), len(rest)}} {
+		text := strings.TrimLeft(masked[q.at:q.end], " \t.,;:!?")
+		start := q.end - len(text)
+		if text != "" && qualifierStart(" "+text) != 0 {
+			return unread(start, len(rest))
+		}
+		if m := reVerifySecond.FindStringIndex(text); m != nil {
+			return unread(start+m[0], len(rest))
+		}
+	}
+	if state != nil {
+		masked = masked[:at+state[0]] + strings.Repeat(" ", len(rest)-len(tail)-at-state[0]) + tail
+	}
+	if from, to := unreadWords(masked, 0, readLead, readName); from < to {
+		return unread(from, to)
+	}
+	where := withoutState(rest)
+	if m := reVerifyNowhere.FindStringIndex(maskQuoted(where)); present && m != nil {
+		return fmt.Errorf("VERIFY names nothing to look by: %q", strings.TrimSpace(where[m[0]:m[1]]))
+	}
+	return nil
+}
+
+// checkRegion is the error of a step whose ON names no region there is. It was
+// taken for the whole page, which is what ON THE PAGE says: CLICK 'Save' ON
+// main clicked whichever 'Save' ranked first.
+func checkRegion(cmd Command) error {
+	switch cmd.OnRegion {
+	case "", "header", "footer":
+		return nil
+	}
+	return fmt.Errorf("ON HEADER and ON FOOTER are the regions a step knows, not ON %s; INSIDE '…' names any other part of the page", cmd.OnRegion)
+}
+
+// checkScroll is the error of a SCROLL that says where in a way it does not
+// read. NEAR, ON and a table's row were left out, and the whole page or the
+// whole table scrolled.
+func checkScroll(line string) error {
+	where := parseQualifiers(Command{}, line)
+	if keywordIndex(line, " NEAR ") >= 0 || where.OnRegion != "" || where.InsideRowText != "" {
+		return fmt.Errorf("SCROLL moves the page, or the box that INSIDE '…' names; it takes no NEAR, ON or row")
+	}
+	line = strings.TrimRight(line, " \t.,;:!?")
+	masked := maskQuoted(line)
+	from := len(reScroll.FindString(masked))
+	to := max(from, qualifierStart(masked))
+	if from < to && strings.TrimSpace(masked[from:to]) != "" {
+		return fmt.Errorf("the step does not read %q; SCROLL DOWN and SCROLL UP move the page by one screen, and INSIDE '…' the box it names", strings.TrimSpace(line[from:to]))
+	}
+	if from, to := unreadWords(masked, 0, func(s string) int { return len(s) }, readName); from < to {
+		return fmt.Errorf("the step does not read %q", line[from:to])
+	}
+	return nil
+}
+
+// What a condition asks of a text or an element, and what makes it a
+// comparison instead, on the condition with its quoted text masked.
+var (
+	reConditionAsks    = regexp.MustCompile(`(?i)(?:^|\s)(?:(?:is|are)(?:\s+not)?\s+present|(?:(?:does\s+|do\s+)?(?:not\s+)?|\S*n['’]t\s+)exists?)(?:[\s.,;:!?]|$)`)
+	reConditionCompare = regexp.MustCompile(`(?i) (?:==|!=|contains) `)
+	reConditionPage    = regexp.MustCompile(`(?i)^(?:the\s+)?page\s+is\s+(?:not\s+)?['"]`)
+	reConditionJoin    = regexp.MustCompile(`(?i)\s(?:and|or|but)\s|&&|\|\||,\s*['"]`)
+)
+
+// secondQuestion is what a condition goes on to ask after its first question,
+// "" when it asks one thing. It was not read: 'A' is present and 'B' is present
+// held with no B, and {x} == 'a' and {y} == 'b' never did, for all that stands
+// after the == was one value. A value without quotes may hold the words:
+// {pair} == salt and pepper, {pair} == {x} and {y}.
+func secondQuestion(cond string) string {
+	masked := maskQuoted(cond)
+	asks := reConditionAsks.FindAllStringIndex(masked, 2)
+	op := reConditionCompare.FindStringIndex(masked)
+	_, to := quotedSpan(cond)
+	ofText := to > 0 && len(asks) > 0 && (op == nil || asks[0][0] < op[0])
+	from := func(at int) string { return strings.Trim(cond[at:], " \t.,;:!?") }
+	for _, join := range reConditionJoin.FindAllStringIndex(masked, -1) {
+		if op == nil || join[0] < op[0] {
+			if ofText && join[0] > to {
+				return from(join[0])
+			}
+			continue
+		}
+		value, rest := strings.TrimSpace(masked[op[1]:join[0]]), masked[join[0]:]
+		if strings.HasPrefix(value, "'") || strings.HasPrefix(value, `"`) || reConditionCompare.MatchString(rest) ||
+			reConditionAsks.MatchString(rest) && strings.ContainsAny(rest, `'"`) ||
+			reConditionPage.MatchString(strings.TrimSpace(masked[join[1]:])) {
+			return from(join[0])
+		}
+	}
+	if ofText && op == nil && len(asks) == 2 {
+		return from(asks[0][1])
+	}
+	return ""
+}
+
+// What may stand around a quoted text, on the line with that text masked, in a
+// condition and in an action: words for the kind of thing it is. More of them
+// than a VERIFY takes: IF dialog 'Cookies' is present was read as if dialog
+// were not there, rightly.
+const moreKindWords = kindWords + `|menu|item|list|row|cell|column|table|card|section|form|dialog|modal|popup|window|panel|banner|paragraph|box|area|file|picker`
+
+var (
+	reConditionKind = regexp.MustCompile(`(?i)^(?:\s*(?:` + moreKindWords + `|\S*[{$]\S*)(?:\s|$))*`)
+	reConditionTurn = regexp.MustCompile(`(?i)(?:^|\s)(?:no|not|never|cannot|without|\S*n['’]t)(?:\s|$)`)
+	reKinds         = regexp.MustCompile(`(?i)^(?:\s*(?:` + moreKindWords + `)(?:[\s.,;:!?]+|$))*`)
+	// Before the text of an action also what leads up to it: over the 'Menu',
+	// the radio button for 'Card', the link called 'Terms'.
+	reLead = regexp.MustCompile(`(?i)^(?:\s*(?:(?:text|value) of|` + moreKindWords + `|on|over|for|called|named|label+ed|titled|with|says|saying)(?:[\s.,;:!?]+|$))*`)
+	// After it one word more may name the thing: the 'Pro' plan, INSIDE
+	// 'Prices' widget. Not one that says how often, which, where or what else.
+	reNameWord = regexp.MustCompile(`^\s*[\p{L}\p{M}][\p{L}\p{M}\p{N}-]*(?:[\s.,;:!?]+|$)`)
+	reNoName   = regexp.MustCompile(`(?i)^\s*(?:no|not|never|cannot|without|is|are|as|it|if|when|until|unless|and|or|but|then|once|twice|thrice|again|now|here|there|first|second|third|last|next|previous|only|all|every|each|both|above|below|under|over|behind|beside|inside|outside|before|after|in|on|at|to|into|onto|from|of|by|with|for|near)(?:[\s.,;:!?]|$)`)
+	// A NOT beside what is compared: not {x} == 'a', {x} is not == 'a' and
+	// {x} == not 'a', whose sides are not text of their own.
+	reNotOperand = regexp.MustCompile(`(?i)^(?:(not|no|never)\s+)?('[^']*'|"[^"]*"|\{[^{}]*\}|\$\w+)(?:\s+((?:(?:is|are|does|do)\s+)?(?:not|never)|\S*n['’]t))?$`)
+	reDrag       = regexp.MustCompile(`(?i)^DRAG\s+(?:THE\s+ELEMENT\s+|THE\s+)?(.+?)\s+AND\s+DROP(?:\s+IT)?\s+INTO\s+(.+)$`)
+	reScroll     = regexp.MustCompile(`(?i)^SCROLL(?:\s+(?:UP|DOWN)(?:\s+(?:THE\s+)?(?:PAGE|WINDOW))?(?:\s|$))?`)
+	reNotValue   = regexp.MustCompile(`(?i)^(not)\s+(?:'[^']*'|"[^"]*")$`)
+)
+
+// readKinds, readLead and readName are how much of s, from its start, is words
+// that may stand beside a quoted text.
+func readKinds(s string) int { return len(reKinds.FindString(s)) }
+func readLead(s string) int  { return len(reLead.FindString(s)) }
+func readName(s string) int {
+	n := readKinds(s)
+	word := reNameWord.FindString(s[n:])
+	if word == "" || reNoName.MatchString(s[n:]) {
+		return n
+	}
+	if end := n + len(word); end+readKinds(s[end:]) == len(s) {
+		return len(s)
+	}
+	return n
+}
+
+// phrase is a part of a line that names something: the thing, and with NEAR,
+// ON and INSIDE its place.
+type phrase struct {
+	text   string
+	cut    int  // where something else stood in it, the value of a FILL, or 0
+	bare   int  // what its name is when it has no quotes
+	strict bool // no word but a kind may follow the name
+}
+
+const (
+	bareWord      = iota // its first word
+	bareAll              // all of it
+	bareElsewhere        // nothing: what is named stands in the place, the button ON THE 'Login' panel
+	bareNever            // nothing: it has to stand in quotes
+)
+
+// targetPhrase is the phrase of an action that is all target, as targetPart
+// and parseTarget read it.
+func targetPhrase(rest string) phrase {
+	if extractFirstQuoted(rest[:qualifierStart(rest)]) == "" && extractFirstQuoted(rest) != "" {
+		return phrase{text: rest, bare: bareElsewhere}
+	}
+	return phrase{text: rest}
+}
+
+// checkPhrases is the error of an action with words that it does not read. They
+// were left out: CLICK 'Remove' in the footer clicked one in the page, CLICK
+// Sign in looked for "Sign" and found 'Sign up', and the second 'Edit' was the
+// first.
+func checkPhrases(said []phrase) error {
+	for _, p := range said {
+		text := strings.TrimRight(p.text, " \t.,;:!?")
+		masked := maskQuoted(text)
+		head := masked[:qualifierStart(masked)]
+		if _, end := quotedSpan(head); end == 0 {
+			from, to, hint := 0, len(head), ""
+			switch p.bare {
+			case bareAll:
+				to = 0
+			case bareElsewhere:
+				from = readLead(head)
+				hint = ": a name stands in quotes"
+			case bareNever:
+				hint = ": the text stands in quotes"
+			default:
+				name := strings.TrimLeft(stripPrefix(strings.TrimLeft(head, " "), targetLeads...), " ")
+				from = len(head) - len(name) + len(name[:strings.IndexAny(name+" ", " \t")])
+				from += readKinds(head[from:])
+				hint = ": a name of more than one word stands in quotes"
+			}
+			if unread := strings.Trim(text[from:to], " \t.,;:!?"); unread != "" {
+				if p.bare == bareWord {
+					unread = strings.Fields(unread)[0]
+				}
+				return fmt.Errorf("the step does not read %q%s", unread, hint)
+			}
+		}
+		after := readName
+		if p.strict {
+			after = readKinds
+		}
+		if from, to := unreadWords(masked, p.cut, readLead, after); from < to {
+			hint := "it does one thing to what it names in quotes, and NEAR, ON HEADER, ON FOOTER or INSIDE says where that is"
+			if p.strict {
+				hint = "it waits for 'text' to be visible, hidden, enabled or disabled, or to disappear, and NEAR, ON HEADER, ON FOOTER or INSIDE says where that is"
+			}
+			return fmt.Errorf("the step does not read %q; %s", text[from:to], hint)
+		}
+	}
+	return nil
+}
+
+// checkField is the error of a TYPE or a SELECT that names no field. They took
+// one themselves: TYPE 'x' typed into whichever field ranked first.
+func checkField(cmd Command) error {
+	if strings.TrimSpace(unquote(cmd.Target)) != "" {
+		return nil
+	}
+	switch cmd.Type {
+	case CmdType:
+		return fmt.Errorf("TYPE names no field: write TYPE %s into 'Email'", Quote(cmd.Value))
+	case CmdSelect:
+		return fmt.Errorf("SELECT names no list: write SELECT %s from 'Country'", Quote(cmd.Value))
+	}
+	return nil
+}
+
+// checkDrag is the error of a DRAG that does not name both its ends in full.
+// DRAG 'A' to 'B' named neither, and dragged whatever ranked first.
+func checkDrag(line string) error {
+	masked := maskQuoted(line)
+	if m := reDrag.FindStringSubmatch(masked); m != nil {
+		whole := true
+		for _, end := range m[1:] {
+			end = strings.TrimRight(end, " \t.,;:!?")
+			whole = whole && (!strings.ContainsAny(end, `'"`) || unquote(end) != end && !strings.ContainsAny(unquote(end), `'"`))
+		}
+		if whole {
+			return nil
+		}
+	}
+	return fmt.Errorf("DRAG reads DRAG 'one thing' and drop it into 'another', and no other words")
+}
+
+// checkComparison is the error of a comparison with words that are no part of
+// what it compares: a NOT, which was taken for text, so {x} not contains 'a'
+// held when x had an a; and a question about the page with an operator after
+// it, 'A' is present == true, which compared the question itself.
+func checkComparison(cond, masked string, op []int) error {
+	_, to := quotedSpan(cond)
+	if ask := reConditionAsks.FindStringIndex(masked); ask != nil && to > 0 && to < ask[0] && ask[0] < op[0] {
+		return fmt.Errorf("a condition does not read %q: %s is asked by itself", strings.TrimSpace(cond[op[0]:]), strings.TrimSpace(cond[:op[0]]))
+	}
+	left, right := strings.TrimSpace(cond[:op[0]]), strings.TrimRight(strings.TrimSpace(cond[op[1]:]), " \t.,;:!?")
+	unread, value := "", right
+	if m := reNotOperand.FindStringSubmatchIndex(maskQuoted(left)); m != nil && (m[2] >= 0) != (m[6] >= 0) {
+		if m[2] >= 0 {
+			unread = left[m[2]:m[3]]
+		} else {
+			unread = left[m[6]:m[7]]
+		}
+		left = left[m[4]:m[5]]
+	} else if m := reNotValue.FindStringSubmatchIndex(maskQuoted(right)); m != nil {
+		unread, value = right[:m[3]], strings.TrimSpace(right[m[3]:])
+	}
+	if unread == "" {
+		return nil // what a variable is compared with is free text
+	}
+	hint := "put what is for the opposite under ELSE"
+	switch strings.TrimSpace(masked[op[0]:op[1]]) {
+	case "==":
+		hint = fmt.Sprintf("for the opposite write %s != %s", left, value)
+	case "!=":
+		hint = fmt.Sprintf("for the opposite write %s == %s", left, value)
+	}
+	return fmt.Errorf("a condition does not read %q; %s", unread, hint)
+}
+
+// unreadInCondition is where a question about the page says what the engine
+// does not read, from and to equal when it reads all of it: a word for the
+// kind of thing, the quoted text, what is asked and the place. The rest was
+// left out: not 'A' exists held when A was there, and 'A' is present in the
+// basket wherever A was.
+func unreadInCondition(masked string, ask []int) (from, to int) {
+	cut := 0
+	if ask != nil {
+		masked, cut = masked[:ask[0]]+strings.Repeat(" ", ask[1]-ask[0])+masked[ask[1]:], ask[0]
+	}
+	kinds := func(s string) int { return len(reConditionKind.FindString(s)) }
+	return unreadWords(masked, cut, kinds, kinds)
+}
+
+// unreadWords is where a text with its quotes masked has words beside its first
+// quoted text that before and after do not read, or beside the label of a place.
+// cut is where something was taken out of it, and what is found ends there.
+func unreadWords(masked string, cut int, before, after func(string) int) (from, to int) {
+	// rest is the first of what reads leaves of masked[from:to].
+	rest := func(from, to int, reads func(string) int) (int, int) {
+		from += reads(masked[from:to])
+		text := strings.TrimLeft(masked[from:to], " \t.,;:!?")
+		from = to - len(text)
+		if from < cut && cut < to {
+			to = cut
+		}
+		return from, from + len(strings.TrimRight(masked[from:to], " \t.,;:!?"))
+	}
+	the := func(s string) int { return len(s) - len(stripPrefix(strings.TrimLeft(s, " "), "THE ")) }
+	none := func(string) int { return 0 }
+	// around reads the words on both sides of the first quoted text.
+	around := func(from, to int, before, after func(string) int) (int, int) {
+		open, end := quotedSpan(masked[from:to])
+		if end == 0 {
+			return 0, 0 // free text: NEAR Bob
+		}
+		if a, b := rest(from, from+open-1, before); a < b {
+			return a, b
+		}
+		return rest(from+end+1, to, after)
+	}
+
+	at := qualifierStart(masked)
+	if a, b := around(0, at, before, after); a < b {
+		return a, b
+	}
+	seen := map[string]bool{}
+	for at < len(masked) {
+		kw := ""
+		for _, q := range qualifierKeywords {
+			if len(masked)-at >= len(q) && strings.EqualFold(masked[at:at+len(q)], q) {
+				kw = q
+			}
+		}
+		from := at + len(kw)
+		to := from + qualifierStart(masked[from:])
+		if seen[kw] {
+			return at + 1, to // NEAR 'B' NEAR 'C': the first is the place
+		}
+		seen[kw], at = true, to
+		row := -1
+		if kw == " INSIDE " {
+			row = keywordIndex(masked[from:to], " WITH ")
+		}
+		if row >= 0 {
+			with := from + row + len(" WITH ")
+			if a, b := around(with, to, none, none); a < b {
+				return a, b
+			}
+			to = from + row
+			if n := len(masked[from:to]) - len(" ROW"); n >= 0 && strings.EqualFold(masked[from+n:to], " ROW") {
+				to = from + n
+			}
+		}
+		lead := the
+		if kw == " NEAR " {
+			lead = readLead
+		}
+		if a, b := around(from, to, lead, readName); a < b {
+			return a, b
+		}
+	}
+	return 0, 0
+}
+
+// checkQuestion is the error of a question about the page that is not read
+// whole.
+func checkQuestion(cond, masked string) error {
+	ask := reConditionAsks.FindStringIndex(masked)
+	from, to := unreadInCondition(masked, ask)
+	if from == to {
+		return nil
+	}
+	unread := cond[from:to]
+	what, negated := ConditionAsks(cond)
+	open, end := quotedSpan(cond)
+	if ask != nil && !negated && reConditionTurn.MatchString(masked[from:to]) {
+		var named []string
+		for _, word := range strings.Fields(cond[:open-1]) {
+			if reConditionKind.FindString(word) != "" {
+				named = append(named, word)
+			}
+		}
+		named = append(named, cond[open-1:end+1], map[string]string{"exists": "not exists", "present": "is NOT present"}[what])
+		return fmt.Errorf("a condition does not read %q; for the opposite write %s", unread, strings.Join(named, " "))
+	}
+	return fmt.Errorf("a condition does not read %q; it asks 'text' is [NOT] present or button 'name' [not] exists, with NEAR, ON or INSIDE for the place", unread)
+}
+
+// ConditionAsks is what a condition asks about the page, "exists" or
+// "present", and whether for its absence; "" when it asks neither. The words
+// were looked for one by one, and doesn’t exist, with a printed apostrophe, was
+// exists.
+func ConditionAsks(cond string) (what string, negated bool) {
+	ask := strings.ToLower(reConditionAsks.FindString(maskQuoted(cond)))
+	switch {
+	case strings.Contains(ask, "exist"):
+		what = "exists"
+	case ask != "":
+		what = "present"
+	}
+	return what, reConditionTurn.MatchString(ask)
+}
+
+// checkPageIs is the error of a VERIFY or a condition that the page is one,
+// with anything after its name. It was not read: the page is 'Basket' NEAR
+// 'Nobody', and 'Basket' and 'Zed' is present, held wherever Basket was open.
+func checkPageIs(s string) error {
+	_, to := quotedSpan(s)
+	if to == 0 {
+		return nil // no name; the step says so
+	}
+	if after := strings.Trim(s[to+1:], " \t.,;:!?"); after != "" {
+		return fmt.Errorf("the page is '…' ends at the name and does not read %q; ask anything else in a line of its own", after)
+	}
+	return nil
+}
+
+// ConditionWhere is where a condition that asks for a text or an element, 'X'
+// is [not] present or 'X' [not] exists, looks: its NEAR, ON and INSIDE, before
+// or after what it asks.
+func ConditionWhere(cond string) Command {
+	target := extractFirstQuoted(cond)
+	if m := reConditionAsks.FindStringIndex(maskQuoted(cond)); m != nil {
+		cond = cond[:m[0]] + " " + cond[m[1]:]
+	}
+	where := parseQualifiers(Command{Target: target}, strings.TrimRight(cond, " \t.,;:!?"))
+	where.Target = ""
+	return where
+}
+
+// checkCondition is the error of an IF, ELIF or WHILE that says where to look
+// and names no such place, or nothing to look for there.
+func checkCondition(cond string) error {
+	masked := maskQuoted(cond)
+	if reConditionPage.MatchString(masked) {
+		return checkPageIs(cond)
+	}
+	if second := secondQuestion(cond); second != "" {
+		return fmt.Errorf("a condition asks one thing and does not read %q; ask it in an IF of its own", second)
+	}
+	if op := reConditionCompare.FindStringIndex(masked); op != nil {
+		return checkComparison(cond, masked, op)
+	}
+	if m := reVerifyNowhere.FindStringIndex(masked); m != nil {
+		return fmt.Errorf("the condition names nothing to look by: %q", strings.TrimSpace(cond[m[0]:m[1]]))
+	}
+	where := ConditionWhere(cond)
+	if (where.NearAnchor != "" || where.InsideContainer != "") && extractFirstQuoted(cond[:qualifierStart(cond)]) == "" {
+		return fmt.Errorf("the condition needs the text it looks for in quotes before NEAR, ON or INSIDE: %q", cond)
+	}
+	if err := checkRegion(where); err != nil {
+		return err
+	}
+	return checkQuestion(cond, masked)
+}
+
+// withoutState is a VERIFY without its IS [NOT] and state, and without the full
+// stop a sentence may end with: what is left are its text and its qualifiers.
+// The state may stand after them, and 'X' ON HEADER is present looked ON
+// "header is present".
+func withoutState(rest string) string {
+	if m := reVerifyState.FindStringIndex(maskQuoted(rest)); m != nil {
+		rest = rest[:m[0]] + rest[m[1]:]
+	}
+	return strings.TrimRight(rest, " \t.,;:!?")
+}
 
 // extractVerifyText parses "that 'X' is [NOT] present/checked/visible/…".
 func extractVerifyText(rest string, negated *bool, state *string) string {
 	rest = stripPrefix(rest, "THAT ", "that ")
 	q := extractFirstQuoted(rest)
-	upper := strings.ToUpper(maskQuoted(rest))
+	upper := strings.Join(strings.Fields(strings.ToUpper(maskQuoted(rest))), " ")
 	if strings.Contains(upper, " IS NOT ") || strings.Contains(upper, " ARE NOT ") {
 		*negated = true
 	}
-	for _, st := range []string{"checked", "unchecked", "visible", "hidden", "enabled", "disabled", "selected", "disappear"} {
+	for _, st := range append([]string{"disappear"}, verifyStates...) {
 		stateToken := strings.ToUpper(st)
 		if strings.Contains(upper, " IS "+stateToken) ||
 			strings.Contains(upper, " IS NOT "+stateToken) ||
@@ -1751,6 +2472,13 @@ func unquote(s string) string {
 // "Spirituality" — CLICK passed on the wrong page, and VERIFY that 'It's …'
 // checked for "It" and passed on almost any page.
 func extractFirstQuoted(s string) string {
+	from, to := quotedSpan(s)
+	return s[from:to]
+}
+
+// quotedSpan is where the first quoted text of s begins and ends, without its
+// quotes; both are 0 when there is none.
+func quotedSpan(s string) (from, to int) {
 	b := []byte(s)
 	for i := 0; i < len(b); i++ {
 		q := b[i]
@@ -1762,12 +2490,12 @@ func extractFirstQuoted(s string) string {
 		}
 		for j := i + 1; j < len(b); j++ {
 			if b[j] == q && (j+1 == len(b) || !isWordByte(b[j+1])) {
-				return s[i+1 : j]
+				return i + 1, j
 			}
 		}
-		return ""
+		return 0, 0
 	}
-	return ""
+	return 0, 0
 }
 
 func splitShellTokens(s string) []string {
@@ -1927,6 +2655,10 @@ func isStepHeader(line, upper string) bool {
 // of every quoted span overwritten, so a keyword search cannot match inside a
 // label.
 func MaskQuoted(s string) string { return maskQuoted(s) }
+
+// IsWaitSeconds reports whether n is a time WAIT can wait: not negative, and
+// neither NaN nor infinite, which ParseFloat reads too — WAIT inf never ended.
+func IsWaitSeconds(n float64) bool { return n >= 0 && n <= 1e9 }
 
 // Quote writes s as a quoted text that the parser reads back as s: in single
 // quotes, or in double quotes when an apostrophe in s would end a

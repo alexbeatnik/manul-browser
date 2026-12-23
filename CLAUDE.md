@@ -49,7 +49,9 @@ Both browsers take eight to ten minutes, which is go test's default limit for a
 test binary: without `-timeout` the run is killed partway, every test so far
 passed, as 0.2.1's first CI run was. A single browser fits in it.
 A hunt that must fail says so with `# expect-fail: <text>`, and one whose PRINT
-output matters with `# expect-output: <text>`. Every hunt there was checked to
+output matters with `# expect-output: <text>`. `# config: {…}` gives it a
+`manul.config.json` of its own, and `# only: chromium` keeps it to one browser.
+Every hunt there was checked to
 fail on the engine before its fix — a fixture the old engine passes proves
 nothing. A bug found on a live site gets its smallest local page here.
 
@@ -143,6 +145,21 @@ sees it.
 without error for a host that does not resolve; the failure is the `errorText`
 field of the reply, and the tab is left on `chrome-error://`. Firefox fails the
 command itself. `cdp.Navigate` reads the field so both do.
+
+**`net::ERR_ABORTED` is not always a download.** It was let pass as one. An
+Electron view that refuses an address answers the same, and so does a 204;
+`isDownload` in the reply tells them apart, and the document still being the
+marked one tells a cancelled navigation from one another took over.
+
+**The first page a browser lists changes.** Once an Electron app has opened a
+second view, `/json/list` has it first in one run and second in the next. A
+run took the first page for each hunt file, so in two runs of four it moved
+to the other page halfway through the suite — and, with the trap above, its
+`NAVIGATE` passed there. It looked like a reconnect to the wrong target; there
+is no reconnect. `runSequential` keeps the tab id (`openTab`). For the same
+reason SWITCH TO TAB fails when two pages the hunt did not open have the title
+(`reachTab`), and does not take the first. A page in a browser context of its
+own (`isolated`) is not shown the browser's other pages at all.
 
 **Chrome refuses plain http on a fresh profile.** From Chrome 154 the
 HTTPS-First balanced mode turns itself on, and an http-only site answers
@@ -269,7 +286,9 @@ not reach as not run.
 took the rest of the line, ON and all. Every action that finds an element
 now passes its text through it, and a target or value ends at
 `qualifierStart`. An unquoted FILL value is all value: `with see you on
-Monday` must not become ON Monday.
+Monday` must not become ON Monday. A qualifier may also come after the last
+thing a line names: `EXTRACT 'Price' into {p} NEAR 'X'` set a variable called
+"p} NEAR 'X'". A command that has no use for one refuses it (`checkScroll`).
 
 **A connection shared by many lives as long as the browser, not as long as
 the first caller.** `bidi.Dial` ties the socket to the context it was given,
@@ -311,6 +330,27 @@ count (`pagejs.RequestWatchFunction`) is a preload script on every page,
 `Page.addScriptToEvaluateOnNewDocument` and `script.addPreloadScript`: an
 app that keeps the `fetch` it found at start-up, as ofetch does, never calls
 one replaced later, and installed at the first step the count saw nothing.
+
+**What the parser does not know, it must refuse.** `VERIFY that 'Error' does
+not exist` lost the words it did not know and passed on a page that showed
+"Error"; `VERIFY that Welcome is present`, with no quotes, looked for an empty
+text and passed everywhere; `PRESS ArowDown` took anything for a key's name, and
+Chromium answers a name it does not know with a keydown whose key is empty, and
+no error. A VERIFY is read whole when the hunt is read (`checkVerifyLine`), a
+key before anything is focused (`browser.KnownKey`), since it may come from a
+variable. Firefox refuses an unknown key itself. A new form of VERIFY goes into
+`checkVerifyLine` too, or it is an error.
+
+**Several elements carry one name, and one of them has the focus.** `is focused`
+asks the page what has the focus (`pagejs.Focused`) and then whether the target
+names it; ranking the target first and asking whether the winner is focused
+fails on the second of three 'Edit' buttons. Two ways to pass wrongly had to be
+shut: a focused dialog carries the text of every button in it, and 'Dune' is
+in "Dune: Part Two" as well as in "Dune 2 h 35 min", whose title is a `<b>` and
+so no element of the snapshot (`rankFocused`). With `focused_selector` the class
+alone decides, and it is often left behind: on the page under a card, in a menu
+that is closed (`focus_class.html`). What is not shown or is covered does not
+count.
 
 **A fixed pause is paid on every page.** CLICK slept 500 ms before its
 settle and FILL, PRESS, HOVER, SELECT, NAVIGATE and the other pointer actions
@@ -374,6 +414,36 @@ one text node begins against a word of the one before it, and `pageShows`
 counts a mark as a word start and reads the text without them; anything
 that shows the page text strips them (`glueMark`).
 
+Numbers are glued the same way: a '+10' beside a clock reads "+100:00 / 35:00",
+and the digit rule did not look at the mark, so '0:00 / 35:00' was not on the
+page and its `is NOT present` passed. Looking at it is not enough. The probe
+marks every place where the glued word stands, and a pager's `1` and `2` side
+by side would part each "12" on the page: 'Cart: 1' on "Cart: 12". A mark
+between two digits goes only where the text around it is the same too, and not
+between digits drawn one to an element with no gap (`glued_numbers.html`).
+
+**A text that is present somewhere is not present there.** `VERIFY that
+'Paid' is present INSIDE 'Orders' row with 'Bob'` was parsed, its INSIDE dropped,
+and Alice's row passed it; NEAR and ON the same. `verifyText`
+(`pkg/runtime/verify_where.go`) resolves the container, the row and the anchor
+on the snapshot and hands their registry ids to `scoped_text_probe.js`, which
+reads that place with the visible-text probe — one reader, so opacity, glue marks
+and shadow roots count the same. NEAR for a text cannot be a distance alone: the
+row above is as near as the row's own cells. It is the item the anchor is in,
+and 500 px only where there is none. A place that is missing is a third answer,
+not "absent": `is NOT present NEAR 'Nobody'` must not pass. A condition reads the
+same place (`readPlace`), and is false both ways when it is missing; WAIT FOR
+reads it too, and goes on waiting. What takes one element — an action, PRESS …
+ON, HIGHLIGHT, VERIFY VISUAL — is `qualified` instead, NEAR a preference there.
+
+**A container is not a candidate.** `INSIDE 'Path'` did not find `<nav
+aria-label="Path">`: the snapshot has no `<nav>`, `<form>`, `<table>` or list,
+and adding them as elements would let a `<main>` compete for every click and
+NEAR. The probe sends the named ones marked `is_container`, `loadSnapshot` takes
+them out into `rt.containers`, and `pickContainer` alone looks there. One named
+by the whole label comes first; a part of a name comes last, because a box with
+the label in its text is as good a match (`inside_landmarks.html`).
+
 **An empty query matches everything.** Pass 3 ranks the controls beside a
 caption with `""`, and `strings.Contains(x, "")` is true — every labelled field
 got the label bonus, and the zip-code field beat the quantity box under 'Qty.'.
@@ -388,6 +458,18 @@ skips the other headers of its row. A row's `<th>` captions the cell after it:
 on books.toscrape, `VERIFY 'Price (incl. tax)' field has text '£45.17'` read
 the header's own text. `pagejs.ValueBesideCaption` reads the value beside a
 caption, as EXTRACT does. `<dt>` is not in the snapshot at all.
+
+**A heading says the same words as the link to it.** Krok's lesson cards are
+one big `<a>` with an `<h3>`, and the page's `<h1>` carried the same title:
+two exact matches, neither of them an `<a>`, so the `link` hint scored both 0,
+document order took the `<h1>`, and the step passed with nothing opened. The
+probe sends `within` (the link or button an element is in) and
+`is_plain_text` (a heading or `<p>` nothing suggests can be clicked):
+`controlRank` breaks the tie, and a plain heading asked for as a link or a
+button is scored down, so a form titled "Sign in" loses to its button
+"Sign in →". The bonus is a tie-break and not a score on purpose: a `<span>`
+in a button that scores within 0.02 of it is collapsed into one candidate,
+and the span is kept.
 
 **A placeholder is not always the same placeholder.** Comfy's search box has
 no label, and the page types example searches into its placeholder a letter

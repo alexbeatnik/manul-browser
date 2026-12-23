@@ -58,6 +58,16 @@ describe('Page', () => {
     assert.deepEqual(calls[0], ['step', 'NAVIGATE to http://localhost:8000/shop.html']);
   });
 
+  it('quotes a text with an apostrophe so that it is read whole', async () => {
+    const { s, calls } = recorder();
+    const page = await new Login(s).shouldSee("The users' list");
+    await page.shouldNotSee("Can't");
+    assert.deepEqual(calls, [
+      ['step', `VERIFY that "The users' list" is present`],
+      ['step', `VERIFY that "Can't" is NOT present`],
+    ]);
+  });
+
   it("runs the page file's action with its variables", async () => {
     const { s, calls } = recorder();
     await new Login(s).use('SignIn', { user: 'ada', password: 'lovelace' });

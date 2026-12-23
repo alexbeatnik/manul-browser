@@ -14,9 +14,12 @@
 //
 // A hunt may carry these comment lines among its headers:
 //
-//	# expect-fail: <text>    the hunt must fail, and a failed step's error
-//	                         must contain <text>
+//	# expect-fail: <text>    the hunt must fail, and a failed step's error,
+//	                         or the error of reading the hunt, must contain
+//	                         <text>
 //	# expect-output: <text>  the run's output must contain <text> (for PRINT)
+//	# config: <json>         the manul.config.json the hunt runs with
+//	# only: <browser>        the hunt is for this browser alone
 //
 // In a hunt and in a page, @SITE@ is the origin serving testdata/site,
 // @CROSS@ another port of 127.0.0.1 serving the same files — cross-origin
@@ -77,7 +80,12 @@ func TestMain(m *testing.M) {
 }
 
 // origins are the three a fixture can name; see the package doc.
-type origins struct{ site, cross, xsite string }
+type origins struct {
+	site, cross, xsite string
+	// done hears of a page that asks for /done: one that does something by
+	// itself, saying it has. Nil where no page of the test does.
+	done chan struct{}
+}
 
 func (o *origins) replace(s string) string {
 	return strings.NewReplacer("@SITE@", o.site, "@CROSS@", o.cross, "@XSITE@", o.xsite).Replace(s)
@@ -109,6 +117,22 @@ func serve(t *testing.T, o *origins) string {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.Header().Set("Cache-Control", "public, max-age=3600")
 			_, _ = w.Write([]byte("real"))
+			return
+		}
+		if r.URL.Path == "/done" {
+			select {
+			case o.done <- struct{}{}:
+			default:
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		// An answer that is no page, for a NAVIGATE that goes nowhere; with
+		// ?ms=, after a while.
+		if r.URL.Path == "/nothing" {
+			ms, _ := strconv.Atoi(r.URL.Query().Get("ms"))
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if r.URL.Path == "/slow" {
@@ -152,6 +176,8 @@ func browsers() (names []string, required bool) {
 type expectations struct {
 	failWith string
 	output   []string
+	config   string
+	only     string
 }
 
 func readExpectations(src string) expectations {
@@ -163,6 +189,12 @@ func readExpectations(src string) expectations {
 		}
 		if v, ok := strings.CutPrefix(line, "# expect-output:"); ok {
 			e.output = append(e.output, strings.TrimSpace(v))
+		}
+		if v, ok := strings.CutPrefix(line, "# config:"); ok {
+			e.config = strings.TrimSpace(v)
+		}
+		if v, ok := strings.CutPrefix(line, "# only:"); ok {
+			e.only = strings.TrimSpace(v)
 		}
 	}
 	return e
@@ -214,11 +246,19 @@ func runHunt(t *testing.T, browser string, required bool, path string, o *origin
 	}
 	src := strings.ReplaceAll(o.replace(string(raw)), "@TESTDATA@", filepath.ToSlash(testdata))
 	want := readExpectations(src)
+	if want.only != "" && want.only != browser {
+		t.Skipf("the hunt is for %s alone", want.only)
+	}
 
 	dir := t.TempDir()
 	hunt := filepath.Join(dir, filepath.Base(path))
 	if err := os.WriteFile(hunt, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if want.config != "" {
+		if err := os.WriteFile(filepath.Join(dir, "manul.config.json"), []byte(want.config), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), huntTimeout)
@@ -236,6 +276,10 @@ func runHunt(t *testing.T, browser string, required bool, path string, o *origin
 	}
 	if ctx.Err() != nil {
 		t.Fatalf("hunt did not finish in %v\n%s", huntTimeout, logs)
+	}
+
+	if want.failWith != "" && strings.Contains(logs, "no hunt files could be parsed") && strings.Contains(logs, want.failWith) {
+		return // refused when it was read, before any step
 	}
 
 	var res huntResult

@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Shelves</title>
+<style>.badge { display: inline-block; width: 90px; height: 30px; background: #fd7 } .sold { background: #357 }</style></head>
+<body>
+  <header><input aria-label="Search" data-at="header"></header>
+  <main><p>Search <input aria-label="Search" data-at="main"></p></main>
+  <section aria-label="Basket">
+    <h2>Basket</h2>
+    <ul>
+      <li><strong>Manul Plush</strong> <span id="plush">Sold out</span> <input aria-label="Amount" data-at="plush"> <button>Remove</button></li>
+      <li><strong>Steppe Poster</strong> <span>In stock</span> <input aria-label="Amount" data-at="poster"> <button>Remove</button></li>
+    </ul>
+    <p><span class="badge" id="badge">Badge</span></p>
+  </section>
+  <section aria-label="Saved">
+    <h2>Saved</h2>
+    <ul>
+      <li><strong>Pallas Mug</strong> <span>Sold out</span> <input aria-label="Amount" data-at="mug"> <a href="#mug">Remove</a></li>
+    </ul>
+    <p><span class="badge">Badge</span></p>
+  </section>
+  <button onclick="setTimeout(() => { plush.textContent = 'In stock' }, 900)">Restock</button>
+  <button onclick="badge.classList.toggle('sold')">Repaint the basket</button>
+  <p id="keys">Keys:</p>
+  <script>
+    const plush = document.getElementById('plush'), badge = document.getElementById('badge');
+    document.addEventListener('keydown', e => {
+      document.getElementById('keys').append(' ' + (e.target.dataset.at || 'page') + '-' + e.key);
+    });
+  </script>
+</body>
+</html>

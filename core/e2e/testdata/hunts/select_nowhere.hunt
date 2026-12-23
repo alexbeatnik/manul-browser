@@ -1,0 +1,7 @@
+@title: SELECT says which list
+# expect-fail: line 6: SELECT names no list: write SELECT 'Kyiv' from 'Country'
+# It chose in a list that nobody named.
+STEP 1: Choose
+    NAVIGATE to @SITE@/action_words.html
+    SELECT 'Kyiv'
+DONE.

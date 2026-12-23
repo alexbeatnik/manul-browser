@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Files</title></head>
+<body>
+  <p id="log">Nothing yet</p>
+  <!-- Its text begins with 'Path' and it holds a 'Video' of its own. -->
+  <div><p>Path of the day</p><button data-says="the day's video">Video</button></div>
+  <!-- A button by the name of the <nav>, with an element in it. -->
+  <button aria-label="Path"><span>&#9776;</span></button>
+  <nav aria-label="Path"><button data-says="path to Disk">Disk</button> / <button data-says="path to Video">Video</button> / <b>Trips</b></nav>
+
+  <a href="#login"><span>Login</span></a>
+  <!-- form.children is the field of that name, not what the form holds. -->
+  <form aria-label="Login" style="display:contents" onsubmit="return false">
+    <label>Email <input name="login"></label><label>Children <input name="children"></label><button data-says="logged in">Send</button>
+  </form>
+  <form aria-label="Newsletter form" onsubmit="return false">
+    <label>Email <input name="news"></label><button data-says="subscribed">Send</button>
+  </form>
+
+  <table>
+    <caption>Orders</caption>
+    <tr><td>Alice</td><td>Paid</td><td><button data-says="Alice's order">Open</button></td></tr>
+    <tr><td>Bob</td><td>Due</td><td><button data-says="Bob's order">Open</button></td></tr>
+    <tr><th>Total</th><td>42</td></tr>
+  </table>
+  <table>
+    <caption>Refunds</caption>
+    <tr><td>Bob</td><td>Refused</td><td><button data-says="Bob's refund">Open</button></td></tr>
+    <tr><th>Total</th><td>7</td></tr>
+  </table>
+
+  <fieldset><legend>Delivery</legend><label><input type="checkbox" id="gift"> Gift wrap</label></fieldset>
+  <fieldset><legend>Returns</legend><label><input type="checkbox" checked> Gift wrap</label></fieldset>
+
+  <h2 id="recent">Recent</h2>
+  <ul aria-labelledby="recent"><li>trip.mp4</li></ul>
+  <article aria-label="Review"><p>Five stars</p></article>
+  <aside aria-label="Hints">Drag a file here</aside>
+
+  <!-- The section and the list in it have one name: the section is the larger. -->
+  <section aria-label="Trash">
+    <button data-says="trash emptied">Empty</button>
+    <ul aria-label="Trash"><li>old.mp4</li></ul>
+  </section>
+
+  <x-panel></x-panel>
+  <iframe src="@XSITE@/inside_landmarks_inner.html" width="400" height="120"></iframe>
+  <script>
+    document.addEventListener('click', e => {
+      const b = e.composedPath().find(n => n.dataset && n.dataset.says);
+      if (b) document.getElementById('log').textContent = 'Clicked: ' + b.dataset.says;
+    });
+    customElements.define('x-panel', class extends HTMLElement {
+      connectedCallback() {
+        this.attachShadow({mode: 'open'}).innerHTML =
+          '<h3 id="t">Storage</h3><main aria-labelledby="t"><p>12 GB free</p><button data-says="storage">Clean</button></main>';
+      }
+    });
+  </script>
+</body>
+</html>

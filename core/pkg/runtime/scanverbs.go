@@ -35,12 +35,16 @@ func (rt *Runtime) highlightTarget(ctx context.Context, cmd dsl.Command) error {
 	if err != nil {
 		return fmt.Errorf("HIGHLIGHT: %w", err)
 	}
+	elements, anchor, err := rt.qualified(ctx, rt.resolveQualifiers(cmd), elements)
+	if err != nil {
+		return fmt.Errorf("HIGHLIGHT: %w", err)
+	}
 
 	mode := string(cmd.InteractionMode)
 	if mode == "" {
 		mode = string(dsl.ModeNone)
 	}
-	ranked := scorer.Rank(target, cmd.TypeHint, mode, elements, 1, nil)
+	ranked := scorer.Rank(target, cmd.TypeHint, mode, elements, 1, anchor)
 	// Every element scores above zero on tag semantics alone, so the score
 	// cannot tell a resolved target from the best of a bad lot.
 	if len(ranked) == 0 || !scorer.MatchesQuery(target, &ranked[0].Element) {

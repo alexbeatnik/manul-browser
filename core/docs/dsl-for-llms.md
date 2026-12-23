@@ -15,7 +15,11 @@ scorer — **never** CSS/XPath. Always quote labels: `Click the 'Login' button`.
 1. `STEP` headers are numbered; action lines under them are **not**.
 2. 4-space indent under each `STEP`.
 3. Never hardcode data — declare `@var: {key} = value`, reference as `{key}`.
-4. Always follow `FILL`/`TYPE` with `VERIFY '<label>' has value "<expected>"`.
+4. One action a line, and only the words of its syntax: `CLICK 'X' in the footer`,
+   `CLICK the second 'X'`, `CLICK 'X' twice`, `FILL … and press Enter`, `CLICK Sign in`
+   without quotes and `SCROLL to 'X'` are errors when the hunt is read. Say where with
+   `NEAR '…'`, `INSIDE '…' [row with '…']`, `ON HEADER` or `ON FOOTER`.
+5. Always follow `FILL`/`TYPE` with `VERIFY '<label>' has value "<expected>"`.
 
 ## Verbs
 
@@ -26,19 +30,20 @@ scorer — **never** CSS/XPath. Always quote labels: `Click the 'Login' button`.
 | `DOUBLE_CLICK` | `DOUBLE CLICK the '<label>'` |
 | `RIGHT_CLICK` | `RIGHT CLICK the '<label>'` |
 | `FILL` | `Fill '<label>' with '<value>'` |
-| `TYPE` | `Type '<value>' into '<label>'` |
-| `SELECT` | `Select '<option>' from the '<label>' dropdown` |
+| `TYPE` | `Type '<value>' into '<label>'`; without `into` an error |
+| `SELECT` | `Select '<option>' from the '<label>' dropdown`; without `from` an error |
 | `CHECK` / `UNCHECK` | `Check the checkbox for '<label>'` |
 | `HOVER` | `Hover over the '<label>'` |
 | `DRAG` | `DRAG '<label>' and drop it into '<target>'` |
-| `PRESS` | `Press <key>` (e.g. `Press Enter`) |
+| `PRESS` | `Press <key>` (e.g. `Press Enter`); `Press ArrowDown 3 TIMES`; `Press Enter THEN Escape`; `Press Tab ON '<label>'`, which takes `NEAR`, `INSIDE`, `ON HEADER`, `ON FOOTER` |
 | `SCROLL` | `SCROLL down` / `up`, optionally `inside '<container>'` |
 | `UPLOAD_FILE` | `Upload '<path>' to '<label>'` |
 | `VERIFY` | `VERIFY '<label>' has value\|text "<expected>"` |
+| `VERIFY` (text, state) | `VERIFY that '<label>' is [NOT] present` — or `checked`, `unchecked`, `visible`, `hidden`, `enabled`, `disabled`, `selected`, `focused`. The label is always quoted; any other wording (`does not exist`, `isn't`, `exists`) is an error. `NEAR '…'`, `INSIDE '…' [row with '…']`, `ON HEADER` or `ON FOOTER` at the end says where to look; what it names must be on the page, for `NOT present` too |
 | `VERIFY_SOFT` | non-fatal `VERIFY` |
-| `EXTRACT` | `EXTRACT '<label>' into {var}` |
+| `EXTRACT` | `EXTRACT '<label>' into {var}`; `NEAR`, `INSIDE`, `ON HEADER`, `ON FOOTER` before `into` or after `{var}` |
 | `WAIT` | `WAIT <seconds>` |
-| `WAIT_FOR` | `Wait for '<label>' to be visible\|hidden` |
+| `WAIT_FOR` | `Wait for '<label>' to be visible\|hidden`; `NEAR`, `INSIDE`, `ON HEADER`, `ON FOOTER` say where, and what they name must be on the page |
 | `WAIT_FOR_RESPONSE` | `WAIT FOR RESPONSE <url-substr>` |
 | `SET` | `SET {var} = <value>` |
 | `PRINT` | `PRINT <text\|{var}>` |
@@ -51,9 +56,12 @@ scorer — **never** CSS/XPath. Always quote labels: `Click the 'Login' button`.
 | `REPEAT` | `REPEAT N TIMES:` | `END REPEAT` | `{i}` is a 0-based counter |
 | `FOR EACH` | `FOR EACH {x} IN {list}:` | `END FOR` | `{list}` is comma-separated |
 | `WHILE` | `WHILE <condition>:` | `END WHILE` | capped at 100 iterations |
-| `IF` | `IF <condition>:` + `ELIF`/`ELSE` | `END IF` | same grammar as `WHILE` |
+| `IF` | `IF <condition>:` + `ELIF`/`ELSE` | `END IF` | same grammar as `WHILE`; `'X' is [NOT] present` and `button 'X' [not] exists` take `NEAR`, `INSIDE`, `ON HEADER`, `ON FOOTER`, and are false both ways when the place is not on the page. One question each: `and` / `or` is an error, nest an `IF` or add an `ELIF`. Any word that is not in this grammar is an error too: write `'X' not exists`, never `not 'X' exists` |
 | `CALL` | `CALL <step-block>` | — | invoke a reusable `@script` block |
 | `USE` | `USE <blueprint>` | — | expand a blueprint |
+
+The lines of a block are indented under it, and that is what closes it. The End
+line is optional, at the indentation of the block's first line.
 
 ## Agent API result shapes
 

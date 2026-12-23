@@ -1,0 +1,20 @@
+@title: The buttons of a Samsung TV's remote
+# config: {"tv_keys": "samsung"}
+# only: chromium
+STEP 1: Buttons a keyboard has none of
+    NAVIGATE to @SITE@/tv_keys.html
+    PRESS MediaPlayPause
+    VERIFY that 'button: Play or pause' is present
+    PRESS ColorF0Red
+    VERIFY that 'button: Red' is present
+    PRESS MediaStop
+    VERIFY that 'button: Stop' is present
+    PRESS ChannelUp
+    VERIFY that 'button: Channel up' is present
+STEP 2: Samsung's own names, and a keyboard's keys
+    PRESS ArrowDown THEN Enter THEN Back
+    VERIFY that 'button: Down' is present
+    VERIFY that 'button: OK' is present
+    VERIFY that 'button: Back' is present
+    VERIFY that 'unknown' is NOT present
+DONE.

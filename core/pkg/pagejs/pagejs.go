@@ -13,6 +13,7 @@
 package pagejs
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -29,6 +30,17 @@ func Focus(id int, xpath string) string {
 
 // typedField selects the controls that take typed text.
 const typedField = `input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=image]):not([type=reset]):not([type=file]), textarea, select, [contenteditable]:not([contenteditable=false])`
+
+// jsText is text put into a script with %q. Go's own quoting writes an emoji
+// flag's or a control character as \U000e0067 or \a, which JavaScript reads as
+// the letters "U000e0067" and "a"; JSON's is a JavaScript string always.
+type jsText string
+
+// Format implements fmt.Formatter.
+func (s jsText) Format(f fmt.State, _ rune) {
+	b, _ := json.Marshal(string(s))
+	_, _ = f.Write(b)
+}
 
 // SetInputValue sets the value of an input element resolved by ID or XPath.
 // Uses the native HTMLInputElement/HTMLTextAreaElement value setter to
@@ -78,7 +90,17 @@ func SetInputValue(id int, xpath, value string) string {
 			}
 
 			if (nativeSetter) {
+				var before = el.value;
 				nativeSetter.call(el, %[3]q);
+				// A date or number field takes no value it cannot read and
+				// is left empty: '31.12.2026' for 2026-12-31. The step passed.
+				if (%[3]q !== '' && el.value === '' && el.tagName === 'INPUT' &&
+						/^(number|date|time|month|week|datetime-local)$/.test(el.type)) {
+					var format = {date: '2026-12-31', time: '23:59', month: '2026-12', week: '2026-W52',
+						'datetime-local': '2026-12-31T23:59', number: '1234.5'}[el.type];
+					nativeSetter.call(el, before);
+					throw new Error('a field of type ' + el.type + ' does not take ' + JSON.stringify(%[3]q) + '; it takes a value like ' + format);
+				}
 			} else if (el.isContentEditable) {
 				// A contenteditable has no value: assigning one creates a plain
 				// property and leaves the text as it was, so the step passed
@@ -111,7 +133,7 @@ func SetInputValue(id int, xpath, value string) string {
 			// step, not a fill that quietly did nothing.
 			throw new Error("Element not found");
 		}
-	`, id, xpath, value, typedField)
+	`, id, xpath, jsText(value), typedField)
 }
 
 // checkable is the JS that walks from a resolved element to the checkbox or
@@ -192,7 +214,7 @@ func CaptionedBox(id int, xpath, caption string) string {
 			node = node.parentElement || (node.parentNode && node.parentNode.host) || null;
 		}
 		return JSON.stringify({count: boxes.length, xpath: '/' + parts.join('/')});
-	})()`, id, xpath, caption)
+	})()`, id, xpath, jsText(caption))
 }
 
 // CheckedState reports the state of the checkbox, radio or ARIA-checkable
@@ -213,6 +235,99 @@ func CheckedState(id int, xpath string) string {
 		}
 		return JSON.stringify({found: false});
 	})()`, id, xpath, checkable)
+}
+
+// Focused reads what has the focus. Its completion value is a JSON string:
+// "on", the engine IDs of the elements that have it, and "ids", those and the
+// IDs of all that names them: what is inside one and in no control of its
+// own, and its labels. "named" are the engine IDs of the elements, focused or
+// not, that hold target as a text of its own among others: a card's title is a
+// <b>, which is no element of the snapshot, and the card's text goes on after
+// it. In that text 'Dune' is as much in "Dune: Part Two" as in "Dune".
+//
+// With no selector it is the browser's focus, followed into open shadow roots
+// and same-origin frames, and the option aria-activedescendant names. A
+// cross-origin frame that holds it answers "frame": true, and is asked itself
+// with inFrame set, when it answers only if the focus is in it. An app that
+// moves a class about instead of the focus, as apps for a TV do, gives the
+// selector: every element it matches that is shown and not covered has the
+// focus. Such a class often stays on the page under an open window, and in a
+// menu that is closed. A selector that is none answers {"error": …}.
+func Focused(selector, target string, inFrame bool) string {
+	return fmt.Sprintf(`(() => {
+		var selector = %s, target = %s, on = [], doc = document;
+		var control = 'a[href], button, input, select, textarea, option, summary, [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable=false])' +
+			'button link option tab menuitem menuitemcheckbox menuitemradio checkbox radio switch treeitem gridcell textbox combobox slider spinbutton'
+				.split(' ').map(function (r) { return ', [role=' + r + ']'; }).join('');
+		var up = function (n) { return n.parentElement || (n.getRootNode && n.getRootNode().host) || null; };
+		var holds = function (el, n) { for (; n; n = up(n)) if (n === el) return true; return false; };
+		if (selector) {
+			var shown = function (el) {
+				if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false;
+				if (typeof el.checkVisibility === 'function' && !el.checkVisibility({checkOpacity: true, opacityProperty: true, visibilityProperty: true})) return false;
+				if (getComputedStyle(el).pointerEvents === 'none') return true; // no point finds it, covered or not
+				var r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+				var top = document.elementFromPoint(x, y);
+				while (top && top.shadowRoot) {
+					var deeper = top.shadowRoot.elementFromPoint(x, y);
+					if (!deeper || deeper === top) break;
+					top = deeper;
+				}
+				return !top || holds(el, top) || holds(top, el);
+			};
+			try {
+				(function walk(root) {
+					root.querySelectorAll(selector).forEach(function (el) { if (shown(el)) on.push(el); });
+					root.querySelectorAll('*').forEach(function (el) { if (el.shadowRoot) walk(el.shadowRoot); });
+				})(document);
+			} catch (e) {
+				return JSON.stringify({error: String(e.message || e)});
+			}
+		} else {
+			if (%t && !document.hasFocus()) return JSON.stringify({});
+			var el;
+			for (;;) {
+				el = doc.activeElement;
+				while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+				if (!el || !/^I?FRAME$/.test(el.tagName)) break;
+				var inner = null;
+				try { inner = el.contentDocument; } catch (_) {}
+				if (!inner) return JSON.stringify({frame: true});
+				doc = inner;
+			}
+			if (el && el !== doc.documentElement && (el !== doc.body || el.isContentEditable)) {
+				on.push(el);
+				var option = el.getAttribute('aria-activedescendant');
+				option = option && el.getRootNode().getElementById(option);
+				if (option) on.push(option);
+			}
+		}
+		var ids = [];
+		var name = function (el) {
+			if (el.__manulId !== undefined) ids.push(el.__manulId);
+			[el].concat(el.shadowRoot || []).forEach(function (root) {
+				for (var i = 0; i < root.children.length; i++) if (!root.children[i].matches(control)) name(root.children[i]);
+			});
+		};
+		on.forEach(function (el) { name(el); if (el.labels) el.labels.forEach(name); });
+		var named = [], fold = function (s) { return s.replace(/\s+/g, ' ').trim().toLowerCase(); };
+		var look = function (root) {
+			var texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+			while (texts.nextNode()) {
+				var n = texts.currentNode;
+				if (fold(n.nodeValue) !== target) continue;
+				for (n = n.parentElement || root.host; n && n.__manulId === undefined; n = up(n));
+				if (n) named.push(n.__manulId);
+			}
+			root.querySelectorAll('*').forEach(function (el) { if (el.shadowRoot) look(el.shadowRoot); });
+		};
+		target = fold(target);
+		if (target) {
+			look(document);
+			if (doc !== document) look(doc);
+		}
+		return JSON.stringify({ids: ids, named: named, on: on.map(function (el) { return el.__manulId === undefined ? -1 : el.__manulId; })});
+	})()`, jsText(selector), jsText(target), inFrame)
 }
 
 // SetChecked sets the checked state of a checkbox, radio or ARIA-checkable
@@ -444,7 +559,7 @@ func SelectOption(id int, xpath, value string) string {
 		el.dispatchEvent(new Event("input", { bubbles: true }));
 		el.dispatchEvent(new Event("change", { bubbles: true }));
 		return JSON.stringify({ matched: true, value: hit.value, options: options });
-	})()`, xpath, value, id)
+	})()`, xpath, jsText(value), id)
 }
 
 // FileInput resolves the file input associated with the element at ID or XPath
@@ -674,6 +789,9 @@ const ClearSelection = `(window.getSelection && window.getSelection().removeAllR
 
 // MarkDocument marks the document open now, for DocumentReplaced.
 const MarkDocument = `window.__manulNavFrom = true`
+
+// DocumentMarked is true while the document MarkDocument marked is the one open.
+const DocumentMarked = `(window.__manulNavFrom === true)`
 
 // DocumentReplaced is true once the document MarkDocument marked has given
 // way to another, or to one still loading.

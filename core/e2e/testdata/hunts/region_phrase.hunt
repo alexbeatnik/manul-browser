@@ -1,0 +1,9 @@
+@title: A target written after ON is a target and not a region
+# expect-output: the panel was pressed
+STEP 1: Click
+    NAVIGATE to @SITE@/region_phrase.html
+    CLICK the button ON THE 'Login' panel
+    CLICK the 'Sign in' button on the page
+    IF 'Pressed: Login, Sign in' is present on the page:
+        PRINT 'the panel was pressed'
+DONE.

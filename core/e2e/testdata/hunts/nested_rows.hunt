@@ -1,0 +1,6 @@
+@title: INSIDE a row is the row that holds the text, not the layout table around it
+STEP 1: A table inside a layout table
+    NAVIGATE to @SITE@/nested_rows.html
+    CLICK the 'Delete' button INSIDE 'Users' row with 'Bob'
+    VERIFY that 'deleted Bob' is present
+DONE.

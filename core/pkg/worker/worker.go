@@ -64,9 +64,8 @@ type Options struct {
 	// and Release() on Close.
 	Allocator *PortAllocator
 
-	// LaunchOptions overrides launch flags. Port is always overridden: Firefox
-	// gets the port from Allocator.Acquire(), Chromium gets 0 and picks a free
-	// one itself. UserDataDir is left empty (per-worker temp dir).
+	// LaunchOptions overrides launch flags. Port is always 0: the browser takes
+	// a free one itself and reports it. UserDataDir is left empty (per-worker temp dir).
 	LaunchOptions browser.LaunchOptions
 }
 
@@ -82,7 +81,7 @@ func NewWorker(ctx context.Context, opts Options) (*Worker, error) {
 		return nil, fmt.Errorf("worker: acquire port: %w", err)
 	}
 
-	launchOpts := workerLaunchOptions(opts, port)
+	launchOpts := workerLaunchOptions(opts)
 	proc, err := browser.Launch(ctx, launchOpts)
 	if err != nil {
 		opts.Allocator.Release(port)
@@ -130,9 +129,8 @@ func NewWorker(ctx context.Context, opts Options) (*Worker, error) {
 	}, nil
 }
 
-// workerLaunchOptions resolves what a Worker launches its browser with. port
-// is the one acquired from the allocator.
-func workerLaunchOptions(opts Options, port int) browser.LaunchOptions {
+// workerLaunchOptions resolves what a Worker launches its browser with.
+func workerLaunchOptions(opts Options) browser.LaunchOptions {
 	launchOpts := opts.LaunchOptions
 	// If the engine config requests headless, force it on every worker;
 	// callers can still set LaunchOptions.Headless directly.
@@ -146,12 +144,10 @@ func workerLaunchOptions(opts Options, port int) browser.LaunchOptions {
 		launchOpts.Locale = opts.Config.Locale
 	}
 	launchOpts.PlayAudio = launchOpts.PlayAudio || !opts.Config.MuteAudio
-	// Chromium is asked for a free port and reports the one it took; only
-	// Firefox has to be told which to listen on.
+	// The browser takes a free port and reports it. Firefox was told the one
+	// the allocator had found free, which another run could take in between;
+	// this one then spoke to the other's Firefox and was refused a session.
 	launchOpts.Port = 0
-	if engine, _ := browser.NormalizeEngine(launchOpts.Browser); engine == browser.EngineFirefox {
-		launchOpts.Port = port
-	}
 	return launchOpts
 }
 

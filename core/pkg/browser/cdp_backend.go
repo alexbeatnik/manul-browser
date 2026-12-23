@@ -4,6 +4,7 @@ package browser
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -139,7 +140,7 @@ func (b *CDPBrowser) IsolatedPage(ctx context.Context) (Page, error) {
 		release()
 		return nil, err
 	}
-	page.release = release
+	page.release, page.isolated = release, true
 	return page, nil
 }
 
@@ -226,6 +227,25 @@ func (b *CDPBrowser) targetWSURL(ctx context.Context, targetID string) (string, 
 	}
 }
 
+// PageByID attaches to the page target with the given id.
+func (b *CDPBrowser) PageByID(ctx context.Context, id string) (Page, error) {
+	targets, err := cdp.ListTargets(ctx, b.endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("browser: list targets: %w", err)
+	}
+	for _, t := range targets {
+		if t.ID != id {
+			continue
+		}
+		conn, err := cdp.DialTarget(ctx, t.WSURL)
+		if err != nil {
+			return nil, fmt.Errorf("browser: dial target %q: %w", t.WSURL, err)
+		}
+		return newCDPPage(ctx, conn)
+	}
+	return nil, fmt.Errorf("browser: no page target %s (found %d targets)", id, len(targets))
+}
+
 // CloseTarget closes a tab by target ID via the browser-level connection.
 func (b *CDPBrowser) CloseTarget(ctx context.Context, targetID string) error {
 	browserWS, err := cdp.BrowserWSURL(ctx, b.endpoint)
@@ -257,6 +277,9 @@ type CDPPage struct {
 	// release, when set, disposes of what the page was opened in: the
 	// browser context of an IsolatedPage.
 	release func()
+	// isolated is set on an IsolatedPage and on the tabs attached from it:
+	// the browser's other pages are not theirs to reach (OtherTabs).
+	isolated bool
 }
 
 // ensureTracker lazily enables the Page/Runtime domains and starts tracking
@@ -501,15 +524,16 @@ func (p *CDPPage) Navigate(ctx context.Context, url string) error {
 	// is known by the mark it does not have. A failed mark — no document to
 	// evaluate in yet — leaves readyState alone to go by.
 	_, _ = cdp.Evaluate(ctx, p.conn, pagejs.MarkDocument)
-	if err := cdp.Navigate(ctx, p.conn, url); err != nil {
-		return err
+	navErr := cdp.Navigate(ctx, p.conn, url)
+	if navErr != nil && !errors.Is(navErr, cdp.ErrNavigationAborted) {
+		return navErr
 	}
 
 	// Two-phase wait to avoid the "stale readyState" race condition:
 	// Phase 1 — wait for the marked document to be gone. It waited for
 	// readyState to leave "complete", which a page that loads at once never
 	// shows: every NAVIGATE to a fast page sat out the whole 500 ms. The cap
-	// stays for navigations that keep the document (an anchor, a 204).
+	// stays for navigations that keep the document (an anchor, a download).
 	phase1Deadline := time.Now().Add(500 * time.Millisecond)
 	const poll = 10 * time.Millisecond
 	for time.Now().Before(phase1Deadline) {
@@ -526,6 +550,18 @@ func (p *CDPPage) Navigate(ctx context.Context, url string) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(poll):
+		}
+	}
+
+	// Cancelled, with the same document still open: nothing was navigated.
+	// It passed, and a hunt sent to an address an Electron app's inner view
+	// refuses went on on the page it was on (found testing Krok). When the
+	// document did change, another navigation took this one's place, and that
+	// is the one to wait for.
+	if navErr != nil {
+		if same, _ := cdp.Evaluate(ctx, p.conn, pagejs.DocumentMarked); same == true {
+			at, _ := p.CurrentURL(ctx)
+			return fmt.Errorf("%w: it was cancelled, and the page open is still %.120s", navErr, at)
 		}
 	}
 
@@ -705,11 +741,16 @@ func (p *CDPPage) GetElementCenter(ctx context.Context, id int, xpath string) (f
 }
 
 func (p *CDPPage) DispatchKey(ctx context.Context, key string, modifiers int) error {
+	return p.DispatchKeyCode(ctx, key, keyToVirtualCode(normalizeKeyName(key)), modifiers)
+}
+
+// DispatchKeyCode implements KeyCoder.
+func (p *CDPPage) DispatchKeyCode(ctx context.Context, key string, keyCode, modifiers int) error {
 	key = normalizeKeyName(key)
 	params := cdp.KeyEventParams{
 		Key:                   key,
 		Code:                  keyToCode(key),
-		WindowsVirtualKeyCode: keyToVirtualCode(key),
+		WindowsVirtualKeyCode: keyCode,
 		Modifiers:             modifiers,
 	}
 	// Character-producing keys must carry text on keyDown: Chrome treats a
@@ -735,7 +776,8 @@ func (p *CDPPage) DispatchKey(ctx context.Context, key string, modifiers int) er
 
 // normalizeKeyName maps the spellings agents/LLMs actually emit ("enter",
 // "ESC", "Return", "space") to the canonical DOM KeyboardEvent.key values
-// Chrome expects. Unknown names pass through unchanged.
+// Chrome expects, and a name in any case to its own. Unknown names pass
+// through unchanged.
 func normalizeKeyName(key string) string {
 	switch strings.ToLower(strings.TrimSpace(key)) {
 	case "enter", "return":
@@ -767,7 +809,11 @@ func normalizeKeyName(key string) string {
 	case "pagedown", "page down":
 		return "PageDown"
 	}
-	return strings.TrimSpace(key)
+	key = strings.TrimSpace(key)
+	if name, ok := keyNames[strings.ToLower(key)]; ok {
+		return name
+	}
+	return key
 }
 
 // keyText returns the character a key produces ("" for non-printing keys).

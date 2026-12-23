@@ -228,6 +228,8 @@ func scanBiDiBanner(stderr io.ReadCloser, out chan<- string) {
 			out <- ws
 		}
 	}
+	// The scanner gives up on a line over its cap; the pipe is drained still.
+	_, _ = io.Copy(io.Discard, stderr)
 }
 
 // parseBiDiBanner extracts the WebSocket URL from Firefox's startup banner,

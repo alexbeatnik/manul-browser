@@ -57,10 +57,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.2"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.2.2`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.3"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.2.3`). Bump this
 // together with the tag.
-const version = "0.2.2"
+const version = "0.2.3"
 
 // afterAllTimeout bounds the after-all hooks of a run that was interrupted
 // or has finished: they run whatever happened, but not for ever.
@@ -780,6 +780,37 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 		return page, err
 	}
 
+	// openTab opens the tab a hunt runs on when it gets none of its own: the
+	// one --target names, else the one the run began on while it is open,
+	// else the first. Each hunt took the first, and an app lists its pages
+	// in an order of its own: an Electron app that opened a second view had
+	// that one first, and the next hunts ran on it (found testing Krok).
+	tab := ""
+	openTab := func() (browser.Page, error) {
+		page, err := openPage(func(b browser.Backend) (browser.Page, error) {
+			if tabURLSubstr != "" {
+				return b.PageMatching(ctx, tabURLSubstr)
+			}
+			if tab != "" {
+				page, err := b.PageByID(ctx, tab)
+				if err == nil || browser.Unanswered(err) {
+					return page, err
+				}
+				logger.Warn("the page the run was on is gone, going on with the first one open: %v", err)
+			}
+			return b.FirstPage(ctx)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if t, ok := page.(browser.Tabbed); ok {
+			tab, _ = t.TabID(ctx)
+		}
+		at, _ := page.CurrentURL(ctx)
+		logger.Info("Page: %.120s (%s)", at, tab)
+		return page, nil
+	}
+
 	var totalFailed, notRun int
 	for i, hunt := range hunts {
 		if ctx.Err() != nil || unresponsive {
@@ -822,13 +853,9 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 
 		var page browser.Page
 		var err error
-		switch {
-		case isolated:
-			// Each attempt opens a page of its own, below.
-		case tabURLSubstr != "":
-			page, err = openPage(func(b browser.Backend) (browser.Page, error) { return b.PageMatching(ctx, tabURLSubstr) })
-		default:
-			page, err = openPage(func(b browser.Backend) (browser.Page, error) { return b.FirstPage(ctx) })
+		// An isolated run opens a page of its own for each attempt, below.
+		if !isolated {
+			page, err = openTab()
 		}
 		// Teardown for the group runs whether the hunt passed, failed or
 		// never got a page, and a failure here is reported without changing
@@ -848,9 +875,11 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 			continue
 		}
 		func() {
-			if page != nil {
-				defer page.Close()
-			}
+			defer func() {
+				if page != nil {
+					page.Close()
+				}
+			}()
 
 			// One pass per @data: row; a hunt without a data file is a single
 			// row with nothing in it.
@@ -888,6 +917,16 @@ func runSequential(ctx context.Context, cfg config.Config, hunts []*dsl.Hunt, op
 						}
 						defer fresh.Close()
 						on = fresh
+					} else if t, ok := page.(browser.Tabbed); ok && t.TabClosed(ctx) {
+						// The attempt or row before this one lost the
+						// connection, or closed the tab: every step of this
+						// one would fail on it the same way.
+						fresh, err := openTab()
+						if err != nil {
+							return nil, fmt.Errorf("open a page again for the hunt: %w", err)
+						}
+						page.Close()
+						page, on = fresh, fresh
 					}
 					rt := newRuntimeWithStreaming(cfg, on, logger, opts, gctx)
 					defer rt.Close()
@@ -1488,7 +1527,7 @@ func cmdRecord(args []string) error {
 	}
 	// Ctrl+C stops the recording and closes the browser and its profile,
 	// rather than killing the engine with them still there.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return record.Run(ctx, url, out, *headless, *browserType)
 }
@@ -1524,7 +1563,10 @@ func cmdScan(args []string) error {
 		return perr
 	}
 
-	ctx := context.Background()
+	// Ctrl+C closes the browser the scan launched, as for record: it is in a
+	// process group of its own, and was left running.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	// CDP path: probe an existing Chrome's current page. Used by external
 	// drivers (e.g. OS-Manul) that own the browser lifecycle. URL arg is
@@ -1692,12 +1734,15 @@ Core Flags:
   --browser ENGINE    Browser engine: chromium (CDP, default) or firefox (WebDriver BiDi)
   --cdp URL           Connect to a running browser (skip auto-launch): http://host:port
                       for CDP, ws://host:port/session for WebDriver BiDi
+  --target SELECTOR   Tab to use in that browser: url=TEXT takes the most recently
+                      active one whose URL contains TEXT
   --user-data-dir DIR Browser profile directory (default: unique temp dir per run)
   --headless          Run the browser in headless mode
   --isolate=false     Share one tab, its cookies and storage across the run's hunts
                       (default: each run of a hunt gets a browser context of its own)
   --verbose           Enable verbose debug logging
   --json              Output structured JSON result to stdout
+  --jsonl             Stream each step as a JSON line, then the result, to stdout
   --timeout DURATION  Per-command timeout (default: 5s)
   --tags TAGS         Filter hunt files by tags (comma-separated)
   --var NAME=VALUE    Set {NAME} for every hunt, over its @var (repeatable;
@@ -1710,6 +1755,11 @@ Core Flags:
   --executable-path   Absolute path to a custom browser or Electron app executable
   --channel           Browser channel to launch (chrome, chrome-beta, chromium, msedge,
                       firefox, firefox-esr, firefox-dev, firefox-nightly)
+  --locale TAG        Language the browser uses and asks pages for (default: en-US)
+  --hooks FILE        Hook script (.py, .js or an executable) with custom controls,
+                      CALL HOST handlers and suite hooks
+  --debug             Pause before each step
+  --version           Show the engine version and exit
 
 Daemon Flags:
   --headless          Run browser in headless mode
@@ -1720,6 +1770,7 @@ Daemon Flags:
 Compatibility Flags:
   --workers N         Parallel workers (default: 1)
   --break-lines L     Pause at specified line numbers (debugging)
+  --disable-cache     Probe the page afresh for every command, reusing no snapshot
 
 Examples:
   manul examples/saucedemo.hunt

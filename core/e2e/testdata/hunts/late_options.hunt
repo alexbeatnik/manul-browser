@@ -1,0 +1,6 @@
+@title: SELECT waits for an option as a step waits for its target
+STEP 1: The options come a second after the list opens
+    NAVIGATE to @SITE@/late_options.html
+    SELECT 'Lviv' from the 'City' dropdown
+    VERIFY that 'chosen Lviv' is present
+DONE.

@@ -28,6 +28,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -374,6 +375,20 @@ func (s *Session) ReadText(ctx context.Context, selector string) (string, error)
 	return sanitizeText(text), nil
 }
 
+// svgPath is a line of SVG path data: commands and numbers, no words.
+var svgPath = regexp.MustCompile(`^[Mm][\s\d.,+\-MLHVCSQTAZEmlhvcsqtaze]*[Zz]$`)
+
+// isASCII tells a base64 blob from text in a script that puts no spaces
+// between words: a Chinese or Thai paragraph was dropped as a blob.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
 // sanitizeText strips markup noise from page text so an LLM isn't drowned in
 // base64 blobs, data-* attribute dumps, or SVG path data. Mirrors the cleanup
 // consumers (e.g. OS-MANUL) previously hand-rolled around raw CDP text.
@@ -389,7 +404,7 @@ func sanitizeText(raw string) string {
 		}
 		// Base64 / data URIs.
 		if strings.HasPrefix(line, "data:image/") || strings.HasPrefix(line, "data:text/") ||
-			(len(line) > 80 && !strings.Contains(line, " ") && !strings.Contains(line, "-")) {
+			(len(line) > 80 && !strings.Contains(line, " ") && !strings.Contains(line, "-") && isASCII(line)) {
 			continue
 		}
 		// HTML attribute / framework noise.
@@ -397,8 +412,10 @@ func sanitizeText(raw string) string {
 			strings.HasPrefix(line, "jscontroller=") || strings.HasPrefix(line, "jsuid=") {
 			continue
 		}
-		// SVG path data (long M…Z command strings).
-		if strings.Contains(line, "M") && strings.Contains(line, "Z") && len(line) > 100 {
+		// SVG path data (long M…Z command strings), and nothing but: any
+		// paragraph with an M and a Z in it ("My week in New Zealand …") was
+		// taken for one and left out.
+		if len(line) > 100 && svgPath.MatchString(line) {
 			continue
 		}
 		// Drop consecutive duplicate lines (repeated nav/chrome text) so the

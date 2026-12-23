@@ -1,0 +1,18 @@
+@title: PRESS ON, HIGHLIGHT and VERIFY VISUAL take the element NEAR, ON and INSIDE point to
+# They were not read, and the first element with the label was taken.
+# expect-output: Highlighting "Remove" → <a>
+STEP 1: Keys
+    NAVIGATE to @SITE@/target_where.html
+    PRESS a ON 'Amount' INSIDE 'Saved'
+    PRESS b ON 'Amount' NEAR 'Steppe Poster' 2 TIMES THEN c
+    PRESS d ON the 'Search' field ON HEADER THEN e
+    VERIFY that 'Keys: mug-a poster-b poster-b poster-c header-d header-e' is present
+
+STEP 2: A border
+    HIGHLIGHT 'Remove' INSIDE 'Saved'
+
+STEP 3: The basket's badge changes, the saved one does not
+    REPEAT 2 TIMES:
+        VERIFY VISUAL 'Badge' INSIDE 'Saved'
+        CLICK the 'Repaint the basket' button
+DONE.

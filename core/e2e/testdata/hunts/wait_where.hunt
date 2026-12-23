@@ -1,0 +1,14 @@
+@title: WAIT FOR waits for what NEAR and INSIDE point to
+# They were not read. The first wait was over at once, for the poster is in
+# stock, and the second never was, for the mug is sold out.
+# expect-output: the plush was waited for
+STEP 1: Wait
+    NAVIGATE to @SITE@/target_where.html
+    CLICK the 'Restock' button
+    WAIT FOR 'In stock' NEAR 'Manul Plush' to be visible
+    IF 'In stock' is present NEAR 'Manul Plush':
+        PRINT 'the plush was waited for'
+    WAIT FOR 'Sold out' to disappear INSIDE 'Basket'
+    WAIT FOR 'Sold out' INSIDE 'Saved'
+    WAIT UNTIL 'Search' to be enabled ON HEADER
+DONE.

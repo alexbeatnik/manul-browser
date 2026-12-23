@@ -1,0 +1,7 @@
+@title: A failure says what has the focus
+# expect-fail: target 'Save' expected state focused, actual state not focused: the focus is on 'Email'
+STEP 1: Focus
+    NAVIGATE to @SITE@/focus.html
+    PRESS ArrowDown
+    VERIFY that 'Save' is focused
+DONE.

@@ -1,0 +1,7 @@
+@title: Which page is open has no place on it
+# expect-fail: line 6: the page is '…' ends at the name and does not read "NEAR 'Nobody'"
+# It passed: the page is Basket, and NEAR was not read.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    VERIFY that the page is 'Basket' NEAR 'Nobody'
+DONE.

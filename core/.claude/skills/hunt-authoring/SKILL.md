@@ -57,8 +57,10 @@ Example — the right way to click a per-row delete button:
 CLICK the 'Delete' button INSIDE 'Users' row with 'alice@example.com'
 ```
 
-NEVER write `CLICK the 4th 'Delete' button` — positional indexing is fragile
-and unsupported.
+NEVER write `CLICK the 4th 'Delete' button` — positional indexing is fragile,
+and an error when the hunt is read, as any word outside the syntax is:
+`CLICK 'Delete' in the footer`, `CLICK 'Add' twice`, `CLICK Sign in` without
+quotes.
 
 ## Control flow (when you need it)
 
@@ -99,6 +101,7 @@ set); a circular import is a parse error.
 
 - `VERIFY that 'X' is present` / `is NOT present`
 - `VERIFY that 'Checkbox' is checked`
+- `VERIFY that 'Email' is focused`
 - `VERIFY 'Email' field has value '...'` — for inputs
 - `VERIFY 'Heading' field has text '...'` — for text content
 - `VERIFY SOFTLY that '...' is present` — warning-only, hunt continues
@@ -112,6 +115,8 @@ PRESS Enter
 PRESS Escape
 PRESS Control+A
 PRESS Tab ON 'Username'    # fires key event on a specific element
+PRESS ArrowDown 3 TIMES    # waits for the page after each press
+PRESS Enter THEN Escape    # one right after the other
 ```
 
 ### Network wait
@@ -136,12 +141,13 @@ SWITCH TO TAB 'Checkout'
 ```
 
 1 is the tab the hunt began on; quoted text picks the first open tab whose
-title or URL contains it.
+title or URL contains it. In an attached app (`--cdp`) it also reaches a
+window or an embedded view the hunt did not open.
 
 ### Drag-and-drop and file upload
 
 ```hunt
-DRAG 'Card A' and drop onto 'Column B'
+DRAG 'Card A' and drop it into 'Column B'
 UPLOAD '/path/to/file.png' to 'Avatar Upload'
 ```
 

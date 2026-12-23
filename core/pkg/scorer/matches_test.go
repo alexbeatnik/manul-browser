@@ -119,3 +119,48 @@ func TestMatchesQuery_HalfTheWordsIsNotAMatch(t *testing.T) {
 		}
 	}
 }
+
+// Krok's page: the heading, and a card that is one big link whose own heading
+// says the same. Both are exact matches and neither is an <a>; the page's
+// heading came first in the document and got the click.
+func TestRank_WhatIsInAControlComesBeforeAHeadingWithTheSameWords(t *testing.T) {
+	el := func(id int, tag, within, xpath, text string) dom.ElementSnapshot {
+		e := dom.ElementSnapshot{ID: id, Tag: tag, Within: within, XPath: xpath, VisibleText: text, IsVisible: true,
+			IsPlainText: within == "" && tag == "h1"}
+		e.Normalize()
+		return e
+	}
+	page := []dom.ElementSnapshot{
+		el(1, "h1", "", "/html[1]/body[1]/h1[1]", "Перший тест"),
+		el(2, "div", "", "/html[1]/body[1]/div[1]", "Перший тест"),
+		el(3, "b", "button", "/html[1]/body[1]/button[1]/b[1]", "Перший тест"),
+		el(4, "h3", "link", "/html[1]/body[1]/a[1]/h3[1]", "Перший тест"),
+	}
+	for _, c := range []struct {
+		hint, mode string
+		want       int
+	}{
+		{"link", "clickable", 4},
+		{"button", "clickable", 3},
+		{"", "clickable", 3},
+		{"", "hover", 3},
+		// A step that only reads takes the first, as it did.
+		{"", "none", 1},
+	} {
+		if got := Rank("Перший тест", c.hint, c.mode, page, 5, nil)[0].Element.ID; got != c.want {
+			t.Errorf("hint %q, mode %q: element %d came first, want %d", c.hint, c.mode, got, c.want)
+		}
+	}
+
+	// A button that says more than the form's title, and the title alone.
+	form := []dom.ElementSnapshot{
+		el(1, "h1", "", "/html[1]/body[1]/h1[1]", "Sign in"),
+		el(2, "button", "button", "/html[1]/body[1]/button[1]", "Sign in →"),
+	}
+	if got := Rank("Sign in", "button", "clickable", form, 5, nil)[0].Element.ID; got != 2 {
+		t.Errorf("the form's title came before its button")
+	}
+	if got := Rank("Sign in", "button", "clickable", form[:1], 5, nil)[0].Explain.Score.Total; got < 0.15 {
+		t.Errorf("a title alone scored %.3f; it is still the only match there is", got)
+	}
+}

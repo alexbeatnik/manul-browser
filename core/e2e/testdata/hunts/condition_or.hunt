@@ -1,0 +1,8 @@
+@title: Nor for one of two
+# expect-fail: line 6: a condition asks one thing and does not read "or button 'Remove' exists"
+# It skipped the body, with a Remove button on the page.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    IF button 'Zed' exists or button 'Remove' exists:
+        PRINT 'right'
+DONE.

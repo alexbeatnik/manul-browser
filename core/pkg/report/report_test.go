@@ -27,6 +27,10 @@ func TestSanitizeFilename(t *testing.T) {
 		{"   ", "untitled"},
 		{"!!!###", "untitled"},
 		{"abc", "abc"},
+		{"Вхід: Їжак №1", "вхід_їжак_1"},
+		{"ログイン", "ログイン"},
+		{strings.Repeat("ї", 100), strings.Repeat("ї", 75)},
+		{"a" + strings.Repeat("ї", 100), "a" + strings.Repeat("ї", 74)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.in, func(t *testing.T) {

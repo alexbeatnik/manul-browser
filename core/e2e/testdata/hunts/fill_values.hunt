@@ -1,0 +1,8 @@
+@title: A value is typed as written, tag characters and all
+STEP 1: The flag of England is one emoji of seven code points
+    NAVIGATE to @SITE@/fill_values.html
+    FILL 'Team' field with '🏴󠁧󠁢󠁥󠁮󠁧󠁿'
+    VERIFY that 'code points: 7' is present
+    FILL 'Due date' field with '2026-12-31'
+    VERIFY 'Due date' field has value '2026-12-31'
+DONE.

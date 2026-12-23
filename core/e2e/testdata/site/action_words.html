@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Orders</title></head>
+<body>
+  <header><a href="#sign-up">Sign up</a> <a href="#sign-in">Sign in</a></header>
+  <section aria-label="Orders">
+    <h2>Orders</h2>
+    <ul>
+      <li><strong>Manul Plush</strong> <span>Sold out</span> <button>Remove</button></li>
+      <li><strong>Steppe Poster</strong> <span>In stock</span> <button>Remove</button></li>
+    </ul>
+  </section>
+  <form onsubmit="return false">
+    <label>Email <input id="email"></label>
+    <label>City <select id="city"><option>Lviv</option><option>Kyiv</option></select></label>
+    <label><input type="checkbox" id="news"> Newsletter</label>
+    <button type="button" id="add">Add one</button>
+  </form>
+  <p>Done: <output id="log">nothing</output></p>
+  <div id="a">Card A</div><div id="b">Column B</div>
+  <div style="height:3000px"></div>
+  <footer><p>Contact us</p></footer>
+  <script>
+    const log = t => { document.getElementById('log').textContent = t; };
+    document.querySelectorAll('li button').forEach(b => b.addEventListener('click', () => log('removed ' + b.closest('li').querySelector('strong').textContent)));
+    document.getElementById('add').addEventListener('click', () => log((+log.n || 0) + 1 + ' added', log.n = (log.n || 0) + 1));
+    document.querySelectorAll('header a').forEach(a => a.addEventListener('click', () => log('went to ' + a.textContent)));
+    document.getElementById('email').addEventListener('input', e => log('email ' + e.target.value));
+    document.getElementById('city').addEventListener('change', e => log('city ' + e.target.value));
+  </script>
+</body>
+</html>

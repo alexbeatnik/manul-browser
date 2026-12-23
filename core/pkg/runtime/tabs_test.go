@@ -21,6 +21,7 @@ type tabbedMock struct {
 	opens       map[int]*tabbedMock
 	closesAfter int
 	released    int
+	others      []browser.Tab
 }
 
 func (m *tabbedMock) OpenedTabs(ctx context.Context) ([]browser.Tab, error) {
@@ -32,6 +33,10 @@ func (m *tabbedMock) OpenedTabs(ctx context.Context) ([]browser.Tab, error) {
 	}
 	return out, nil
 }
+
+func (m *tabbedMock) OtherTabs(context.Context) ([]browser.Tab, error) { return m.others, nil }
+
+func (m *tabbedMock) TabID(context.Context) (string, error) { return m.id, nil }
 
 func (m *tabbedMock) AttachTab(ctx context.Context, id string) (browser.Page, error) {
 	return m.tabs[id], nil
@@ -128,6 +133,62 @@ func TestTabs_SwitchToTabByNumberAndByURL(t *testing.T) {
 	}
 	if len(front.Clicks) != 2 || len(product.Clicks) != 2 {
 		t.Errorf("front got %d clicks, product %d; want 2 and 2", len(front.Clicks), len(product.Clicks))
+	}
+}
+
+// A page the hunt did not open — a second window of the app the run attached
+// to, or a view embedded in its first — is gone to by its title, and back from.
+// What it had opened before the hunt came is not followed.
+func TestTabs_SwitchToAnotherPageOfTheBrowser(t *testing.T) {
+	old := &tabbedMock{id: "old", MockPage: &MockPage{URL: "https://shop.test/old"}}
+	shop := &tabbedMock{id: "shop", MockPage: &MockPage{
+		URL:      "https://shop.test/",
+		Elements: []dom.ElementSnapshot{regEl(1, "button", "Add to cart")},
+	}}
+	shop.opens = map[int]*tabbedMock{0: old}
+	shop.tabs = map[string]*tabbedMock{"old": old}
+	app := &tabbedMock{id: "app", MockPage: &MockPage{
+		URL:      "app://main/",
+		Elements: []dom.ElementSnapshot{regEl(1, "button", "Run")},
+	}}
+	app.tabs = map[string]*tabbedMock{"shop": shop}
+	app.others = []browser.Tab{{ID: "help", URL: "app://help/", Title: "Help"}, {ID: "shop", URL: shop.URL, Title: "The Shop"}}
+
+	src := "SWITCH TO TAB 'the shop'\n" +
+		"CLICK the 'Add to cart' button\n" +
+		"CLICK the 'Add to cart' button\n" +
+		"SWITCH TO TAB 'app://main'\n" +
+		"CLICK the 'Run' button\n" +
+		"SWITCH TO TAB 2\n" +
+		"CLICK the 'Add to cart' button\n"
+	if err := runOn(t, app, src); err != nil {
+		t.Fatal(err)
+	}
+	if len(shop.Clicks) != 3 || len(app.Clicks) != 1 {
+		t.Errorf("shop got %d clicks, app %d; want 3 and 1", len(shop.Clicks), len(app.Clicks))
+	}
+
+	// The page gone to is the hunt's now, and not one more in the browser.
+	err := runOn(t, app, "SWITCH TO TAB 'the shop'\nSWITCH TO TAB 1\nSWITCH TO TAB 'checkout'\n")
+	if err == nil || !strings.Contains(err.Error(), "(2 open, 1 more in the browser)") {
+		t.Errorf("a title no page has: got %v, want 2 open and 1 more", err)
+	}
+
+	// A data: page's URL is its source, and no word of that names it.
+	app.others = []browser.Tab{{ID: "view", URL: "data:text/html,<h1>Checkout</h1>", Title: "View"}}
+	if err := runOn(t, app, "SWITCH TO TAB 'checkout'\n"); err == nil || !strings.Contains(err.Error(), `no open tab has "checkout"`) {
+		t.Errorf("a word of a page's source: got %v, want no such tab", err)
+	}
+	if got := tabAddress("data:text/html;charset=utf-8,<h1>Checkout</h1>"); got != "data:text/html;charset=utf-8" {
+		t.Errorf("tabAddress = %q", got)
+	}
+
+	// The browser lists its pages in an order of its own, so the first of two
+	// is either of them.
+	app.others = append(app.others, browser.Tab{ID: "shop", URL: shop.URL, Title: "The Shop"}, browser.Tab{ID: "shop2", URL: "https://shop.test/2", Title: "The Shop"})
+	err = runOn(t, app, "SWITCH TO TAB 'The Shop'\n")
+	if err == nil || !strings.Contains(err.Error(), "2 pages of the browser") || !strings.Contains(err.Error(), "https://shop.test/2") {
+		t.Errorf("two pages with the title: got %v, want an error naming both", err)
 	}
 }
 

@@ -1,0 +1,7 @@
+@title: A step does not leave out which one
+# expect-fail: line 6: the step does not read "second"
+# It removed the first row.
+STEP 1: Take the second
+    NAVIGATE to @SITE@/action_words.html
+    CLICK the second 'Remove' button
+DONE.

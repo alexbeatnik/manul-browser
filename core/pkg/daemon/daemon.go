@@ -112,23 +112,28 @@ func keys(m map[string]int) []string {
 
 // NextRunDelay returns seconds until the next scheduled execution.
 func NextRunDelay(s *Schedule) time.Duration {
-	now := time.Now()
+	return nextRunDelay(s, time.Now())
+}
+
+// nextRunDelay counts days on the calendar, not as 24 hours: on the night the
+// clocks change, "daily at 09:00" ran at 08:00 or 10:00.
+func nextRunDelay(s *Schedule, now time.Time) time.Duration {
 	if s.IntervalSeconds > 0 {
 		return time.Duration(s.IntervalSeconds) * time.Second
 	}
 	if s.DailyAt != nil {
 		target := time.Date(now.Year(), now.Month(), now.Day(), s.DailyAt.Hour(), s.DailyAt.Minute(), 0, 0, now.Location())
 		if !target.After(now) {
-			target = target.Add(24 * time.Hour)
+			target = target.AddDate(0, 0, 1)
 		}
 		return target.Sub(now)
 	}
 	if s.WeeklyDay >= 0 {
 		daysAhead := (s.WeeklyDay - int(now.Weekday()) + 7) % 7
 		target := time.Date(now.Year(), now.Month(), now.Day(), s.WeeklyHour, s.WeeklyMinute, 0, 0, now.Location())
-		target = target.Add(time.Duration(daysAhead) * 24 * time.Hour)
+		target = target.AddDate(0, 0, daysAhead)
 		if !target.After(now) {
-			target = target.Add(7 * 24 * time.Hour)
+			target = target.AddDate(0, 0, 7)
 		}
 		return target.Sub(now)
 	}

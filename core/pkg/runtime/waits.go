@@ -31,6 +31,10 @@ const (
 // requested state, or the timeout expires.
 //
 // States: visible (the default), hidden / disappear, enabled, disabled.
+//
+// NEAR, ON and INSIDE say where the element stands, as they do for a VERIFY
+// that a text is present, and not which one is preferred: the nearest 'In
+// stock' to an item is another item's until its own appears.
 func (rt *Runtime) waitForElement(ctx context.Context, cmd dsl.Command) error {
 	target := rt.resolveVariables(cmd.Target)
 	if strings.TrimSpace(target) == "" {
@@ -52,6 +56,7 @@ func (rt *Runtime) waitForElement(ctx context.Context, cmd dsl.Command) error {
 
 	limit := rt.explicitWait()
 	deadline := time.Now().Add(limit)
+	cmd = rt.resolveQualifiers(cmd)
 	var lastErr error
 
 	for {
@@ -61,9 +66,8 @@ func (rt *Runtime) waitForElement(ctx context.Context, cmd dsl.Command) error {
 		rt.pollTick(ctx)
 
 		satisfied, err := rt.elementStateSatisfied(ctx, cmd, target, state)
-		if err != nil {
-			lastErr = err
-		} else if satisfied {
+		lastErr = err
+		if satisfied {
 			return nil
 		}
 
@@ -93,6 +97,17 @@ func (rt *Runtime) elementStateSatisfied(ctx context.Context, cmd dsl.Command, t
 	elements, err := rt.loadSnapshot(ctx)
 	if err != nil {
 		return false, err
+	}
+	if describeExtractScope(cmd) != "" {
+		there, missing, err := rt.readPlace(ctx, cmd)
+		if err != nil {
+			return false, err
+		}
+		if missing != nil {
+			// Nothing has disappeared from a place that is not there.
+			return false, missing
+		}
+		elements = there.among(elements)
 	}
 
 	mode := string(cmd.InteractionMode)

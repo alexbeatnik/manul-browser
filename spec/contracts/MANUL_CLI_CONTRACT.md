@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "generatedFrom": "cmd/manul :: main(), _run_hunt_file(), parse_hunt_file(), sync_main(); pkg/config :: _KEY_MAP, global config constants; pkg/scan :: scan_main(); pkg/record :: record_main(); pkg/daemon :: daemon_main()",
   "entryPoints": {
     "console_script": "manul",
@@ -34,7 +34,7 @@
     {
       "id": "scan",
       "syntax": "manul scan <URL> [--output <file>]",
-      "description": "Scan a URL for interactive elements and generate a draft .hunt file. An address without a scheme is opened over https; one with a scheme keeps it — file:///page.html, about: and data: included; until 0.2.0 https:// was put before anything not http, and file:///page.html became https://file:///page.html. The draft holds what a person can reach and read, as map does: nothing in an [inert] subtree, nothing behind an open modal, and no text set at font-size 0 in a label; until 0.2.0 it drafted steps for all three.",
+      "description": "Scan a URL for interactive elements and generate a draft .hunt file. An address without a scheme is opened over https; one with a scheme keeps it — file:///page.html, about: and data: included; until 0.2.0 https:// was put before anything not http, and file:///page.html became https://file:///page.html. The draft holds what a person can reach and read, as map does: nothing in an [inert] subtree, nothing behind an open modal, and no text set at font-size 0 in a label; until 0.2.0 it drafted steps for all three. Controls inside web components are drafted too, and Ctrl+C closes the browser it launched (since 0.2.3).",
       "positionalArgs": [
         {
           "name": "url",
@@ -271,7 +271,7 @@
       "minimum": 0,
       "configKey": "retries",
       "envVar": "MANUL_RETRIES",
-      "description": "Retry failed hunt files up to N times, sequentially or with --workers. Each attempt starts from a fresh runtime on the same page. A hunt that passes on a retry is marked 'flaky' (result fields flaky and attempts, run_history status 'flaky') and counts as passed; a data-driven hunt retries row by row. The daemon retries a scheduled hunt the same way, from retries / MANUL_RETRIES (until 0.2.0 it did not).",
+      "description": "Retry failed hunt files up to N times, sequentially or with --workers. Each attempt starts from a fresh runtime, in a browser context of its own or, where the run has none (--cdp, --user-data-dir), on the same page; a page that was closed or whose connection was lost is opened again, as a hunt's page is (until 0.2.2 every retry failed on it). A hunt that passes on a retry is marked 'flaky' (result fields flaky and attempts, run_history status 'flaky') and counts as passed; a data-driven hunt retries row by row. The daemon retries a scheduled hunt the same way, from retries / MANUL_RETRIES (until 0.2.0 it did not).",
       "appliesTo": ["run"]
     },
     {
@@ -302,7 +302,7 @@
       "default": false,
       "configKey": "explain_mode",
       "envVar": "MANUL_EXPLAIN",
-      "description": "Print detailed heuristic score breakdown for each element resolution. Passed false (--explain=false) it turns off what the config file or MANUL_* turned on; it could only turn it on until 0.1.9.",
+      "description": "Print detailed heuristic score breakdown for each element resolution, and which element it chose: its tag and role, the link or button it is inside, and the link's href. Passed false (--explain=false) it turns off what the config file or MANUL_* turned on; it could only turn it on until 0.1.9.",
       "appliesTo": ["run"]
     },
     {
@@ -352,7 +352,7 @@
       "default": null,
       "configKey": "cdp_endpoint",
       "envVar": "MANUL_CDP_ENDPOINT",
-      "description": "Attach to a running browser at this endpoint instead of launching one. The scheme selects the protocol: http://127.0.0.1:9222 is CDP/Chromium, ws://127.0.0.1:9222/session is WebDriver BiDi/Firefox (a bare ws://host:port, as Firefox prints it, gets /session appended).",
+      "description": "Attach to a running browser at this endpoint instead of launching one. The scheme selects the protocol: http://127.0.0.1:9222 is CDP/Chromium, ws://127.0.0.1:9222/session is WebDriver BiDi/Firefox (a bare ws://host:port, as Firefox prints it, gets /session appended). Without --target the first hunt of a run takes the first page the browser lists, and the ones after it stay on that page while it is open. The log of each hunt names its page by address and id ('Page: …'). Until 0.2.2 each hunt took the first page anew, and an Electron app that had opened a second view meanwhile could list that one first.",
       "appliesTo": ["run"]
     },
     {
@@ -362,7 +362,7 @@
       "default": null,
       "configKey": null,
       "envVar": null,
-      "description": "With --cdp, select the page whose URL contains the given substring (form: url=<substr>; the url= prefix is optional). Falls back to the first page.",
+      "description": "With --cdp, select the page whose URL contains the given substring (form: url=<substr>; the url= prefix is optional), for each hunt anew. When no page's does, the hunt is not run. Name the window with it when an app has several pages, as an Electron app with embedded views does.",
       "appliesTo": ["run"]
     },
     {
@@ -378,7 +378,7 @@
       "flag": "--help",
       "aliases": ["-h"],
       "type": "boolean",
-      "description": "Print usage information and exit. As the first argument (--help, -help, -h, or the word help) it prints the usage of every subcommand; until 0.2.0 --help and -h there were taken for flags of run and printed run's flags alone. After a subcommand it prints that subcommand's flags.",
+      "description": "Print usage information and exit. As the first argument (--help, -help, -h, or the word help) it prints the usage of every subcommand; until 0.2.0 --help and -h there were taken for flags of run and printed run's flags alone. It names every flag of run; 0.2.1 and 0.2.2 left out --jsonl, --hooks, --debug, --locale, --target, --disable-cache and --version. A program that asks which flags run takes reads manul run --help. After a subcommand it prints that subcommand's flags.",
       "appliesTo": ["run", "scan", "record", "daemon"]
     }
   ],
@@ -432,7 +432,7 @@
     {
       "id": "html_report",
       "path": "reports/report_<title>_<YYYYMMDD_HHMMSS>_<seq>.html",
-      "description": "Self-contained HTML report, one per hunt (one per row for a hunt with @data:). <seq> is a per-process counter, so parallel workers never overwrite each other.",
+      "description": "Self-contained HTML report, one per hunt (one per row for a hunt with @data:). <seq> is a per-process counter, so parallel workers never overwrite each other. <title> is the hunt's title in lower case with _ for spaces: letters and digits of any script, - and _, at most 150 bytes, or untitled. Until 0.2.3 only Latin letters were kept, and a longer title could make a name no file system takes.",
       "alwaysGenerated": false,
       "trigger": "--html-report flag or html_report config key"
     },

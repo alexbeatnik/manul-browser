@@ -1,0 +1,10 @@
+@title: VERIFY that a text is present INSIDE and NEAR what an iframe holds
+# The frame is of another site. What it shows is inside the section it is in.
+STEP 1: Look into the frame and around it
+    NAVIGATE to @SITE@/verify_where_frames.html
+    VERIFY that 'Card accepted' is present INSIDE 'Payment'
+    VERIFY that 'Card accepted' is NOT present INSIDE 'Notes'
+    VERIFY that 'Pending' is present INSIDE 'Invoices' row with 'Dave'
+    VERIFY that 'Settled' is NOT present INSIDE 'Invoices' row with 'Dave'
+    VERIFY that 'Settled' is NOT present NEAR 'Dave'
+DONE.

@@ -1,0 +1,7 @@
+@title: VERIFY does not leave out where
+# expect-fail: line 6: VERIFY does not understand "in the header"
+# It passed, with Contact us in the footer.
+STEP 1: Ask
+    NAVIGATE to @SITE@/action_words.html
+    VERIFY that 'Contact us' in the header is present
+DONE.

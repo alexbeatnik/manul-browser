@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "generatedFrom": "pkg/config :: Config, jsonConfig, Default(), Load(), applyJSONFile(), overrideFromEnv(); pkg/pages :: Registry.LookupPageName(); pkg/runtime :: ScopedVariables",
 
   "configFile": {
@@ -110,6 +110,22 @@
       "default": "en-US",
       "description": "Language a launched browser uses and asks pages for, as a BCP 47 tag. It sets navigator.language and the Accept-Language header, as the tag followed by its language alone (\"uk-UA\" asks for \"uk-UA,uk\"): --lang and --accept-lang for Chromium, intl.accept_languages and intl.locale.requested for Firefox. Empty is en-US. Left to themselves the two engines differ — headless Chrome asked for en-US, Firefox for the system's language — and the same hunt met a site in two languages. A browser that is attached to (--cdp) keeps its own.",
       "examples": ["en-US", "uk-UA", "de-DE"]
+    },
+    {
+      "key": "focused_selector",
+      "envVar": "MANUL_FOCUSED_SELECTOR",
+      "type": "string",
+      "default": "",
+      "description": "Since 0.2.3. CSS selector of what the app shows as focused, for VERIFY that '<text>' is focused. Empty asks the browser, which knows the element with the keyboard's focus. An app that moves a class about and leaves the browser's focus where it was, as apps for a TV do, gives that class. Every element the selector matches is focused, in iframes and open shadow roots too, unless it is not shown (display, visibility, opacity) or something else covers its middle: the class is often left behind on the page under an open window and in a menu that is closed. A selector the browser cannot read fails the VERIFY, naming the setting.",
+      "examples": [".focus", "[data-focused=true]"]
+    },
+    {
+      "key": "tv_keys",
+      "envVar": "MANUL_TV_KEYS",
+      "type": "string",
+      "default": "",
+      "description": "Since 0.2.3. The TV whose remote PRESS presses. With samsung a button of the remote reaches the page with the keyCode a Samsung TV sends, by which an app for the TV knows it, under the name in Samsung's Remote Control guide, in any case: MediaPlayPause 10252, MediaPlay 415, MediaPause 19, MediaStop 413, MediaRewind 412, MediaFastForward 417, MediaRecord 416, MediaTrackPrevious 10232, MediaTrackNext 10233, ColorF0Red 403, ColorF1Green 404, ColorF2Yellow 405, ColorF3Blue 406, ChannelUp 427, ChannelDown 428, ChannelList 10073, PreviousChannel 10190, VolumeUp 447, VolumeDown 448, VolumeMute 449, Back 10009, Exit 10182, Menu 18, Tools 10135, Info 457, Source 10072, Guide 458, Search 10225, Extra 10253, Caption 10221, E-Manual 10146, 3D 10199, PictureSize 10140, Soccer 10228, Teletext 10200, MTS 10195, Minus 189. The arrows, Enter and the digits have a keyboard's codes on the TV too, and every other key is a keyboard's. KeyboardEvent.key is the name where the browser knows it and empty where it does not. Chromium only: WebDriver BiDi has no way to say a keyCode, and on Firefox a PRESS of such a button fails with nothing pressed. Empty turns it off.",
+      "validation": "samsung, in any case, or empty; anything else is an error when the configuration is read."
     },
     {
       "key": "executable_path",

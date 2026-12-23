@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Keys</title>
+<!-- PRESS took any words for a key's name. Chromium sent the page a keydown
+     with an empty key, and the step passed. -->
+<ul id="log"></ul>
+<script>
+addEventListener('keydown', (e) => {
+  const li = document.createElement('li');
+  li.textContent = `pressed [${e.key}]`;
+  document.getElementById('log').append(li);
+});
+</script>

@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Focus</title>
+<!-- The arrow keys move the focus along the page. Tab would not do: Firefox on
+     a Mac skips buttons with it. -->
+<h1>Save</h1>
+<label for="email">Email</label> <input id="email" class="stop">
+<button class="stop">Save</button>
+<button class="stop">Save draft</button>
+<ul>
+  <li>First row <button class="stop">Edit</button></li>
+  <li>Second row <button class="stop">Edit</button></li>
+</ul>
+<div id="dialog" class="stop" tabindex="-1">Remove the post? <button>Remove</button></div>
+<label>City <input class="stop" role="combobox" aria-activedescendant="lviv"></label>
+<ul role="listbox"><li role="option" id="kyiv">Kyiv</li><li role="option" id="lviv">Lviv</li></ul>
+<p><button onclick="setTimeout(() => document.getElementById('late').focus(), 700)">Focus later</button> <input id="late" placeholder="Late field"></p>
+<x-box></x-box>
+<a class="stop" href="#krok">Krok <small>12 lessons</small></a> <a class="stop" href="#next">Krok: the next step <small>9 lessons</small></a>
+<iframe src="inner_focus.html" width="300" height="60"></iframe>
+<script>
+customElements.define('x-box', class extends HTMLElement {
+  connectedCallback() { this.attachShadow({mode: 'open'}).innerHTML = '<button><b>Shadow</b> button</button>'; }
+});
+const stops = [...document.querySelectorAll('.stop'), document.querySelector('x-box').shadowRoot.querySelector('button')];
+let at = -1;
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') stops[++at].focus();
+});
+</script>

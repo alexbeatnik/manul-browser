@@ -1,0 +1,7 @@
+@title: A step does one thing
+# expect-fail: line 6: the step does not read "and press Enter"
+# It filled the field and pressed nothing.
+STEP 1: Fill
+    NAVIGATE to @SITE@/action_words.html
+    FILL 'Email' field with 'a@b.c' and press Enter
+DONE.

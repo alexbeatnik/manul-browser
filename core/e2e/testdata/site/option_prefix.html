@@ -1,0 +1,6 @@
+<!doctype html><html><body><meta charset="utf-8">
+<div role="combobox" id="cb" tabindex="0" onclick="dropdown.style.display='block'">Choose</div>
+<div id="dropdown" style="display:none"><div class="option" onclick="pick(this)">Option 10</div><div class="option" onclick="pick(this)">Option 11</div></div>
+<p id="out">nothing</p>
+<script>function pick(e){ out.textContent = 'picked ' + e.textContent; }</script>
+</body></html>

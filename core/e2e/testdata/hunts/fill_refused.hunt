@@ -1,0 +1,6 @@
+@title: A date field that takes no such date fails the FILL
+# expect-fail: it takes a value like 2026-12-31
+STEP 1: A date the way a person writes it
+    NAVIGATE to @SITE@/fill_values.html
+    FILL 'Due date' field with '31.12.2026'
+DONE.

@@ -139,6 +139,24 @@ func (b *BiDiBrowser) PageMatching(ctx context.Context, urlSubstr string) (Page,
 	return nil, fmt.Errorf("browser: no page with URL containing %q (found %d contexts)", urlSubstr, len(contexts))
 }
 
+// PageByID attaches to the top-level context with the given id.
+func (b *BiDiBrowser) PageByID(ctx context.Context, id string) (Page, error) {
+	conn, err := sharedConn(ctx, b.endpoint)
+	if err != nil {
+		return nil, err
+	}
+	contexts, err := bidi.GetTree(ctx, conn, "")
+	if err != nil {
+		return nil, fmt.Errorf("browser: get context tree: %w", err)
+	}
+	for _, c := range contexts {
+		if c.ID == id {
+			return newBiDiPage(ctx, conn, id)
+		}
+	}
+	return nil, fmt.Errorf("browser: no page %s (found %d contexts)", id, len(contexts))
+}
+
 // NewPage opens a fresh blank tab.
 func (b *BiDiBrowser) NewPage(ctx context.Context) (Page, error) {
 	page, _, err := b.OpenTarget(ctx, "about:blank")
@@ -171,7 +189,7 @@ func (b *BiDiBrowser) IsolatedPage(ctx context.Context) (Page, error) {
 		release()
 		return nil, err
 	}
-	page.release = release
+	page.release, page.isolated = release, true
 	return page, nil
 }
 
@@ -239,6 +257,8 @@ type BiDiPage struct {
 	// release, when set, disposes of what the page was opened in: the user
 	// context of an IsolatedPage, with its tab.
 	release func()
+	// isolated: see CDPPage.
+	isolated bool
 }
 
 // Engine is the browser this page is in: Firefox, over WebDriver BiDi.

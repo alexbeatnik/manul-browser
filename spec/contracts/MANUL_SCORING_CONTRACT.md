@@ -9,7 +9,7 @@
 
 ```json
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "generatedFrom": "pkg/scorer/scorer.go :: DOMScorer, WEIGHTS, SCALE, score_elements(); pkg/dom (snapshot JS) :: SNAPSHOT_JS",
 
   "constants": {
@@ -35,7 +35,7 @@
       "6. _score_proximity() — contextual: NEAR (Euclidean), ON HEADER/FOOTER (region), INSIDE (subtree), default (xpath depth)",
       "7. _calculate_penalties() — disabled/hidden multipliers",
       "8. Final = (Σ weighted channels) × penalty × SCALE",
-      "9. Sort descending by score. On a tie a descendant ranks above its own ancestor, so a wrapper holding nothing but the target does not stand in for it; otherwise document order decides"
+      "9. Sort descending by score. On a tie in clickable or hover mode an element in a control of the kind the step names (within, below) comes first, then one in any control; next, a descendant ranks above its own ancestor, so a wrapper holding nothing but the target does not stand in for it; otherwise document order decides. Until 0.2.2 a page's <h1> outranked the <h3> of a link card with the same words, being first in the document, and CLICK the '…' link clicked the heading and passed"
     ],
     "contextualBoost": "When a contextual qualifier (NEAR/ON HEADER/ON FOOTER/INSIDE) is active AND has effective resolved data, proximity channel weight increases from 0.10 to 1.5."
   },
@@ -93,6 +93,7 @@
       "note": "Can be NEGATIVE for cross-mode penalties.",
       "signals": [
         { "signal": "Element type alignment with mode",  "boost": "0.05–0.30" },
+        { "signal": "A heading or a paragraph in no control (is_plain_text), asked for as a button or a link", "penalty": -0.50, "note": "Since 0.2.3. It puts 'Sign in' written as a form's title below the button 'Sign in →' when the step says button. With nothing better on the page the heading is still the winner." },
         { "signal": "Checkbox/radio mode match",          "boost": "positive alignment" },
         { "signal": "Checkbox/radio mode mismatch",       "penalty": -0.50, "scaledApprox": -53000, "note": "Ruthless penalty for non-checkbox when step says 'Check'" },
         { "signal": "File upload context alignment",      "boost": "positive" }
@@ -203,6 +204,10 @@
       { "key": "rect_bottom",         "type": "int",      "description": "Math.round(boundingClientRect.bottom)." },
       { "key": "rect_right",          "type": "int",      "description": "Math.round(boundingClientRect.right)." },
       { "key": "ancestors",           "type": "string[]", "description": "Recent ancestor tag names (up to 8 levels)." },
+      { "key": "within",              "type": "string",   "description": "The control the element is or is inside: 'link' (an <a> with no role, or role=link), 'button' (button, summary, role=button, menuitem or tab), or empty. The nearest one counts." },
+      { "key": "href",                "type": "string",   "description": "href of the link the element is or is inside, as written, cut at 200 characters. Read by --explain only." },
+      { "key": "is_plain_text",       "type": "boolean",  "description": "True for an <h1>–<h6> or <p> that nothing suggests can be clicked: in no control, label or [tabindex], with no onclick of its own and no pointer cursor." },
+      { "key": "is_container",        "type": "boolean",  "description": "Since 0.2.3. True for a named <nav>, <form>, <table>, <article>, <aside>, <main>, list, <fieldset>, <header> or <footer>, which is sent for INSIDE alone (MANUL_DSL_CONTRACT.md, inside_row) with id, xpath, tag, role, aria_label and label_text and nothing of its text. The runtime takes these out of the elements before anything is scored." },
       { "key": "frame_index",         "type": "int",      "description": "Index into Page.Frames (0 = main, omitted). Added by the Go snapshot, not by JS. Every in-page call about the element — typing, checking, measuring, highlighting — is evaluated in this frame." },
       { "key": "frame_url",           "type": "string",   "description": "URL of the element's frame, set by the Go snapshot for an element inside an iframe; informational." },
       { "key": "frame_name",          "type": "string",   "description": "Name of the element's frame as the backend reports it (CDP only; BiDi reports none); informational." }

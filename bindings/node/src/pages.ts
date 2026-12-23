@@ -40,6 +40,14 @@ export class StepFailed extends Error {
   }
 }
 
+/**
+ * A text in the quotes that hold it: in single ones, "the users' list" ends at
+ * the apostrophe, and the step looked for "the users".
+ */
+function quoted(text: string): string {
+  return text.includes("'") && !text.includes('"') ? `"${text}"` : `'${text}'`;
+}
+
 /** The part of a Session a page object uses. */
 export type PageSession = Pick<Session, 'step' | 'run' | 'setVars' | 'read'>;
 
@@ -114,11 +122,11 @@ export class Page {
   }
 
   shouldSee(...texts: string[]): Promise<this> {
-    return this.do(...texts.map((t) => `VERIFY that '${t}' is present`));
+    return this.do(...texts.map((t) => `VERIFY that ${quoted(t)} is present`));
   }
 
   shouldNotSee(...texts: string[]): Promise<this> {
-    return this.do(...texts.map((t) => `VERIFY that '${t}' is NOT present`));
+    return this.do(...texts.map((t) => `VERIFY that ${quoted(t)} is NOT present`));
   }
 
   /** Read one labelled value without a full page scan. */

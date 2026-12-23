@@ -1,0 +1,6 @@
+@title: A key that does not exist is not pressed
+# expect-fail: there is no key called "ArowDown"
+STEP 1: Press
+    NAVIGATE to @SITE@/keys.html
+    PRESS ArowDown 3 TIMES
+DONE.

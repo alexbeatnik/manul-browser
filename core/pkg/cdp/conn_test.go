@@ -473,10 +473,15 @@ func TestOnRequestPaused_HandsOverTheRequestAndFulfilsIt(t *testing.T) {
 // resolve passed, and the hunt carried on against chrome-error://.
 func TestNavigate_ReportsWhatChromeCouldNotLoad(t *testing.T) {
 	for reply, wantErr := range map[string]string{
-		`{"frameId":"F1","loaderId":"L1"}`:                                "",
-		`{"frameId":"F1","errorText":"net::ERR_NAME_NOT_RESOLVED"}`:       "net::ERR_NAME_NOT_RESOLVED",
-		`{"frameId":"F1","errorText":"net::ERR_CONNECTION_REFUSED"}`:      "net::ERR_CONNECTION_REFUSED",
-		`{"frameId":"F1","loaderId":"L1","errorText":"net::ERR_ABORTED"}`: "", // became a download; the page is as it was
+		`{"frameId":"F1","loaderId":"L1"}`:                           "",
+		`{"frameId":"F1","errorText":"net::ERR_NAME_NOT_RESOLVED"}`:  "net::ERR_NAME_NOT_RESOLVED",
+		`{"frameId":"F1","errorText":"net::ERR_CONNECTION_REFUSED"}`: "net::ERR_CONNECTION_REFUSED",
+		// Became a download, or a Chrome that does not say whether it did.
+		`{"frameId":"F1","loaderId":"L1","errorText":"net::ERR_ABORTED","isDownload":true}`: "",
+		`{"frameId":"F1","loaderId":"L1","errorText":"net::ERR_ABORTED"}`:                   "",
+		// The app refused it, or the server sent no page. It passed, with the
+		// page still where it was (found testing Krok).
+		`{"frameId":"F1","loaderId":"L1","errorText":"net::ERR_ABORTED","isDownload":false}`: "net::ERR_ABORTED",
 	} {
 		_, c, ctx := startScriptedCDP(t, map[string]string{"Page.navigate": reply})
 		err := Navigate(ctx, c, "https://example.test/")
@@ -546,6 +551,37 @@ func TestConn_ACallAfterTheBrowserWentAwaySaysTheConnectionClosed(t *testing.T) 
 	_, err = c.Call(ctx, "Runtime.evaluate", nil)
 	if err == nil || !strings.Contains(err.Error(), "cdp connection closed") {
 		t.Fatalf("want a closed connection, got %v", err)
+	}
+}
+
+// The error names why the browser let go of the connection. The read loop knew
+// and said nothing, and the call after it wrote to the dead socket: "use of
+// closed network connection" was all two lost runs of an Electron app left
+// behind (found testing Krok).
+func TestConn_AClosedConnectionSaysWhy(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseGoingAway, "the target is gone"), time.Now().Add(time.Second))
+		_ = conn.Close()
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := DialTarget(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+	<-c.ctx.Done()
+	_, err = c.Call(ctx, "Runtime.evaluate", nil)
+	if err == nil || !strings.Contains(err.Error(), "cdp connection closed") || !strings.Contains(err.Error(), "the target is gone") {
+		t.Fatalf("want a closed connection and why, got %v", err)
 	}
 }
 

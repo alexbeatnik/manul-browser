@@ -268,6 +268,37 @@ func TestConn_ACallAfterTheBrowserWentAwaySaysTheConnectionClosed(t *testing.T) 
 	}
 }
 
+// The error names why the browser let go of the connection. The read loop knew
+// and said nothing, and the call after it wrote to the dead socket: "use of
+// closed network connection" was all two lost runs of an Electron app left
+// behind (found testing Krok).
+func TestConn_AClosedConnectionSaysWhy(t *testing.T) {
+	upgrader := websocket.Upgrader{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseGoingAway, "the target is gone"), time.Now().Add(time.Second))
+		_ = conn.Close()
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.Close()
+	<-c.ctx.Done()
+	_, err = c.Call(ctx, "session.status", nil)
+	if err == nil || !strings.Contains(err.Error(), "bidi connection closed") || !strings.Contains(err.Error(), "the target is gone") {
+		t.Fatalf("want a closed connection and why, got %v", err)
+	}
+}
+
 // A browser that takes commands and never answers — a page stuck in a script,
 // or the browser hung. A call whose context has no deadline of its own waited
 // for ever: manul run sat more than seven minutes on a hung Chrome and wrote

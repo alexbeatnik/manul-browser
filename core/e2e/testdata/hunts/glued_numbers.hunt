@@ -1,0 +1,17 @@
+@title: Two numbers side by side are two numbers
+STEP 1: each is found, though innerText glues them
+    NAVIGATE to @SITE@/glued_numbers.html
+    VERIFY that '0:00 / 35:00' is present
+    VERIFY that '+10' is present
+    VERIFY that '8 cats' is present
+    VERIFY that '+30' is present
+    VERIFY that '2' is present
+STEP 2: a number is still whole everywhere else
+    VERIFY that 'Cart: 12 items' is present
+    VERIFY that 'Cart: 1' is NOT present
+    VERIFY that '2 items' is NOT present
+    VERIFY that '5:00' is NOT present
+STEP 3: and so is one drawn digit by digit
+    VERIFY that 'Score: 47' is present
+    VERIFY that 'Score: 4' is NOT present
+DONE.

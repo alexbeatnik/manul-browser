@@ -1,0 +1,7 @@
+@title: Another row's text is not in this row
+# expect-fail: 'Paid' is not present INSIDE "Bob" in the row with "Bob"
+# It passed: Alice's row says Paid.
+STEP 1: Check
+    NAVIGATE to @SITE@/verify_where.html
+    VERIFY that 'Paid' is present INSIDE 'Bob' row with 'Bob'
+DONE.

@@ -1,0 +1,13 @@
+<!doctype html><html><body><meta charset="utf-8">
+<style>#city { border: 1px solid #999; padding: 6px; width: 12em; cursor: pointer }</style>
+<!-- A drawn dropdown whose options come a second after it opens. -->
+<div id="city" role="combobox" aria-label="City" tabindex="0">Any city</div>
+<div id="list"></div>
+<p id="said">nothing chosen</p>
+<script>
+city.onclick = () => setTimeout(() => {
+  list.innerHTML = '<div role="option">Kyiv</div><div role="option">Lviv</div>';
+  for (const o of list.children) o.onclick = () => { said.textContent = 'chosen ' + o.textContent; list.innerHTML = ''; };
+}, 1000);
+</script>
+</body></html>

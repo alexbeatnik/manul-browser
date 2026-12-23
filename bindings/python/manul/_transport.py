@@ -78,7 +78,13 @@ class Transport:
         # invoke is answered with an error rather than left to hang.
         self.on_invoke: Any = None
 
-        self._read_ready()
+        try:
+            self._read_ready()
+        except BaseException:
+            # The caller gets no Transport to close, and an engine that was
+            # refused — it speaks another protocol — was left running.
+            self.close()
+            raise
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -285,8 +291,14 @@ class Transport:
         stdin = self._proc.stdin
         if stdin is None:
             raise ProtocolError("engine stdin is not available")
-        stdin.write(line + "\n")
-        stdin.flush()
+        try:
+            stdin.write(line + "\n")
+            stdin.flush()
+        except OSError as exc:
+            # A BrokenPipeError says nothing of the engine, and is no ManulError.
+            raise ProtocolError(
+                f"engine is gone (exit code {self._proc.poll()}): {exc}"
+            ) from exc
 
     def _readline(self) -> str | None:
         stdout = self._proc.stdout

@@ -30,6 +30,12 @@ var snapshotProbeJS string
 //go:embed visible_text_probe.js
 var visibleTextProbeJS string
 
+// scopedTextProbeJS reads the visible text of one part of the page: where a
+// VERIFY's NEAR, ON and INSIDE point.
+//
+//go:embed scoped_text_probe.js
+var scopedTextProbeJS string
+
 // xpathResolveProbeJS resolves an XPath and returns its current visibility state.
 //
 //go:embed xpath_probe.js
@@ -55,7 +61,14 @@ func BuildSnapshotProbe() string {
 // BuildVisibleTextProbe returns the lightweight visible-text probe JS string.
 // Used by VERIFY commands to check text presence without full element extraction.
 func BuildVisibleTextProbe() string {
-	return visibleTextProbeJS
+	return "(" + visibleTextProbeJS + ")(document)"
+}
+
+// BuildScopedTextProbe returns the probe that reads the same text of a part of
+// the page. It takes the scope: the registry ids of the container, the row's
+// text and the anchor, their labels, and the region.
+func BuildScopedTextProbe() string {
+	return "(scope) => (" + scopedTextProbeJS + ")(scope, " + visibleTextProbeJS + ")"
 }
 
 // BuildXPathProbe returns the XPath-resolve probe JS string.

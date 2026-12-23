@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Sign in</title></head>
+<body>
+  <main><button>Login</button> <button>Sign in</button> <p id="log">Pressed:</p></main>
+  <script>
+    const pressed = [];
+    document.addEventListener('click', e => {
+      if (e.target.tagName !== 'BUTTON') return;
+      pressed.push(e.target.textContent);
+      document.getElementById('log').textContent = 'Pressed: ' + pressed.join(', ');
+    });
+  </script>
+</body>
+</html>

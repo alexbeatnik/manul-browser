@@ -1,0 +1,6 @@
+@title: A page with no header shows nothing there, and does not say it is absent
+# expect-fail: no header found
+STEP 1: Check
+    NAVIGATE to @SITE@/verify_near_items.html
+    VERIFY that 'Nothing' is NOT present ON HEADER
+DONE.

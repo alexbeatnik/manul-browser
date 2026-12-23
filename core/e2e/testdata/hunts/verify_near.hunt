@@ -1,0 +1,7 @@
+@title: NEAR and INSIDE pick the box a state VERIFY asks about
+STEP 1: Two boxes of one name
+    NAVIGATE to @SITE@/verify_near.html
+    VERIFY that 'Save it' is checked NEAR 'Billing'
+    VERIFY that 'Save it' is checked INSIDE 'Billing' section
+    VERIFY that 'Save it' is NOT checked INSIDE 'Shipping' section
+DONE.

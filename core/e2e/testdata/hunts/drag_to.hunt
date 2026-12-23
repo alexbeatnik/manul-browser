@@ -1,0 +1,7 @@
+@title: DRAG needs both its ends
+# expect-fail: line 6: DRAG reads DRAG 'one thing' and drop it into 'another'
+# It dragged something else, with neither end read.
+STEP 1: Drag
+    NAVIGATE to @SITE@/action_words.html
+    DRAG 'Card A' to 'Column B'
+DONE.

@@ -26,7 +26,7 @@ pkg/browser         Browser/Page interfaces, CDP backend, Chrome process lifecyc
 pkg/runtime         DSL execution: probe → filter → score → resolve → act;
                     control flow, ScopedVariables, [SETUP]/[TEARDOWN], registries
 pkg/worker          Worker / WorkerPool / PortAllocator (parallel directory runs)
-pkg/dom             ElementSnapshot (37 normalized fields)
+pkg/dom             ElementSnapshot (40 normalized fields)
 pkg/heuristics      In-page JS probes (snapshot, visible-text, xpath, extract, page-text)
 pkg/scorer          Deterministic 4-channel scorer + contextual qualifiers
 pkg/dsl             .hunt parser, imports/@script aliases, command AST
@@ -281,6 +281,277 @@ creates the GitHub Release and tags `core/vX.Y.Z`; `publish.yml` builds the PyPI
 packages with `bindings/build-packages.sh`, smoke-tests each on its own platform, and
 uploads them. **That upload cannot be undone** — bump the version when the code on `main`
 is the code to ship. A push that leaves the version alone publishes nothing.
+
+---
+
+## 📜 Release Notes: 0.2.3
+
+Not released yet.
+
+**Changes a suite may notice**
+
+- A `NAVIGATE` the browser cancelled, leaving the page as it was, fails on
+  Chromium. It passed, and Firefox failed it already. A server that answers
+  204 is one; a download still passes.
+- `CLICK the '…' link` (or `button`) no longer takes a heading or a paragraph
+  when a link or a button carries the whole name among other words.
+- The hunts of one attached run (`--cdp`) stay on the page the run began on.
+  Each took the first page the browser listed.
+- `FILL` fails when a date, time or number field does not take the value:
+  `'31.12.2026'` where the field wants `2026-12-31`. The field was left empty
+  and the step passed.
+- A box ticked by `CHECK` stays as a later step left it. Every `CLICK` after a
+  `CHECK` put it back, so 'Clear all' cleared nothing.
+- `VERIFY that 'Save it' is checked NEAR 'Billing'` reads the box near
+  'Billing'. `NEAR`, `ON` and `INSIDE` were ignored there, and the first
+  'Save it' on the page answered.
+- `VERIFY that 'Paid' is present INSIDE 'Orders' row with 'Bob'` reads Bob's
+  row. After `present` and `NOT present`, `NEAR`, `ON HEADER`, `ON FOOTER` and
+  `INSIDE` were ignored and the text was looked for on the whole page, so a
+  line that has them may start to fail, and says what it read. `NEAR` reads the
+  item its anchor is in — a row, a list entry, a card, a dialog — or, where
+  there is none, 500 pixels around it. A container or an anchor that is not on
+  the page fails the step, `is NOT present` too. A container is found as an
+  action's `INSIDE` finds it.
+- `INSIDE` finds a `<nav>`, `<form>`, `<table>`, `<article>`, `<aside>`, `<main>`,
+  `<fieldset>`, `<header>`, `<footer>` or a list by its `aria-label`, by what
+  `aria-labelledby` points to, or by its `<caption>` or `<legend>`. It failed with
+  `inside container not found`, or took a box that had the label somewhere in its
+  text. One named by the whole label now comes before such a box, so a step that
+  worked in the box may no longer find what stands beside the named container.
+  No other command sees these elements, and `map` is as it was.
+- `ON` anything but `HEADER`, `FOOTER` or `THE PAGE` is an error when the hunt is
+  read, on an action, a `VERIFY` and a condition. It was taken for the whole
+  page: `CLICK 'Save' ON main` clicked whichever 'Save' ranked first. The label
+  in `CLICK the button ON THE 'Login' panel` is still the target.
+- `IF`, `ELIF` and `WHILE` look where `NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE`
+  point. They were ignored: `IF 'Late' is present NEAR 'Nobody'` ran its body
+  wherever the page said Late, so a hunt that has them may take another branch.
+  While the place is not on the page the condition is false, `is NOT present`
+  and `not exists` too, and the log names what is missing.
+- `WAIT FOR`, `HIGHLIGHT`, `VERIFY VISUAL` and `PRESS … ON '<target>'` take `NEAR`,
+  `ON HEADER`, `ON FOOTER` and `INSIDE`. They were ignored: `WAIT FOR 'In stock'
+  NEAR 'Manul Plush'` was over as soon as anything on the page was in stock. A
+  wait may have them after its state too, where they were an unknown state. For
+  something `to disappear` the place has to be on the page: near an anchor that
+  is not there, the wait fails and names it. A `VERIFY VISUAL` that had a
+  qualifier may have a baseline of another element with the name; delete it.
+- Anything after the name in `VERIFY that the page is '…'`, and in the same
+  condition of an `IF`, `ELIF` or `WHILE`, is an error when the hunt is read. It
+  was ignored: `the page is 'Basket' or 'Home'` asked for Basket alone, and
+  `IF the page is 'Basket' and 'Zed' is present` ran its body with no Zed.
+- A condition that asks two things is an error when the hunt is read, and names
+  the words it does not read: `IF 'A' is present and 'B' is present`, `'A' exists
+  or 'B' exists`, `{x} == 'a' and {y} == 'b'`. Only the first was asked for, and
+  of variables neither: all after the operator was one value, so `==` never held
+  and `!=` always did. Put an `IF` inside the `IF` for both, an `ELIF` for either.
+- Any other word a condition does not know is an error when the hunt is read. It
+  was left out: `IF not 'X' exists`, `'X' never exists` and `no 'X' is present`
+  ran their body when X was there, `'X' is present in the cart` wherever X was,
+  and `'X' is present == true` never did. So was a NOT in a comparison: `{x} not
+  contains 'a'` held when it did. The error gives the form that is read, `'X' not
+  exists` or `{x} != 'a'`. A word for the kind of thing may still stand beside
+  the text, `dialog 'Cookies' is present`; a hunt with another there, as in
+  `offer 'X' exists`, has to drop it.
+- Any word an action does not know is an error when the hunt is read, and so is
+  one in a `VERIFY`, beside its text or its place. It was left out and the step
+  passed: `CLICK 'Remove' in the footer` and `CLICK the second 'Remove' button`
+  clicked the first on the page, `CLICK Sign in` looked for "Sign" and clicked
+  'Sign up', `TYPE hello into 'Email'` typed "Email", `WAIT UNTIL 'X' is hidden`
+  was over with X shown, `SCROLL DOWN to 'X'` moved one screen, `DRAG 'A' to 'B'`
+  dragged something else, and `VERIFY that 'Paid' is present INSIDE 'Orders' row
+  'Bob'` asked any row. The error names the words. Words for the kind of thing
+  and one that names it are read as before, `the 'Pro' plan`; a hunt with others
+  has to say it with `NEAR`, `ON` or `INSIDE`, or in a line of its own, and to put
+  a name of several words in quotes. The hunt-authoring skill had `DRAG … and drop
+  onto`, which was never read either.
+- `TYPE 'x'` without `into` and `SELECT 'x'` without `from` are errors when the
+  hunt is read, and so is an empty name after either. They typed into the field,
+  or chose in the list, that ranked first, and passed.
+- `IF button 'X' doesn’t exist`, with a printed apostrophe, is the opposite of
+  `exists`. It was the same.
+- `EXTRACT 'Price' into {price} NEAR 'Manul Plush'` reads that price. What stood
+  after the variable became a part of its name: the step read the first price of
+  the page and passed, and `{price}` was never set. Anything but `NEAR`, `ON` and
+  `INSIDE` there is an error when the hunt is read.
+- `SCROLL` with `NEAR`, `ON` or `row with` is an error when the hunt is read. They
+  were left out, and the page or the whole container scrolled.
+- `EXTRACT` keeps the quotation marks a text has on the page.
+- A `VERIFY` that says something the parser does not read is an error when the
+  hunt is read, and names the words. They were left out: `VERIFY that 'X' does
+  not exist`, `isn't present` and `is shown` passed when 'X' was on the page,
+  `'X' and 'Y' are present` looked for 'X' alone, and a text without quotes,
+  `VERIFY that Welcome is present`, passed on every page. `exists` and `the page
+  contains 'X'` are errors too: write `is present`.
+- `PRESS` fails on a name that is no key's, on Chromium as on Firefox:
+  `PRESS ArowDown` pressed nothing and passed.
+- An `ELSE` or `ELIF` with no `IF` at its indentation, or after the `ELSE`, is
+  an error when the hunt is read, before any step runs. The first failed when
+  it was reached; the second never ran.
+- A report's file name keeps the letters of any script in the title. Every
+  report of a Ukrainian suite was `report_untitled_…`.
+
+**New**
+
+- **`SWITCH TO TAB '<title>'` reaches the other pages of an attached
+  browser**: an app's second window, or a view embedded in its first. Krok's
+  hunts filled a shop inside the app and could neither read it nor take its
+  picture, since Electron gives a `WebContentsView` a page of its own. When
+  several pages have the title the step fails and names them. A hunt in a
+  browser context of its own still sees only its own tabs.
+- **`VERIFY that 'X' is focused`** asks where the keyboard is, in iframes and web
+  components too, and a failure says what has the focus. An app that shows its
+  focus with a class names it: `"focused_selector": ".focus"` in
+  `manul.config.json`, or `MANUL_FOCUSED_SELECTOR`.
+- **`PRESS ArrowDown 3 TIMES`** presses a key several times and waits for the
+  page after each; `{n} TIMES` takes the number from a variable.
+- **`PRESS Enter THEN Escape`** presses keys one right after the other and waits
+  after the last.
+- **The buttons of a Samsung TV's remote**: with `"tv_keys": "samsung"`, or
+  `MANUL_TV_KEYS`, `PRESS MediaPlayPause`, `ColorF0Red` or `Back` reaches the page
+  with the key code the TV sends. Chromium only.
+
+**Fixes**
+
+Found testing Krok, an Electron app with a practice site in a view of its own.
+
+- **A link asked for is not the heading with the same words.** A lesson's
+  card is one big link with an `<h3>`, and the page's `<h1>` said the same:
+  both scored 0.906, the `<h1>` came first, and the step passed with nothing
+  opened. The snapshot now says which elements are inside a link or a button,
+  and those win a tie; a plain heading asked for as a link or a button loses
+  to a control that says more than the name ("Sign in →").
+- **`--explain` names the element it chose**: `Element: <h3>, inside a link,
+  href="#/task/pw-1-1"`.
+- **An attached run keeps its page.** Once Krok had opened its practice view,
+  the browser could list that one first, and the next hunt file ran in it: two
+  runs of its course in four. The log of every hunt says which page it is on.
+  A retry after the page was lost opens it again.
+- **A cancelled `NAVIGATE` fails.** The practice view refuses the app's own
+  addresses with `net::ERR_ABORTED`, which the engine took for a download, so
+  the hunt above passed its `NAVIGATE` and failed later, on a text that could
+  not be there.
+- **A lost connection says why.** The reason the browser gave was dropped and
+  the next call reported "use of closed network connection". Two of Krok's
+  long runs lost theirs that way, for a reason not found yet.
+
+Found writing the tests of an app for a TV:
+
+- **Two numbers side by side are two numbers.** The page text glues
+  neighbouring inline elements, so a '+10' and a clock read
+  "+100:00 / 35:00": `VERIFY that '0:00 / 35:00' is present` failed, and
+  `is NOT present` passed. Digits drawn one to an element, with no gap, are
+  still one number.
+- **A `VERIFY` that is not understood is refused**, and so is an unknown key; see
+  above. Two spaces before a state (`is  disabled`) hid it as well.
+- **`PRESS {key}` presses the key the variable holds.** The name went to the
+  browser as written.
+- **A key's name is taken in any case**: `f5` and `insert`, as `enter` was.
+
+Found elsewhere:
+
+- **`manul --help` names every flag of run again.** 0.2.1 gave it a text of
+  its own that left out seven, `--jsonl`, `--hooks`, `--debug` and
+  `--locale` among them. The VS Code extension up to 0.1.4 reads there which
+  flags the engine takes, so on 0.2.1 and 0.2.2 it ran hunts without live
+  results, hook scripts or the debugger's first pause. Extension 0.1.5 asks
+  `manul run --help`. Found updating the extension to 0.2.2.
+
+Found reviewing the code:
+
+- **`CHECK` in an iframe ticks the box in the iframe.** One known only by the
+  text after it could be taken from the page around the iframe, at the same
+  path.
+- **`INSIDE '…' row with '…'` takes the innermost row.** In a table laid out
+  inside another it took the outer row, and deleted the first user for any
+  name.
+- **A type word after a qualifier belongs to the qualifier.** `CLICK 'Edit'
+  NEAR 'Newsletter' checkbox` looked for a checkbox called 'Edit'.
+- **`CLICK 'Option 1'` does not choose 'Option 10'.**
+- **`CHECK`, `UNCHECK` and a drawn dropdown wait for the requests they start**,
+  as `CLICK` and a native `<select>` do. `SELECT` looks for a drawn
+  dropdown's option until `timeout`; it looked once, after 300 ms.
+- **`CLICK '… dropdown'` finds the dropdown beside its caption in an iframe.**
+- **`EXTRACT` finds a table's column by a short word that is not Latin**
+  ('Ціна').
+- **`FILL` types characters outside Go's and JavaScript's common escapes as
+  they are**: the flag of England arrived as "U000e0067…".
+- **A byte order mark** at the start of a `.hunt`, a CSV, a JSON data file, a
+  JSON fragment of `pages/` or `manul.config.json` is ignored. Excel's "CSV
+  UTF-8" lost its first column.
+- **`read_text` keeps prose it took for noise**: a long line with both an M
+  and a Z, and paragraphs in scripts without spaces.
+- **Parallel Firefox workers take a free port each.** The port was chosen
+  beforehand, and a second run could take it in between.
+- **`@schedule: daily at …` keeps its hour when the clocks change.**
+- **`manul scan`** drafts controls inside web components and long labels that
+  are not Latin, quotes a label with an apostrophe, and closes its browser on
+  Ctrl+C.
+- **`END IF`, `END REPEAT`, `END FOR` and `END WHILE` are taken.**
+  `dsl-for-llms.md` told models to write them, and each failed the hunt as
+  "not yet implemented".
+- **`WAIT inf`** fails; it never ended.
+- **A long title** no longer makes a report name no file system takes.
+- **Firefox's log is read to its end** past a line of over 1 MB. It stopped
+  there, and a full pipe can stop the browser.
+- **A null a hook or a `CALL GO` handler returns** is an empty variable, not
+  "<nil>".
+- **Node binding**: a write to an engine that has just exited fails the call;
+  it ended the caller's process with `EPIPE`.
+- **Python binding**: an engine that was refused at start-up is stopped, not
+  left running, and a call to one that has died raises `ProtocolError`, not
+  `BrokenPipeError`.
+- **Page objects**: `should_see` / `shouldSee` read a text with an apostrophe
+  whole.
+
+**Build and CI**
+
+- **The workflows run on Node 24 actions.** GitHub retires Node 20 on its
+  runners, and every action here but PyPI's ran on it. The GitHub Actions
+  examples in `docs/integration.md` and in `suite_guide` name the new
+  versions too.
+- **The release smoke drives Chrome for Testing, stable.** `setup-chrome` 1
+  installed the latest Chromium snapshot. Linux arm64 keeps Playwright's
+  Chromium.
+
+**Tests**
+
+- The Node binding's SIGTERM test waits for the engine's pid, not for the
+  file the pid goes into: read while still empty, it gave pid 0, which always
+  looks alive, and the test failed on CI after 0.2.2.
+- `TestUsage_NamesEveryFlagOfRun` holds `manul --help` to run's flags; it
+  fails on 0.2.2.
+- e2e: `link_card`, `nav_nothing` and, for attached runs,
+  `TestRun_AnAttachedRunStaysOnThePageItBeganOn`,
+  `TestRun_ARetryAfterALostPageOpensItAgain`,
+  `TestRun_AnAttachedRunSwitchesToAnotherPage` and, on both browsers,
+  `TestRun_SwitchToTabStaysInTheHuntsOwnContext`. Each fails on 0.2.2.
+- e2e: `glued_numbers`, `glued_numbers_not`, `unknown_key`, `key_names`,
+  `key_series`, `tv_keys`, `focus`, `focus_xsite`, `focus_wrong`, `focus_class`,
+  `focus_class_wrong`, `verify_where`, `verify_where_frames`,
+  `verify_where_soft`, `verify_near_items`, `verify_near_nobody`,
+  `verify_near_nobody_not`, `verify_inside_wrong` and `verify_no_header`; unit
+  tests for the glued page text, the wordings of VERIFY and its qualifiers, the
+  focus, the keys and the two settings. Each hunt fails on the
+  engine before its change. A hunt may bring its own `# config:` and be `# only:`
+  for one browser.
+- e2e: `extract_after_into`, `extract_after_into_nobody` and `scroll_near`; unit
+  tests for both lines. Each fails on the engine before its change.
+- e2e: `condition_where`, `condition_where_frames`, `region_unknown_click`,
+  `region_unknown_state` and `region_unknown_condition`, each failing on the
+  engine before its change, and `region_phrase`, which holds what must go on
+  being read. `wait_where`, `wait_near_nobody`, `target_where`,
+  `highlight_near_nobody`, `visual_near_nobody`, `press_near_nobody`,
+  `region_unknown_wait`, `page_is_near`, `page_is_near_condition`, `page_is_or`,
+  `page_is_and_condition`, `condition_and`, `condition_or`,
+  `condition_compare_and`, `condition_not`, `condition_words`,
+  `condition_apostrophe`, `click_words`, `click_second`, `click_no_quotes`,
+  `type_no_quotes`, `fill_and_more`, `wait_until_is`, `scroll_to`, `drag_to`,
+  `verify_row_no_with`, `verify_in_place`, `type_nowhere` and `select_nowhere` fail
+  on the engine before its change too.
+  `# expect-fail:` also takes the error of reading the hunt. Unit tests for the
+  regions on every action, the qualifiers of a condition, a wait, `HIGHLIGHT`,
+  `VERIFY VISUAL` and `PRESS … ON`, and the place that is not there.
 
 ---
 

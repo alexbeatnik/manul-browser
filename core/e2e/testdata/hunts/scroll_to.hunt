@@ -1,0 +1,7 @@
+@title: SCROLL does not go to a text
+# expect-fail: line 6: the step does not read "to 'Contact us'"
+# It scrolled one screen down and passed.
+STEP 1: Scroll
+    NAVIGATE to @SITE@/action_words.html
+    SCROLL DOWN to 'Contact us'
+DONE.

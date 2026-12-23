@@ -89,7 +89,7 @@ jobs:
       npm: ${{ steps.plan.outputs.npm }}
       build: ${{ steps.plan.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the version and ask the registries
         id: plan
@@ -141,18 +141,18 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -192,13 +192,13 @@ jobs:
             echo "::error::the main npm package is missing"; exit 1; }
           python -m twine check dist/pypi/*
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pypi
           path: dist/pypi/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: npm
           path: dist/npm/
@@ -228,30 +228,31 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pypi
           path: dist/pypi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm
           path: dist/npm
 
-      # setup-chrome has no build for Linux on arm64 — Google ships none — so
-      # that one target gets Chromium from Playwright's downloads instead. Either
-      # way the result is a plain binary whose path is handed to the engine.
-      - uses: browser-actions/setup-chrome@v1
+      # Chrome for Testing, the stable version. setup-chrome had no build for
+      # Linux on arm64 until 2.2, so that one target gets Chromium from
+      # Playwright's downloads. Either way the result is a plain binary whose
+      # path is handed to the engine.
+      - uses: browser-actions/setup-chrome@v2
         id: chrome
         if: matrix.target != 'linux/arm64'
 
@@ -338,7 +339,7 @@ jobs:
       # Trusted publishing: no API token lives in this repository.
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pypi
           path: dist
@@ -363,7 +364,7 @@ jobs:
       # good for one publish, and signs the provenance statement with it.
       id-token: write
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: 'https://registry.npmjs.org'
@@ -373,7 +374,7 @@ jobs:
       - name: Use an npm that can publish without a token
         run: npm install -g 'npm@^11.5.1' && npm --version
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm
           path: dist

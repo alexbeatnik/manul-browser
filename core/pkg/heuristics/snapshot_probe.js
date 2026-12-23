@@ -112,6 +112,41 @@
         return false;
     };
 
+    // ── Containers for INSIDE ──────────────────────────────────────────────────
+    //
+    // A <nav>, <form>, <table> and their like are no candidates: a <main> that
+    // holds the whole page would compete for every click and NEAR. INSIDE names
+    // them, by an aria-label, by what aria-labelledby points to, or by a caption
+    // or legend, so one that has such a name is sent marked is_container, with
+    // its name and nothing of its text; the runtime shows them to INSIDE alone.
+    // A form's fields are its properties by name: with an <input name="children">
+    // in it, form.children is that input. So its children are queried.
+    const CONTAINERS = new Set(['nav', 'form', 'table', 'article', 'aside', 'main', 'ul', 'ol', 'dl',
+                                'menu', 'search', 'fieldset', 'header', 'footer']);
+    const containerElement = (el) => {
+        const tag = el.tagName.toLowerCase();
+        if (!CONTAINERS.has(tag)) return null;
+        // display: contents leaves it no box, and what is in it is shown.
+        if (!isVisible(el) && !(getComputedStyle(el).display === 'contents' &&
+            [...el.querySelectorAll(':scope > *')].some(isVisible))) return null;
+        const textOf = (e) => e ? normalize(e.innerText || e.textContent) : '';
+        const ariaLabel = normalize(el.getAttribute('aria-label'));
+        const label = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+            .map(id => textOf(el.getRootNode().getElementById(id))).filter(Boolean).join(' ')
+            || textOf(el.querySelector(':scope > caption, :scope > legend'));
+        if (!(ariaLabel || label) || unreachable(el)) return null;
+        return {
+            id:           register(el),
+            is_container: true,
+            xpath:        buildXPath(el),
+            tag:          tag,
+            role:         el.getAttribute('role') || '',
+            aria_label:   ariaLabel,
+            label_text:   label,
+            is_visible:   true,
+        };
+    };
+
     // ── Label resolution ───────────────────────────────────────────────────────
 
     const getLabelText = (el) => {
@@ -211,6 +246,24 @@
         return '';
     };
 
+    // ── What a click on the element reaches ────────────────────────────────────
+    //
+    // within names the control an element is, or is inside: 'link' or
+    // 'button'. The <h3> of a card that is one big link is as good as the
+    // link, and the same words in the page's <h1> are not.
+    //
+    // is_plain_text is a heading or a paragraph nothing suggests can be
+    // clicked: it is in no control or label, and the pointer over it is not
+    // the one a page gives what it listens on.
+    const controlOf = (el) => el.closest('a, button, summary, [role="button"], [role="link"], [role="menuitem"], [role="tab"]');
+    const controlKind = (control) => {
+        if (!control) return '';
+        const role = control.getAttribute('role') || '';
+        return role === 'link' || (!role && control.tagName === 'A') ? 'link' : 'button';
+    };
+    const isPlainText = (el, control) => /^(H[1-6]|P)$/.test(el.tagName) && !control &&
+        !el.onclick && !el.closest('label, [tabindex]') && window.getComputedStyle(el).cursor !== 'pointer';
+
     // ── Accessible name ────────────────────────────────────────────────────────
 
     const CONTROL_SELECTOR = 'a, button, [role="button"], [role="link"]';
@@ -302,6 +355,15 @@
     // Use expando property to avoid mutating the live DOM with attributes.
     if (window.__manulIdCounter === undefined) window.__manulIdCounter = 0;
     const reg = window.__manulReg = window.__manulReg || {};
+    const register = (el) => {
+        let eid = el.__manulId;
+        if (eid === undefined) {
+            eid = ++window.__manulIdCounter;
+            el.__manulId = eid;
+        }
+        reg[eid] = el;
+        return eid;
+    };
 
     // ── Collection ─────────────────────────────────────────────────────────────
 
@@ -311,7 +373,11 @@
     const processElement = (el, inShadow) => {
         if (seen.has(el)) return;
         seen.add(el);
-        if (!isInteractive(el)) return;
+        if (!isInteractive(el)) {
+            const container = containerElement(el);
+            if (container) elements.push(container);
+            return;
+        }
 
         const tag = el.tagName.toLowerCase();
         const vis = isVisible(el);
@@ -324,12 +390,7 @@
         const rect = el.getBoundingClientRect();
         // Collect all interactive elements, even if small (might be hidden inputs)
 
-        let eid = el.__manulId;
-        if (eid === undefined) {
-            eid = ++window.__manulIdCounter;
-            el.__manulId = eid;
-        }
-        reg[eid] = el;
+        const eid = register(el);
 
         const visibleText = normalize(shownText(el).slice(0, 300));
         const labelText   = getLabelText(el);
@@ -386,6 +447,9 @@
             return n;
         })();
 
+        const control = controlOf(el);
+        const link = el.closest('a[href]');
+
         elements.push({
             id:             eid,
             name:           name,
@@ -408,6 +472,9 @@
             value:          typeof el.value === 'string' ? el.value : (typeof el.value === 'number' && el.value !== 0 ? String(el.value) : ''),
             accessible_name: accessibleName,
             ancestors:      ancestors,
+            within:         controlKind(control),
+            href:           link ? link.getAttribute('href').slice(0, 200) : '',
+            is_plain_text:  isPlainText(el, control),
             is_visible:     vis,
             is_disabled:    el.disabled === true || el.getAttribute('aria-disabled') === 'true',
             is_hidden:      !vis,

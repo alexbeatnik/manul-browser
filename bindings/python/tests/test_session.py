@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -48,6 +49,28 @@ def test_future_major_protocol_is_refused():
     env = {**os.environ, "FAKE_PROTOCOL": "2.0"}
     with pytest.raises(ProtocolError, match="protocol"):
         manul.Session(binary=FAKE, env=env)
+
+
+def test_a_refused_engine_is_not_left_running(monkeypatch):
+    started = []
+    popen = subprocess.Popen
+
+    def record(*args, **kwargs):
+        started.append(popen(*args, **kwargs))
+        return started[-1]
+
+    monkeypatch.setattr(subprocess, "Popen", record)
+    with pytest.raises(ProtocolError, match="protocol"):
+        manul.Session(binary=FAKE, env={**os.environ, "FAKE_PROTOCOL": "2.0"})
+    assert started[0].poll() is not None
+
+
+def test_a_call_after_the_engine_died_is_a_protocol_error():
+    s = manul.Session(binary=FAKE, env={**os.environ})
+    s._t._proc.kill()
+    s._t._proc.wait()
+    with pytest.raises(ProtocolError):
+        s.vars()
 
 
 def test_future_minor_protocol_is_accepted():

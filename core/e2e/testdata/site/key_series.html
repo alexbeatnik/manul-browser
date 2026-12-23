@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Key series</title>
+<!-- A list that asks the server before each move and takes no key meanwhile,
+     and a card that opens when the server answers, unless Back comes first. -->
+<p id="row">Row 0</p>
+<p id="card">Card closed</p>
+<label>Filter <input id="filter"></label>
+<script>
+let row = 0, busy = false, back = false;
+const say = (id, text) => { document.getElementById(id).textContent = text; };
+addEventListener('keydown', async (e) => {
+  if (e.key === 'ArrowDown') {
+    if (busy) return;
+    busy = true;
+    await fetch('/slow?ms=200');
+    busy = false;
+    say('row', `Row ${++row}` + (document.activeElement.id === 'filter' ? ' of the filter' : ''));
+  }
+  if (e.key === 'Enter') {
+    back = false;
+    await fetch('/slow?ms=600');
+    say('card', back ? 'Card given up' : 'Card opened');
+  }
+  if (e.key === 'Escape') back = true;
+});
+</script>

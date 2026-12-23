@@ -12,8 +12,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alexbeatnik/manul-browser/core/pkg/browser"
+	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/utils"
 )
 
@@ -188,6 +190,10 @@ const SCAN_JS = `() => {
                 entry.value = el.value;
             }
             results.push(entry);
+        }
+        // Any element may host a component's contents, not only a control:
+        // an <order-form>'s fields were missing from the draft.
+        for (const el of root.querySelectorAll('*')) {
             if (el.shadowRoot) scanRoot(el.shadowRoot, results, seen);
         }
     }
@@ -215,7 +221,7 @@ func isUseful(identifier, kind string) bool {
 	if label == "" || skipLabels[label] {
 		return false
 	}
-	if len(label) > 80 {
+	if utf8.RuneCountInString(label) > 80 {
 		return false
 	}
 	if strings.HasPrefix(label, "http://") || strings.HasPrefix(label, "https://") {
@@ -225,20 +231,20 @@ func isUseful(identifier, kind string) bool {
 }
 
 func mapToStep(kind, identifier string) string {
-	i := strings.TrimSpace(identifier)
+	i := dsl.Quote(strings.TrimSpace(identifier))
 	switch kind {
 	case "input", "textbox":
-		return fmt.Sprintf("Fill '%s' with ''", i)
+		return fmt.Sprintf("Fill %s with ''", i)
 	case "select", "combobox", "listbox":
-		return fmt.Sprintf("Select 'Option' from the '%s' dropdown", i)
+		return fmt.Sprintf("Select 'Option' from the %s dropdown", i)
 	case "checkbox", "switch":
-		return fmt.Sprintf("Check the checkbox for '%s'", i)
+		return fmt.Sprintf("Check the checkbox for %s", i)
 	case "radio":
-		return fmt.Sprintf("Click the radio button for '%s'", i)
+		return fmt.Sprintf("Click the radio button for %s", i)
 	case "link":
-		return fmt.Sprintf("Click the '%s' link", i)
+		return fmt.Sprintf("Click the %s link", i)
 	default:
-		return fmt.Sprintf("Click the '%s' button", i)
+		return fmt.Sprintf("Click the %s button", i)
 	}
 }
 

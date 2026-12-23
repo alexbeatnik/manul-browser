@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -55,6 +56,9 @@ type KeyEventParams struct {
 // page: the failure is a field of the reply, and the tab is left on its own
 // error page. Without reading that field a NAVIGATE to a host that does not
 // resolve passed, and every step after it ran against chrome-error://.
+//
+// A navigation that was cancelled, and did not become a download, fails with
+// ErrNavigationAborted.
 func Navigate(ctx context.Context, c *Conn, url string) error {
 	raw, err := c.Call(ctx, "Page.navigate", map[string]interface{}{"url": url})
 	if err != nil {
@@ -62,14 +66,25 @@ func Navigate(ctx context.Context, c *Conn, url string) error {
 	}
 	var res struct {
 		ErrorText string `json:"errorText"`
+		// IsDownload is absent from a Chrome older than the field.
+		IsDownload *bool `json:"isDownload"`
 	}
-	// net::ERR_ABORTED is not a page that failed to load: it is a navigation
-	// that became something else, a download or a 204, and left the page be.
-	if json.Unmarshal(raw, &res) == nil && res.ErrorText != "" && res.ErrorText != "net::ERR_ABORTED" {
-		return fmt.Errorf("navigation to %s failed: %s", url, res.ErrorText)
+	if json.Unmarshal(raw, &res) != nil || res.ErrorText == "" {
+		return nil
 	}
-	return nil
+	if res.ErrorText == "net::ERR_ABORTED" {
+		if res.IsDownload == nil || *res.IsDownload {
+			return nil
+		}
+		return fmt.Errorf("navigation to %s failed: %w", url, ErrNavigationAborted)
+	}
+	return fmt.Errorf("navigation to %s failed: %s", url, res.ErrorText)
 }
+
+// ErrNavigationAborted is a navigation the browser cancelled: the app behind
+// the page refused the address, the server answered without a page (204), or
+// another navigation took its place.
+var ErrNavigationAborted = errors.New("net::ERR_ABORTED")
 
 // Evaluate runs JavaScript in the page context and returns the result.
 func Evaluate(ctx context.Context, c *Conn, expression string) (interface{}, error) {

@@ -1,0 +1,7 @@
+@title: Nothing is near what is not on the page
+# expect-fail: near anchor not found: "Nobody"
+# It passed: the label is on the page.
+STEP 1: Try
+    NAVIGATE to @SITE@/target_where.html
+    PRESS a ON 'Amount' NEAR 'Nobody'
+DONE.

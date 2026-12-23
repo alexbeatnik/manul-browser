@@ -1,0 +1,9 @@
+@title: There is no region called main for an action
+# expect-fail: line 8: ON HEADER and ON FOOTER are the regions a step knows, not ON main
+# It passed, and clicked the first 'Remove' of the whole page. A button named
+# after its ON is still a button.
+STEP 1: Click
+    NAVIGATE to @SITE@/condition_where.html
+    CLICK the button ON THE 'Saved' panel
+    CLICK the 'Remove' button ON main
+DONE.

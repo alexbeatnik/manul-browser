@@ -1,0 +1,25 @@
+@title: A link asked for is not the heading with the same words
+
+STEP 1: The card, not the page's heading
+    NAVIGATE to @SITE@/link_card.html
+    CLICK the 'Перший тест' link
+    VERIFY that 'Got: #/task/1' is present
+
+STEP 2: With no kind named, what can be clicked comes first
+    NAVIGATE to @SITE@/link_card.html?again
+    CLICK 'Перший тест'
+    VERIFY that 'Got: #/task/1' is present
+    CLICK the 'Локатори' link
+    VERIFY that 'Got: #/task/2' is present
+
+STEP 3: A link and a button that say more than the heading beside them
+    CLICK the 'Довідник' link
+    VERIFY that 'Got: #/guide' is present
+    CLICK the 'Sign in' button
+    VERIFY that 'Got: signed in' is present
+
+STEP 4: A heading that can be clicked is still clicked
+    CLICK the 'Details' button
+    VERIFY that 'Got: unfolded' is present
+
+DONE.

@@ -1,6 +1,6 @@
 # Integration
 
-> **Manul Browser 0.2.2** — embedding the engine in Go programs, CI/CD pipelines, and agent stacks.
+> **Manul Browser 0.2.3** — embedding the engine in Go programs, CI/CD pipelines, and agent stacks.
 
 ## Go Embedding API (`pkg/agent`)
 
@@ -105,12 +105,12 @@ jobs:
   e2e:
     runs-on: ubuntu-latest        # GitHub-hosted runners ship Google Chrome
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with: { go-version: '1.26' }
       - run: go build -o manul ./cmd/manul
       - run: ./manul --headless --html-report --screenshot on-fail tests/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: manul-reports, path: reports/ }
 ```

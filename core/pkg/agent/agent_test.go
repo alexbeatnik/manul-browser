@@ -575,3 +575,22 @@ func TestRunFile_ARowDoesNotInheritTheRowBefore(t *testing.T) {
 		t.Errorf("rows printed %+v", out.Results)
 	}
 }
+
+// Prose is not a blob for having no spaces, nor path data for an M and a Z.
+func TestSanitizeText_KeepsProse(t *testing.T) {
+	path := "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"
+	blob := strings.Repeat("iVBORw0KGgo", 10)
+	prose := []string{
+		"My week in New Zealand began with a storm, and the ferry to Picton was three hours late; we saw dolphins all the same.",
+		strings.Repeat("東京都は日本の首都であり", 5),
+	}
+	got := sanitizeText(strings.Join([]string{prose[0], path, prose[1], blob}, "\n"))
+	for _, line := range prose {
+		if !strings.Contains(got, line) {
+			t.Errorf("%q was left out of:\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, path) || strings.Contains(got, blob) {
+		t.Errorf("markup noise is in:\n%s", got)
+	}
+}

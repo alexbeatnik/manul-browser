@@ -367,27 +367,6 @@ func TestRuntime_CheckThenVerifyCheckedPasses(t *testing.T) {
 	}
 }
 
-func TestRuntime_ReconcileStickyCheckboxStateReappliesVisibleRow(t *testing.T) {
-	mock := &MockPage{
-		Elements: []dom.ElementSnapshot{
-			{ID: 1, XPath: "/html/body/table[1]/tr[1]/td[1]", Tag: "td", VisibleText: "7", IsVisible: true, Rect: dom.Rect{Top: 100, Left: 100, Width: 30, Height: 20}},
-			{ID: 2, XPath: "/html/body/table[1]/tr[1]/td[4]/input[1]", Tag: "input", InputType: "checkbox", AriaLabel: "7", LabelText: "7", IsVisible: true, IsChecked: false, Rect: dom.Rect{Top: 100, Left: 180, Width: 20, Height: 20}},
-		},
-	}
-	for i := range mock.Elements {
-		mock.Elements[i].Normalize()
-	}
-
-	rt := New(config.Config{}, mock, utils.NewLogger(nil))
-	rt.rememberStickyCheckboxState("7", true)
-	if err := rt.reconcileStickyCheckboxStates(context.Background()); err != nil {
-		t.Fatalf("reconcileStickyCheckboxStates failed: %v", err)
-	}
-	if !mock.Elements[1].IsChecked {
-		t.Fatal("expected reconcile to reapply checked state for visible row")
-	}
-}
-
 func TestRuntime_ClickPrefersExactAriaLabel(t *testing.T) {
 	mock := &MockPage{
 		Elements: []dom.ElementSnapshot{

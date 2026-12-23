@@ -1,0 +1,9 @@
+@title: A key's name in any case, or in a variable
+STEP 1: Press
+    NAVIGATE to @SITE@/keys.html
+    PRESS insert
+    VERIFY that 'pressed [Insert]' is present
+    SET {key} = ArrowDown
+    PRESS {key}
+    VERIFY that 'pressed [ArrowDown]' is present
+DONE.

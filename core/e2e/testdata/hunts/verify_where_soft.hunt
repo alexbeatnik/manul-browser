@@ -1,0 +1,17 @@
+@title: What VERIFY says when the text is not where it was to be
+# Every one of these passed.
+# expect-output: 'Paid' expected present INSIDE "Orders" in the row with "Bob"
+# expect-output: 'Paid' expected present NEAR "Bob"
+# expect-output: 'Contact us' expected present ON "header"
+# expect-output: near anchor not found: "Nobody"
+# expect-output: inside container not found: "Nowhere"
+# expect-output: inside row anchor not found: "Carol"
+STEP 1: Look
+    NAVIGATE to @SITE@/verify_where.html
+    VERIFY SOFTLY that 'Paid' is present INSIDE 'Orders' row with 'Bob'
+    VERIFY SOFTLY that 'Paid' is present NEAR 'Bob'
+    VERIFY SOFTLY that 'Contact us' is present ON HEADER
+    VERIFY SOFTLY that 'Paid' is present NEAR 'Nobody'
+    VERIFY SOFTLY that 'Paid' is NOT present INSIDE 'Nowhere'
+    VERIFY SOFTLY that 'Paid' is NOT present INSIDE 'Orders' row with 'Carol'
+DONE.

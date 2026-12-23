@@ -1,0 +1,55 @@
+@title: INSIDE finds a <nav>, a <form>, a <table> and their like by name
+# expect-output: refunds: 7
+# None of them is in the snapshot, so every INSIDE here failed with "inside
+# container not found", or took another part of the page that has the word.
+STEP 1: Named by an aria-label
+    NAVIGATE to @SITE@/inside_landmarks.html
+    CLICK the 'Video' button INSIDE 'Path'
+    VERIFY that 'Clicked: path to Video' is present
+    VERIFY that 'Video' is present INSIDE 'Path'
+    VERIFY that 'Trips' is present INSIDE 'Path'
+    VERIFY that 'Path of the day' is NOT present INSIDE 'Path'
+    FILL 'Email' with 'ada@example.com' INSIDE 'Login' form
+    VERIFY 'Email' field has value 'ada@example.com' INSIDE 'Login'
+    VERIFY 'Email' field has value '' INSIDE 'Newsletter' form
+    CLICK the 'Send' button INSIDE 'Login'
+    VERIFY that 'Clicked: logged in' is present
+    CLICK the 'Send' button INSIDE 'Newsletter' form
+    VERIFY that 'Clicked: subscribed' is present
+    VERIFY that 'Five stars' is present INSIDE 'Review'
+    VERIFY that 'Drag a file' is present INSIDE 'Hints'
+    VERIFY that 'Five stars' is NOT present INSIDE 'Hints'
+
+STEP 2: Named by a caption, a legend or a heading elsewhere
+    EXTRACT 'Total' INSIDE 'Refunds' into {refunds}
+    PRINT 'refunds: {refunds}'
+    VERIFY that 'Refused' is present INSIDE 'Refunds' row with 'Bob'
+    VERIFY that 'Refused' is NOT present INSIDE 'Orders' table
+    CLICK the 'Open' button INSIDE 'Refunds' row with 'Bob'
+    VERIFY that "Clicked: Bob's refund" is present
+    CLICK the 'Open' button INSIDE 'Orders' row with 'Bob'
+    VERIFY that "Clicked: Bob's order" is present
+    VERIFY that 'Gift wrap' is unchecked INSIDE 'Delivery'
+    VERIFY that 'Gift wrap' is checked INSIDE 'Returns'
+    CHECK 'Gift wrap' INSIDE 'Delivery'
+    VERIFY that 'Gift wrap' is checked INSIDE 'Delivery'
+    VERIFY that 'trip.mp4' is present INSIDE 'Recent'
+    VERIFY that 'old.mp4' is NOT present INSIDE 'Recent'
+
+STEP 3: The larger of two with one name, a web component, an iframe
+    CLICK the 'Empty' button INSIDE 'Trash'
+    VERIFY that 'Clicked: trash emptied' is present
+    CLICK the 'Clean' button INSIDE 'Storage'
+    VERIFY that 'Clicked: storage' is present
+    VERIFY that '12 GB free' is present INSIDE 'Storage'
+    VERIFY that 'Card accepted' is present INSIDE 'Payment'
+    VERIFY that 'Card declined' is NOT present INSIDE 'Payment'
+
+STEP 4: In a condition
+    IF 'Trips' is present INSIDE 'Path':
+        CLICK the 'Disk' button
+    VERIFY that 'Clicked: path to Disk' is present
+    IF 'Path of the day' is present INSIDE 'Path':
+        CLICK the 'Clean' button
+    VERIFY that 'Clicked: path to Disk' is present
+DONE.

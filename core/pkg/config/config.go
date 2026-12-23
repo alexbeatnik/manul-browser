@@ -3,7 +3,9 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -50,6 +52,17 @@ type Config struct {
 	// of its own; a browser it attached to, or one launched on a profile the
 	// run names, is the person's, with their sign-ins, and is shared.
 	Isolate bool `json:"isolate"`
+
+	// FocusedSelector is a CSS selector for the element an app shows as
+	// focused, for VERIFY that 'X' is focused. Apps for a TV move a class
+	// about and leave the browser's focus where it was. Empty is the
+	// browser's own focus.
+	FocusedSelector string `json:"focused_selector,omitempty"`
+
+	// TVKeys gives PRESS the keyCodes of a TV's remote: "samsung", the one
+	// set there is (SamsungTVKeys), or empty for a keyboard's. An app for
+	// the TV tells the buttons apart by them.
+	TVKeys string `json:"tv_keys,omitempty"`
 
 	// MuteAudio launches the browser with its sound off, which is the
 	// default: a chat's tests rang the new message sound on every run. It
@@ -123,6 +136,8 @@ type jsonConfig struct {
 	ExecutablePath    *string  `json:"executable_path"`
 	Channel           *string  `json:"channel"`
 	Locale            string   `json:"locale"`
+	FocusedSelector   string   `json:"focused_selector"`
+	TVKeys            string   `json:"tv_keys"`
 	Headless          *bool    `json:"headless"`
 	Isolate           *bool    `json:"isolate"`
 	MuteAudio         *bool    `json:"mute_audio"`
@@ -175,8 +190,14 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 	overrideFromEnv(&cfg)
+	if cfg.TVKeys = strings.ToLower(cfg.TVKeys); cfg.TVKeys != "" && cfg.TVKeys != SamsungTVKeys {
+		return cfg, fmt.Errorf("tv_keys is %q, and the only remote whose key codes are known is %q", cfg.TVKeys, SamsungTVKeys)
+	}
 	return cfg, nil
 }
+
+// SamsungTVKeys is the value of tv_keys for a Samsung TV's remote.
+const SamsungTVKeys = "samsung"
 
 // applyJSONFile reads manul.config.json from the CWD and overlays
 // any fields present in the file onto cfg.
@@ -195,6 +216,8 @@ func applyJSONFile(cfg *Config) error {
 	}
 
 	var raw jsonConfig
+	// Windows editors may write a byte order mark, which is no JSON.
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
@@ -219,6 +242,12 @@ func applyJSONFile(cfg *Config) error {
 	}
 	if raw.Locale != "" {
 		cfg.Locale = raw.Locale
+	}
+	if raw.FocusedSelector != "" {
+		cfg.FocusedSelector = raw.FocusedSelector
+	}
+	if raw.TVKeys != "" {
+		cfg.TVKeys = raw.TVKeys
 	}
 	if raw.Headless != nil {
 		cfg.Headless = *raw.Headless
@@ -303,6 +332,12 @@ func overrideFromEnv(cfg *Config) {
 	}
 	if v := os.Getenv("MANUL_LOCALE"); v != "" {
 		cfg.Locale = v
+	}
+	if v := os.Getenv("MANUL_FOCUSED_SELECTOR"); v != "" {
+		cfg.FocusedSelector = v
+	}
+	if v := os.Getenv("MANUL_TV_KEYS"); v != "" {
+		cfg.TVKeys = v
 	}
 	if v := os.Getenv("MANUL_HEADLESS"); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
