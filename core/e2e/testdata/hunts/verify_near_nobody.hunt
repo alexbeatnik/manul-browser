@@ -1,0 +1,7 @@
+@title: A text is not near what is not on the page
+# expect-fail: near anchor not found: "Nobody"
+# It passed: Paid is on the page.
+STEP 1: Check
+    NAVIGATE to @SITE@/verify_where.html
+    VERIFY that 'Paid' is present NEAR 'Nobody'
+DONE.

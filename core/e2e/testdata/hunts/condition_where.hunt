@@ -1,0 +1,62 @@
+@title: A condition looks where NEAR, ON and INSIDE point
+# They were read and not used: each condition was asked of the whole page, and
+# took the other branch.
+# expect-output: 1 the plush is not in stock
+# expect-output: 2 the plush is sold out
+# expect-output: 3 the cart is in the header
+# expect-output: 4 the basket sells nothing
+# expect-output: 5 the mug can be bought, once it is enabled
+# expect-output: 6 nobody has nothing
+# expect-output: 7 nor is it known that they have not
+# expect-output: 8 no such section
+# expect-output: 9 nor a button missing from it
+# expect-output: 10 the basket is empty
+# expect-output: near anchor not found: "Nobody"
+# expect-output: inside container not found: "Wishlist"
+STEP 1: What is there
+    NAVIGATE to @SITE@/condition_where.html
+    IF 'In stock' is present NEAR 'Manul Plush':
+        PRINT 'wrong'
+    ELIF 'Sold out' is NOT present INSIDE 'Basket':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '1 the plush is not in stock'
+    SET {item} = Manul Plush
+    IF 'In stock' is NOT present NEAR '{item}':
+        PRINT '2 the plush is sold out'
+    IF 'Cart: 2' ON FOOTER is present:
+        PRINT 'wrong'
+    ELIF 'Cart: 2' is present ON HEADER:
+        PRINT '3 the cart is in the header'
+    IF button 'Buy now' exists INSIDE 'Basket':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '4 the basket sells nothing'
+    IF button 'Buy now' does not exist NEAR 'Steppe Poster':
+        IF button 'Buy now' NEAR 'Pallas Mug' exists:
+            PRINT '5 the mug can be bought, once it is enabled'
+
+STEP 2: A place that is not on the page answers neither way
+    IF 'Sold out' is present NEAR 'Nobody':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '6 nobody has nothing'
+    IF 'Sold out' is NOT present NEAR 'Nobody':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '7 nor is it known that they have not'
+    IF button 'Remove' exists INSIDE 'Wishlist':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '8 no such section'
+    IF button 'Remove' not exists INSIDE 'Wishlist':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '9 nor a button missing from it'
+
+STEP 3: A loop ends when its place has no more
+    WHILE button 'Remove' exists INSIDE 'Basket':
+        CLICK the 'Remove' button INSIDE 'Basket'
+    PRINT '10 the basket is empty'
+    VERIFY that 'Pallas Mug' is present INSIDE 'Saved'
+DONE.

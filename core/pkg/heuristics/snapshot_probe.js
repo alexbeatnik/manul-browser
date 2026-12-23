@@ -112,6 +112,41 @@
         return false;
     };
 
+    // ── Containers for INSIDE ──────────────────────────────────────────────────
+    //
+    // A <nav>, <form>, <table> and their like are no candidates: a <main> that
+    // holds the whole page would compete for every click and NEAR. INSIDE names
+    // them, by an aria-label, by what aria-labelledby points to, or by a caption
+    // or legend, so one that has such a name is sent marked is_container, with
+    // its name and nothing of its text; the runtime shows them to INSIDE alone.
+    // A form's fields are its properties by name: with an <input name="children">
+    // in it, form.children is that input. So its children are queried.
+    const CONTAINERS = new Set(['nav', 'form', 'table', 'article', 'aside', 'main', 'ul', 'ol', 'dl',
+                                'menu', 'search', 'fieldset', 'header', 'footer']);
+    const containerElement = (el) => {
+        const tag = el.tagName.toLowerCase();
+        if (!CONTAINERS.has(tag)) return null;
+        // display: contents leaves it no box, and what is in it is shown.
+        if (!isVisible(el) && !(getComputedStyle(el).display === 'contents' &&
+            [...el.querySelectorAll(':scope > *')].some(isVisible))) return null;
+        const textOf = (e) => e ? normalize(e.innerText || e.textContent) : '';
+        const ariaLabel = normalize(el.getAttribute('aria-label'));
+        const label = (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+            .map(id => textOf(el.getRootNode().getElementById(id))).filter(Boolean).join(' ')
+            || textOf(el.querySelector(':scope > caption, :scope > legend'));
+        if (!(ariaLabel || label) || unreachable(el)) return null;
+        return {
+            id:           register(el),
+            is_container: true,
+            xpath:        buildXPath(el),
+            tag:          tag,
+            role:         el.getAttribute('role') || '',
+            aria_label:   ariaLabel,
+            label_text:   label,
+            is_visible:   true,
+        };
+    };
+
     // ── Label resolution ───────────────────────────────────────────────────────
 
     const getLabelText = (el) => {
@@ -320,6 +355,15 @@
     // Use expando property to avoid mutating the live DOM with attributes.
     if (window.__manulIdCounter === undefined) window.__manulIdCounter = 0;
     const reg = window.__manulReg = window.__manulReg || {};
+    const register = (el) => {
+        let eid = el.__manulId;
+        if (eid === undefined) {
+            eid = ++window.__manulIdCounter;
+            el.__manulId = eid;
+        }
+        reg[eid] = el;
+        return eid;
+    };
 
     // ── Collection ─────────────────────────────────────────────────────────────
 
@@ -329,7 +373,11 @@
     const processElement = (el, inShadow) => {
         if (seen.has(el)) return;
         seen.add(el);
-        if (!isInteractive(el)) return;
+        if (!isInteractive(el)) {
+            const container = containerElement(el);
+            if (container) elements.push(container);
+            return;
+        }
 
         const tag = el.tagName.toLowerCase();
         const vis = isVisible(el);
@@ -342,12 +390,7 @@
         const rect = el.getBoundingClientRect();
         // Collect all interactive elements, even if small (might be hidden inputs)
 
-        let eid = el.__manulId;
-        if (eid === undefined) {
-            eid = ++window.__manulIdCounter;
-            el.__manulId = eid;
-        }
-        reg[eid] = el;
+        const eid = register(el);
 
         const visibleText = normalize(shownText(el).slice(0, 300));
         const labelText   = getLabelText(el);

@@ -1,0 +1,34 @@
+@title: VERIFY that a text is present looks where NEAR, ON and INSIDE point
+# They were read and not used: the text was looked for on the whole page, so
+# each NOT below failed.
+STEP 1: In a row, a card, a web component, a landmark
+    NAVIGATE to @SITE@/verify_where.html
+    VERIFY that 'Due' is present INSIDE 'Orders' row with 'Bob'
+    VERIFY that 'Paid' is NOT present INSIDE 'Orders' row with 'Bob'
+    VERIFY that 'In stock' is NOT present INSIDE 'Orders'
+    VERIFY that 'Paid' is present NEAR 'Alice'
+    VERIFY that 'Paid' is NOT present NEAR 'Bob'
+    VERIFY that 'Sold out' is present NEAR 'Manul Plush'
+    VERIFY that 'In stock' is NOT present NEAR 'Manul Plush'
+    VERIFY that 'Coming soon' is present NEAR 'Steppe Poster'
+    VERIFY that 'On sale' is NOT present NEAR 'Steppe Poster'
+    VERIFY that 'Overdue' is NOT present NEAR 'Shop'
+    VERIFY that 'Contact us' is present NEAR 'Opening hours'
+    VERIFY that 'Orders' is NOT present NEAR 'Opening hours'
+    VERIFY that 'Cart: 2' is present ON HEADER
+    VERIFY that 'Cart: 2' is NOT present ON FOOTER
+    VERIFY that 'Contact us' ON 'footer' is present
+
+STEP 2: A window is a place of its own
+    CLICK the 'Buy a gift card' button
+    VERIFY that 'Any amount' is present NEAR 'Gift card'
+    VERIFY that 'Overdue' is NOT present NEAR 'Gift card'
+    CLICK the 'Close' button
+
+STEP 3: A row that comes later, and one that changes, are waited for
+    CLICK the "Ship Bob's" button
+    VERIFY that 'New' is present INSIDE 'Orders' row with 'Carol'
+    SET {who} = Bob
+    VERIFY that 'Shipped' is present INSIDE 'Orders' row with '{who}'
+    VERIFY that 'Due' is NOT present NEAR '{who}'
+DONE.

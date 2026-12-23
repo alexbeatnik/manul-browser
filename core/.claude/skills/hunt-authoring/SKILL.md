@@ -57,8 +57,10 @@ Example — the right way to click a per-row delete button:
 CLICK the 'Delete' button INSIDE 'Users' row with 'alice@example.com'
 ```
 
-NEVER write `CLICK the 4th 'Delete' button` — positional indexing is fragile
-and unsupported.
+NEVER write `CLICK the 4th 'Delete' button` — positional indexing is fragile,
+and an error when the hunt is read, as any word outside the syntax is:
+`CLICK 'Delete' in the footer`, `CLICK 'Add' twice`, `CLICK Sign in` without
+quotes.
 
 ## Control flow (when you need it)
 
@@ -145,7 +147,7 @@ window or an embedded view the hunt did not open.
 ### Drag-and-drop and file upload
 
 ```hunt
-DRAG 'Card A' and drop onto 'Column B'
+DRAG 'Card A' and drop it into 'Column B'
 UPLOAD '/path/to/file.png' to 'Avatar Upload'
 ```
 

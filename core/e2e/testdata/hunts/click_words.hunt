@@ -1,0 +1,7 @@
+@title: A step does not leave out where it was told to look
+# expect-fail: line 6: the step does not read "in the footer"
+# It removed the first row, and there is no such button in the footer.
+STEP 1: Look in the footer
+    NAVIGATE to @SITE@/action_words.html
+    CLICK 'Remove' in the footer
+DONE.

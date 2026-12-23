@@ -1,0 +1,7 @@
+@title: TYPE says which field
+# expect-fail: line 6: TYPE names no field: write TYPE 'ada' into 'Email'
+# It typed into a field that nobody named.
+STEP 1: Type
+    NAVIGATE to @SITE@/action_words.html
+    TYPE 'ada'
+DONE.

@@ -1,0 +1,8 @@
+@title: A condition is read to its end
+# expect-fail: line 6: a condition does not read "in the basket"
+# It ran the body, with Contact us in the footer and no such place read.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    IF 'Contact us' is present in the basket:
+        PRINT 'wrong'
+DONE.

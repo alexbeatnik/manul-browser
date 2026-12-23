@@ -1,12 +1,18 @@
-(() => {
+(base, own) => {
+    // base is the document, or the part of it a VERIFY's NEAR, ON and INSIDE
+    // point to (scoped_text_probe.js); own says whether the title, value and
+    // aria-label of that element itself are read, as those inside it are.
+    //
     // A document with no body — an SVG drawing, an XML file — has text to
     // read in its attributes still, and failed every VERIFY on it.
-    let t = ((document.body && document.body.innerText) || "") + " ";
+    const top = base === document ? document.body : base;
+    let t = ((top && top.innerText) || "") + " ";
     // Every shadow root, however deep. document.querySelectorAll stops at the
     // first one, and a page built of web components nests them: archive.org
     // is app-root > collection-page > collection-browser > …, and the whole
     // of its text read as "skip to main content".
-    const roots = [document];
+    const roots = [base];
+    if (base.shadowRoot) roots.push(base.shadowRoot);
     for (let i = 0; i < roots.length; i++) {
         roots[i].querySelectorAll('*').forEach(el => {
             if (el.shadowRoot) roots.push(el.shadowRoot);
@@ -36,12 +42,15 @@
                 t += (c.innerText || "") + " ";
             });
         }
-        root.querySelectorAll('*').forEach(el => {
+        const inRoot = Array.from(root.querySelectorAll('*'));
+        if (i === 0 && base !== document) inRoot.unshift(base);
+        inRoot.forEach(el => {
             const st = window.getComputedStyle(el);
             sizes.set(el, parseFloat(st.fontSize));
             if (st.visibility !== 'visible') unseen.add(el);
             if (transparent(st) && !inFaded(el)) faded.push(el);
             if (st.display === 'none' || st.visibility === 'hidden' || inFaded(el)) return;
+            if (el === base && !own) return;
             if (el.title)       t += el.title + " ";
             if (el.value && typeof el.value === 'string') t += el.value + " ";
             if (el.placeholder) t += el.placeholder + " ";
@@ -178,4 +187,4 @@
         t = out + t.slice(from);
     }
     return t;
-})()
+}

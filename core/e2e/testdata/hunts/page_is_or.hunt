@@ -1,0 +1,7 @@
+@title: Which page is open is asked of one name
+# expect-fail: line 6: the page is '…' ends at the name and does not read "or 'Home'"
+# It passed: the page is Basket, and the rest was not read.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    VERIFY that the page is 'Basket' or 'Home'
+DONE.

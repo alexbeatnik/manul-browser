@@ -1,0 +1,7 @@
+@title: SCROLL has no NEAR
+# expect-fail: line 6: SCROLL moves the page, or the box that INSIDE '…' names
+# It passed, and the window scrolled.
+STEP 1: Scroll
+    NAVIGATE to @SITE@/scrolllist.html
+    SCROLL DOWN NEAR 'Nobody'
+DONE.

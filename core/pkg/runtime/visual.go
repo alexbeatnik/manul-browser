@@ -54,8 +54,12 @@ func (rt *Runtime) verifyVisual(ctx context.Context, cmd dsl.Command, res *expla
 		return err
 	}
 	res.CandidatesConsidered = len(elements)
+	elements, anchor, err := rt.qualified(ctx, rt.resolveQualifiers(cmd), elements)
+	if err != nil {
+		return err
+	}
 
-	ranked := scorer.Rank(target, cmd.TypeHint, string(dsl.ModeNone), elements, 5, nil)
+	ranked := scorer.Rank(target, cmd.TypeHint, string(dsl.ModeNone), elements, 5, anchor)
 	if len(ranked) == 0 || ranked[0].Explain.Score.Total < ThresholdAmbiguous ||
 		!scorer.MatchesQuery(target, &ranked[0].Element) {
 		res.FailureReason = explain.ReasonNotFound

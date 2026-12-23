@@ -1,0 +1,7 @@
+@title: There is no region called main for a wait
+# expect-fail: line 6: ON HEADER and ON FOOTER are the regions a step knows, not ON main
+# It passed: the text is on the page.
+STEP 1: Wait
+    NAVIGATE to @SITE@/target_where.html
+    WAIT FOR 'In stock' ON main
+DONE.

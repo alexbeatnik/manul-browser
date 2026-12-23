@@ -1,0 +1,8 @@
+@title: Nor for a condition
+# expect-fail: line 6: ON HEADER and ON FOOTER are the regions a step knows, not ON main
+# It ran the body: the text is on the page.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    IF 'Contact us' is present ON main:
+        PRINT 'wrong'
+DONE.

@@ -1,0 +1,6 @@
+@title: EXTRACT near something that is not on the page, said after the variable
+# expect-fail: near anchor not found: "Nobody"
+STEP 1: Extract
+    NAVIGATE to @SITE@/extract_scope.html
+    EXTRACT 'Price' into {near} NEAR 'Nobody'
+DONE.

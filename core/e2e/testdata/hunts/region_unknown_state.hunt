@@ -1,0 +1,7 @@
+@title: Nor for a state
+# expect-fail: line 6: ON HEADER and ON FOOTER are the regions a step knows, not ON main
+# It passed: the button is on the page.
+STEP 1: Check
+    NAVIGATE to @SITE@/condition_where.html
+    VERIFY that 'Buy now' is visible ON main
+DONE.

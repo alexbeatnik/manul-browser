@@ -1,0 +1,9 @@
+@title: Nor for a variable and a text
+# expect-fail: line 7: a condition asks one thing and does not read "and 'Zed' is present"
+# It ran the body, with no Zed on the page: all after != was one value.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    SET {role} = guest
+    IF {role} != 'admin' and 'Zed' is present:
+        PRINT 'wrong'
+DONE.

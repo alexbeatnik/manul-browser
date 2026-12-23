@@ -111,6 +111,9 @@ type ElementSnapshot struct {
 	// IsPlainText reports whether the element is a heading or a paragraph that
 	// nothing suggests can be clicked.
 	IsPlainText bool `json:"is_plain_text,omitempty"`
+	// IsContainer marks a named <nav>, <form>, <table> or the like, which is
+	// there for INSIDE alone and is no candidate for anything else.
+	IsContainer bool `json:"is_container,omitempty"`
 	// IsInShadow reports whether the element is inside a shadow DOM.
 	IsInShadow bool `json:"is_in_shadow,omitempty"`
 

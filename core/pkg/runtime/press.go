@@ -62,7 +62,7 @@ func (rt *Runtime) press(ctx context.Context, cmd dsl.Command, res *explain.Exec
 	res.ActionValue = line
 	if target := strings.TrimSpace(rt.resolveVariables(cmd.PressTarget)); target != "" {
 		res.TargetQuery = target
-		if err := rt.focusTarget(ctx, target); err != nil {
+		if err := rt.focusTarget(ctx, cmd, target); err != nil {
 			res.FailureReason = explain.ReasonNotFound
 			return fmt.Errorf("PRESS %s ON %q: %w", line, target, err)
 		}

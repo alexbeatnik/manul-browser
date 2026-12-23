@@ -156,6 +156,7 @@ IF the page is 'Login':
 - `NAVIGATE to '<name>'` goes to the address `pages/` gives the name: a whole-address key, a plain path under its site, or the site itself for its `Domain`. A path of the `*` fragment is put on the site open now, or from a blank page on the hunt's `{site}`. A name with several addresses goes to the one on the site open now; when that does not decide it, the step fails and lists them. A target `pages/` does not name is an address, as before.
 - `VERIFY that the page is '<name>'` passes when the page's name in `pages/` — or, without one, its `document.title` — is the one given, case and spacing aside. It waits like a text VERIFY, for a route still on its way.
 - `IF` / `WHILE` take `[the] page is [not] '<name>'`, at one look.
+- Both end at the name. Anything after it — `or 'Home'`, `and 'Sale' is present`, `NEAR '…'` — is an error when the hunt is read; ask it in a line of its own, for a condition in an `IF` inside the first.
 - Every step's JSON result carries `page_name`, and the agent and MCP answers say `the page is now Shop (https://…/shop.html)`. An `Auto:` placeholder is never shown as a name.
 
 ### Using page names in custom controls

@@ -45,6 +45,11 @@ func regConfig() config.Config {
 // runSource parses src and runs it as a hunt against page.
 func runSource(t *testing.T, page *MockPage, src string) (*explain.HuntResult, error) {
 	t.Helper()
+	return runSourceOn(t, page, src)
+}
+
+func runSourceOn(t *testing.T, page browser.Page, src string) (*explain.HuntResult, error) {
+	t.Helper()
 	hunt, err := dsl.Parse(strings.NewReader(src))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -305,6 +310,8 @@ func TestCondition_KeywordsAreCaseInsensitive(t *testing.T) {
 		"'Dashboard' is NOT present":     false,
 		"'Zzyzx' is NOT present":         true,
 		"button 'Zzyzx' NOT EXISTS":      true,
+		"button 'Zzyzx' doesn’t exist":   true,
+		"button 'Zzyzx' not  exists":     true,
 		"TRUE":                           true,
 		"'Is Present Banner' is present": false,
 	} {

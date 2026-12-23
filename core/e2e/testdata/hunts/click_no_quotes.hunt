@@ -1,0 +1,7 @@
+@title: A name without quotes is one word
+# expect-fail: line 6: the step does not read "in": a name of more than one word stands in quotes
+# It looked for 'Sign' and clicked 'Sign up'.
+STEP 1: Sign in
+    NAVIGATE to @SITE@/action_words.html
+    CLICK Sign in
+DONE.

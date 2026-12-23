@@ -1,0 +1,7 @@
+@title: A wait does not leave out what it waits for
+# expect-fail: line 6: the step does not read "is hidden"
+# It was over at once, with Contact us in the footer.
+STEP 1: Wait
+    NAVIGATE to @SITE@/action_words.html
+    WAIT UNTIL 'Contact us' is hidden
+DONE.

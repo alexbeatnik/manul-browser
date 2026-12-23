@@ -1,0 +1,20 @@
+@title: NEAR reads the item its anchor is in, whatever the item is made of
+STEP 1: A list of one, form rows, tall cards, boxes named by aria-label
+    NAVIGATE to @SITE@/verify_near_items.html
+    VERIFY that 'Active' is present NEAR 'Solo'
+    VERIFY that 'Blocked' is NOT present NEAR 'Solo'
+    VERIFY that 'Not an address' is present NEAR 'Email'
+    VERIFY that 'ada@' is present NEAR 'Email'
+    VERIFY that 'Not an address' is NOT present NEAR 'Phone'
+    VERIFY that 'In stock' is present NEAR 'Tall poster'
+    VERIFY that 'In stock' is NOT present NEAR 'Small poster'
+    VERIFY that 'Taken' is present NEAR 'Room 2'
+    VERIFY that 'Taken' is NOT present NEAR 'Room 1'
+    VERIFY that '47' is present NEAR 'Seats'
+    VERIFY that '4' is NOT present NEAR 'Seats'
+    VERIFY that 'Secret offer' is NOT present NEAR 'Seats'
+
+STEP 2: A row known by a small table inside one of its cells
+    VERIFY that 'Editor' is present INSIDE 'People' row with 'Eve'
+    VERIFY that 'Guest' is NOT present INSIDE 'People' row with 'Eve'
+DONE.

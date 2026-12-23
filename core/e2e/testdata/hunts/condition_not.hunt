@@ -1,0 +1,8 @@
+@title: A NOT the condition does not read is no NOT
+# expect-fail: line 6: a condition does not read "not"; for the opposite write 'Contact us' not exists
+# It ran the body, with Contact us on the page.
+STEP 1: Ask
+    NAVIGATE to @SITE@/condition_where.html
+    IF not 'Contact us' exists:
+        PRINT 'wrong'
+DONE.

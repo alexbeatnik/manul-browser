@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Basket</title></head>
+<body>
+  <header><a href="#cart">Cart: 2</a></header>
+  <section aria-label="Basket">
+    <h2>Basket</h2>
+    <ul>
+      <li><strong>Manul Plush</strong> <span>Sold out</span> <button>Remove</button></li>
+      <li><strong>Steppe Poster</strong> <span>In stock</span> <button>Remove</button></li>
+    </ul>
+  </section>
+  <section aria-label="Saved">
+    <h2>Saved</h2>
+    <ul>
+      <li><strong>Pallas Mug</strong> <span>In stock</span> <button>Remove</button> <button id="buy" disabled>Buy now</button></li>
+    </ul>
+  </section>
+  <footer><p>Contact us</p></footer>
+  <script>
+    document.addEventListener('click', e => { if (e.target.textContent === 'Remove') e.target.closest('li').remove(); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+@title: A condition looks INSIDE and NEAR what a table row and an iframe hold
+# The frame is of another site.
+# expect-output: 1 Bob has not paid
+# expect-output: 2 Dave has not settled
+# expect-output: 3 the frame is in Payment
+# expect-output: 4 and not in Notes
+STEP 1: A row
+    NAVIGATE to @SITE@/verify_where.html
+    IF 'Paid' is present INSIDE 'Orders' row with 'Bob':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '1 Bob has not paid'
+
+STEP 2: A frame
+    NAVIGATE to @SITE@/verify_where_frames.html
+    IF element 'Settled' exists INSIDE 'Invoices' row with 'Dave':
+        PRINT 'wrong'
+    ELIF element 'Pending' exists INSIDE 'Invoices' row with 'Dave':
+        PRINT '2 Dave has not settled'
+    IF element 'Card accepted' exists INSIDE 'Payment':
+        PRINT '3 the frame is in Payment'
+    IF element 'Card accepted' exists INSIDE 'Notes':
+        PRINT 'wrong'
+    ELSE:
+        PRINT '4 and not in Notes'
+DONE.

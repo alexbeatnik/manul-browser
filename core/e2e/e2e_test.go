@@ -14,8 +14,9 @@
 //
 // A hunt may carry these comment lines among its headers:
 //
-//	# expect-fail: <text>    the hunt must fail, and a failed step's error
-//	                         must contain <text>
+//	# expect-fail: <text>    the hunt must fail, and a failed step's error,
+//	                         or the error of reading the hunt, must contain
+//	                         <text>
 //	# expect-output: <text>  the run's output must contain <text> (for PRINT)
 //	# config: <json>         the manul.config.json the hunt runs with
 //	# only: <browser>        the hunt is for this browser alone
@@ -262,6 +263,10 @@ func runHunt(t *testing.T, browser string, required bool, path string, o *origin
 	}
 	if ctx.Err() != nil {
 		t.Fatalf("hunt did not finish in %v\n%s", huntTimeout, logs)
+	}
+
+	if want.failWith != "" && strings.Contains(logs, "no hunt files could be parsed") && strings.Contains(logs, want.failWith) {
+		return // refused when it was read, before any step
 	}
 
 	var res huntResult

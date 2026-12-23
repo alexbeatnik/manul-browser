@@ -305,6 +305,77 @@ Not released yet.
 - `VERIFY that 'Save it' is checked NEAR 'Billing'` reads the box near
   'Billing'. `NEAR`, `ON` and `INSIDE` were ignored there, and the first
   'Save it' on the page answered.
+- `VERIFY that 'Paid' is present INSIDE 'Orders' row with 'Bob'` reads Bob's
+  row. After `present` and `NOT present`, `NEAR`, `ON HEADER`, `ON FOOTER` and
+  `INSIDE` were ignored and the text was looked for on the whole page, so a
+  line that has them may start to fail, and says what it read. `NEAR` reads the
+  item its anchor is in — a row, a list entry, a card, a dialog — or, where
+  there is none, 500 pixels around it. A container or an anchor that is not on
+  the page fails the step, `is NOT present` too. A container is found as an
+  action's `INSIDE` finds it.
+- `INSIDE` finds a `<nav>`, `<form>`, `<table>`, `<article>`, `<aside>`, `<main>`,
+  `<fieldset>`, `<header>`, `<footer>` or a list by its `aria-label`, by what
+  `aria-labelledby` points to, or by its `<caption>` or `<legend>`. It failed with
+  `inside container not found`, or took a box that had the label somewhere in its
+  text. One named by the whole label now comes before such a box, so a step that
+  worked in the box may no longer find what stands beside the named container.
+  No other command sees these elements, and `map` is as it was.
+- `ON` anything but `HEADER`, `FOOTER` or `THE PAGE` is an error when the hunt is
+  read, on an action, a `VERIFY` and a condition. It was taken for the whole
+  page: `CLICK 'Save' ON main` clicked whichever 'Save' ranked first. The label
+  in `CLICK the button ON THE 'Login' panel` is still the target.
+- `IF`, `ELIF` and `WHILE` look where `NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE`
+  point. They were ignored: `IF 'Late' is present NEAR 'Nobody'` ran its body
+  wherever the page said Late, so a hunt that has them may take another branch.
+  While the place is not on the page the condition is false, `is NOT present`
+  and `not exists` too, and the log names what is missing.
+- `WAIT FOR`, `HIGHLIGHT`, `VERIFY VISUAL` and `PRESS … ON '<target>'` take `NEAR`,
+  `ON HEADER`, `ON FOOTER` and `INSIDE`. They were ignored: `WAIT FOR 'In stock'
+  NEAR 'Manul Plush'` was over as soon as anything on the page was in stock. A
+  wait may have them after its state too, where they were an unknown state. For
+  something `to disappear` the place has to be on the page: near an anchor that
+  is not there, the wait fails and names it. A `VERIFY VISUAL` that had a
+  qualifier may have a baseline of another element with the name; delete it.
+- Anything after the name in `VERIFY that the page is '…'`, and in the same
+  condition of an `IF`, `ELIF` or `WHILE`, is an error when the hunt is read. It
+  was ignored: `the page is 'Basket' or 'Home'` asked for Basket alone, and
+  `IF the page is 'Basket' and 'Zed' is present` ran its body with no Zed.
+- A condition that asks two things is an error when the hunt is read, and names
+  the words it does not read: `IF 'A' is present and 'B' is present`, `'A' exists
+  or 'B' exists`, `{x} == 'a' and {y} == 'b'`. Only the first was asked for, and
+  of variables neither: all after the operator was one value, so `==` never held
+  and `!=` always did. Put an `IF` inside the `IF` for both, an `ELIF` for either.
+- Any other word a condition does not know is an error when the hunt is read. It
+  was left out: `IF not 'X' exists`, `'X' never exists` and `no 'X' is present`
+  ran their body when X was there, `'X' is present in the cart` wherever X was,
+  and `'X' is present == true` never did. So was a NOT in a comparison: `{x} not
+  contains 'a'` held when it did. The error gives the form that is read, `'X' not
+  exists` or `{x} != 'a'`. A word for the kind of thing may still stand beside
+  the text, `dialog 'Cookies' is present`; a hunt with another there, as in
+  `offer 'X' exists`, has to drop it.
+- Any word an action does not know is an error when the hunt is read, and so is
+  one in a `VERIFY`, beside its text or its place. It was left out and the step
+  passed: `CLICK 'Remove' in the footer` and `CLICK the second 'Remove' button`
+  clicked the first on the page, `CLICK Sign in` looked for "Sign" and clicked
+  'Sign up', `TYPE hello into 'Email'` typed "Email", `WAIT UNTIL 'X' is hidden`
+  was over with X shown, `SCROLL DOWN to 'X'` moved one screen, `DRAG 'A' to 'B'`
+  dragged something else, and `VERIFY that 'Paid' is present INSIDE 'Orders' row
+  'Bob'` asked any row. The error names the words. Words for the kind of thing
+  and one that names it are read as before, `the 'Pro' plan`; a hunt with others
+  has to say it with `NEAR`, `ON` or `INSIDE`, or in a line of its own, and to put
+  a name of several words in quotes. The hunt-authoring skill had `DRAG … and drop
+  onto`, which was never read either.
+- `TYPE 'x'` without `into` and `SELECT 'x'` without `from` are errors when the
+  hunt is read, and so is an empty name after either. They typed into the field,
+  or chose in the list, that ranked first, and passed.
+- `IF button 'X' doesn’t exist`, with a printed apostrophe, is the opposite of
+  `exists`. It was the same.
+- `EXTRACT 'Price' into {price} NEAR 'Manul Plush'` reads that price. What stood
+  after the variable became a part of its name: the step read the first price of
+  the page and passed, and `{price}` was never set. Anything but `NEAR`, `ON` and
+  `INSIDE` there is an error when the hunt is read.
+- `SCROLL` with `NEAR`, `ON` or `row with` is an error when the hunt is read. They
+  were left out, and the page or the whole container scrolled.
 - `EXTRACT` keeps the quotation marks a text has on the page.
 - A `VERIFY` that says something the parser does not read is an error when the
   hunt is read, and names the words. They were left out: `VERIFY that 'X' does
@@ -456,11 +527,31 @@ Found reviewing the code:
   `TestRun_AnAttachedRunSwitchesToAnotherPage` and, on both browsers,
   `TestRun_SwitchToTabStaysInTheHuntsOwnContext`. Each fails on 0.2.2.
 - e2e: `glued_numbers`, `glued_numbers_not`, `unknown_key`, `key_names`,
-  `key_series`, `tv_keys`, `focus`, `focus_xsite`, `focus_wrong`, `focus_class`
-  and `focus_class_wrong`; unit tests for the glued page text, the wordings of
-  VERIFY, the focus, the keys and the two settings. Each hunt fails on the
+  `key_series`, `tv_keys`, `focus`, `focus_xsite`, `focus_wrong`, `focus_class`,
+  `focus_class_wrong`, `verify_where`, `verify_where_frames`,
+  `verify_where_soft`, `verify_near_items`, `verify_near_nobody`,
+  `verify_near_nobody_not`, `verify_inside_wrong` and `verify_no_header`; unit
+  tests for the glued page text, the wordings of VERIFY and its qualifiers, the
+  focus, the keys and the two settings. Each hunt fails on the
   engine before its change. A hunt may bring its own `# config:` and be `# only:`
   for one browser.
+- e2e: `extract_after_into`, `extract_after_into_nobody` and `scroll_near`; unit
+  tests for both lines. Each fails on the engine before its change.
+- e2e: `condition_where`, `condition_where_frames`, `region_unknown_click`,
+  `region_unknown_state` and `region_unknown_condition`, each failing on the
+  engine before its change, and `region_phrase`, which holds what must go on
+  being read. `wait_where`, `wait_near_nobody`, `target_where`,
+  `highlight_near_nobody`, `visual_near_nobody`, `press_near_nobody`,
+  `region_unknown_wait`, `page_is_near`, `page_is_near_condition`, `page_is_or`,
+  `page_is_and_condition`, `condition_and`, `condition_or`,
+  `condition_compare_and`, `condition_not`, `condition_words`,
+  `condition_apostrophe`, `click_words`, `click_second`, `click_no_quotes`,
+  `type_no_quotes`, `fill_and_more`, `wait_until_is`, `scroll_to`, `drag_to`,
+  `verify_row_no_with`, `verify_in_place`, `type_nowhere` and `select_nowhere` fail
+  on the engine before its change too.
+  `# expect-fail:` also takes the error of reading the hunt. Unit tests for the
+  regions on every action, the qualifiers of a condition, a wait, `HIGHLIGHT`,
+  `VERIFY VISUAL` and `PRESS … ON`, and the place that is not there.
 
 ---
 

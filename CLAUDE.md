@@ -286,7 +286,9 @@ not reach as not run.
 took the rest of the line, ON and all. Every action that finds an element
 now passes its text through it, and a target or value ends at
 `qualifierStart`. An unquoted FILL value is all value: `with see you on
-Monday` must not become ON Monday.
+Monday` must not become ON Monday. A qualifier may also come after the last
+thing a line names: `EXTRACT 'Price' into {p} NEAR 'X'` set a variable called
+"p} NEAR 'X'". A command that has no use for one refuses it (`checkScroll`).
 
 **A connection shared by many lives as long as the browser, not as long as
 the first caller.** `bidi.Dial` ties the socket to the context it was given,
@@ -419,6 +421,28 @@ marks every place where the glued word stands, and a pager's `1` and `2` side
 by side would part each "12" on the page: 'Cart: 1' on "Cart: 12". A mark
 between two digits goes only where the text around it is the same too, and not
 between digits drawn one to an element with no gap (`glued_numbers.html`).
+
+**A text that is present somewhere is not present there.** `VERIFY that
+'Paid' is present INSIDE 'Orders' row with 'Bob'` was parsed, its INSIDE dropped,
+and Alice's row passed it; NEAR and ON the same. `verifyText`
+(`pkg/runtime/verify_where.go`) resolves the container, the row and the anchor
+on the snapshot and hands their registry ids to `scoped_text_probe.js`, which
+reads that place with the visible-text probe — one reader, so opacity, glue marks
+and shadow roots count the same. NEAR for a text cannot be a distance alone: the
+row above is as near as the row's own cells. It is the item the anchor is in,
+and 500 px only where there is none. A place that is missing is a third answer,
+not "absent": `is NOT present NEAR 'Nobody'` must not pass. A condition reads the
+same place (`readPlace`), and is false both ways when it is missing; WAIT FOR
+reads it too, and goes on waiting. What takes one element — an action, PRESS …
+ON, HIGHLIGHT, VERIFY VISUAL — is `qualified` instead, NEAR a preference there.
+
+**A container is not a candidate.** `INSIDE 'Path'` did not find `<nav
+aria-label="Path">`: the snapshot has no `<nav>`, `<form>`, `<table>` or list,
+and adding them as elements would let a `<main>` compete for every click and
+NEAR. The probe sends the named ones marked `is_container`, `loadSnapshot` takes
+them out into `rt.containers`, and `pickContainer` alone looks there. One named
+by the whole label comes first; a part of a name comes last, because a box with
+the label in its text is as good a match (`inside_landmarks.html`).
 
 **An empty query matches everything.** Pass 3 ranks the controls beside a
 caption with `""`, and `strings.Contains(x, "")` is true — every labelled field

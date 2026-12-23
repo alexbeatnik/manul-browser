@@ -1,6 +1,7 @@
 package dsl
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -140,6 +141,56 @@ func TestVerify_WhatIsUnderstoodIsRead(t *testing.T) {
 	} {
 		if _, err := Parse(strings.NewReader("STEP 1: Look\n    " + line + "\n")); err != nil {
 			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
+
+// NEAR, ON and INSIDE are read after 'present' as after a state, and before
+// IS too. They were read for a state alone, and 'X' is present INSIDE 'Orders'
+// was looked for on the whole page.
+func TestVerify_PresentTakesQualifiers(t *testing.T) {
+	for line, want := range map[string]Command{
+		"VERIFY that 'X' is present NEAR 'Y'":                          {NearAnchor: "Y"},
+		"VERIFY that 'X' is NOT present NEAR 'Y'.":                     {NearAnchor: "Y"},
+		"VERIFY that 'X' NEAR 'Y' is present":                          {NearAnchor: "Y"},
+		"VERIFY that 'X' is present ON HEADER":                         {OnRegion: "header"},
+		"VERIFY that 'X' ON HEADER is present":                         {OnRegion: "header"},
+		"VERIFY that 'X' is present ON 'footer'":                       {OnRegion: "footer"},
+		"VERIFY SOFTLY that 'X' is present INSIDE 'Y' dialog":          {InsideContainer: "Y", InsideKind: "dialog"},
+		"VERIFY that 'X' is present INSIDE 'Y' row with 'Z'.":          {InsideContainer: "Y", InsideRowText: "Z"},
+		"VERIFY that 'X' INSIDE 'Y' row with 'Z' is present":           {InsideContainer: "Y", InsideRowText: "Z"},
+		"VERIFY that 'X' is present INSIDE 'Y' NEAR 'Z' ON FOOTER":     {InsideContainer: "Y", NearAnchor: "Z", OnRegion: "footer"},
+		"VERIFY that 'X is present NEAR me' is present on the page":    {},
+		"VERIFY that 'X' is present on the page INSIDE 'Y'":            {InsideContainer: "Y"},
+		"VERIFY that 'Sale is on now' is checked INSIDE 'Y' ON HEADER": {InsideContainer: "Y", OnRegion: "header"},
+	} {
+		h, err := Parse(strings.NewReader(line + "\n"))
+		if err != nil {
+			t.Errorf("%s: %v", line, err)
+			continue
+		}
+		c := h.Commands[0]
+		got := Command{NearAnchor: c.NearAnchor, OnRegion: c.OnRegion, InsideContainer: c.InsideContainer, InsideKind: c.InsideKind, InsideRowText: c.InsideRowText}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", line, got, want)
+		}
+	}
+	for _, line := range []string{
+		"VERIFY that 'X' is present ON 'sidebar'",
+		"VERIFY that 'X' is NOT present on the header",
+		"VERIFY SOFTLY that 'X' is present ON main NEAR 'Y'",
+	} {
+		if _, err := Parse(strings.NewReader(line + "\n")); err == nil || !strings.Contains(err.Error(), "ON HEADER and ON FOOTER") {
+			t.Errorf("%s: %v, want an error naming the regions", line, err)
+		}
+	}
+	for _, line := range []string{
+		"VERIFY that 'X' is present NEAR ''",
+		"VERIFY that 'X' is NOT present INSIDE \"\"",
+		"VERIFY that 'X' is present INSIDE 'Y' row with ''",
+	} {
+		if _, err := Parse(strings.NewReader(line + "\n")); err == nil || !strings.Contains(err.Error(), "names nothing to look by") {
+			t.Errorf("%s: %v, want an error for the empty label", line, err)
 		}
 	}
 }

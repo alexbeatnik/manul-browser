@@ -81,6 +81,8 @@ SCROLL DOWN inside the 'Product List'
 | `SCROLL UP` | Scroll page up by ~500px |
 | `SCROLL DOWN inside the '<container>'` | Scroll within a container element |
 
+`SCROLL` takes no `NEAR`, `ON` or `row with`: such a line is an error when the hunt is read.
+
 ### Tabs
 
 A tab that a step opens — a `target="_blank"` link, `window.open` — is followed
@@ -129,6 +131,24 @@ Click 'Submit' element
 DOUBLE CLICK the 'Copy Text' button
 RIGHT CLICK the 'Context Menu' element
 ```
+
+Every action is read to its end. Beside the quoted text may stand words for the
+kind of thing it is (`the 'Login' button`, `the radio button for 'Card'`), and
+after it one more that names it (`the 'Pro' plan`). Any other word is an error
+when the hunt is read, and names what was not understood:
+
+| Not read | Write |
+|----------|-------|
+| `CLICK 'Remove' in the footer` | `CLICK 'Remove' ON FOOTER`, `INSIDE '…'` or `NEAR '…'` |
+| `CLICK the second 'Edit' button` | `CLICK the 'Edit' button INSIDE 'Users' row with 'Bob'` |
+| `CLICK Sign in` | `CLICK 'Sign in'`: without quotes a name is one word |
+| `CLICK 'Add' twice` | two steps, or `REPEAT 2 TIMES:` |
+| `FILL 'Email' with 'x' and press Enter` | `PRESS Enter` in a line of its own |
+| `TYPE hello into 'Email'` | `TYPE 'hello' into 'Email'` |
+| `TYPE 'hello'`, `SELECT 'Kyiv'` | `TYPE 'hello' into 'Email'`, `SELECT 'Kyiv' from 'City'` |
+| `WAIT UNTIL 'Loading' is hidden` | `WAIT FOR 'Loading' to be hidden` |
+| `SCROLL DOWN to 'Contacts'` | nothing: an action scrolls to its target itself |
+| `DRAG 'A' to 'B'` | `DRAG 'A' and drop it into 'B'` |
 
 ### Fill & Type
 
@@ -208,7 +228,7 @@ Any other name of `KeyboardEvent.key` — `MediaPlayPause`, `ColorF0Red` — is 
 
 With `"tv_keys": "samsung"` in `manul.config.json` the buttons of a Samsung TV's remote are keys too: `PRESS MediaPlayPause`, `PRESS ColorF0Red`, `PRESS Back`. They have the names of Samsung's Remote Control guide and reach the page with the `keyCode` the TV sends (10252, 403, 10009), by which an app for the TV knows them. Chromium only.
 
-The `ON '<target>'` qualifier focuses the element before dispatching the key — once, before the first of several.
+The `ON '<target>'` qualifier focuses the element before dispatching the key — once, before the first of several. `NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE` after the target say which one: `PRESS Tab ON 'Amount' INSIDE 'Orders' row with 'Bob'`.
 
 ---
 
@@ -234,6 +254,8 @@ Click the 'Terms' link ON FOOTER
 
 Restricts candidates to elements geometrically within the header/footer region or structurally inside `<header>` / `<footer>` / `<nav>` ancestors.
 
+These are the only two regions. `ON main`, `ON 'sidebar'` or `ON THE HEADER` is an error when the hunt is read; `INSIDE` names any other part of the page. `ON THE PAGE` is the whole page. In `Click the button ON THE 'Login' panel` the label after `ON` is the target, because no other quoted text comes before it.
+
 ### INSIDE
 
 ```hunt
@@ -245,6 +267,8 @@ Click the 'Cancel' button INSIDE 'Share the post' dialog
 - `INSIDE 'Container'` — restricts to descendants of the container element
 - `INSIDE 'Container' row with 'Text'` — finds the container, then the row containing the text (the innermost one, when tables are nested), then descendants of that row
 - `INSIDE 'Container' dialog` — a word after the label says what kind of container it is (`dialog`, `table`, `form`, `section`, …) and a container of that kind is preferred; a window is named by its `aria-label` or its text
+
+A `<nav>`, `<form>`, `<table>`, `<article>`, `<aside>`, `<main>`, `<ul>`, `<ol>`, `<dl>`, `<menu>`, `<search>`, `<fieldset>`, `<header>` or `<footer>` is found by its name: its `aria-label`, the text `aria-labelledby` points to, its `<caption>` or its `<legend>`. A heading inside a form does not name it; `aria-labelledby` does. One whose whole name is the label comes before a box that only has the label in its text, and `INSIDE 'Login' form` finds a form named "Login form" too. Where a section and a list in it have one name, the container is the section. Only `INSIDE` sees these: `CLICK 'Login'` and `NEAR 'Login'` never take the form.
 
 A window that is open is where a step looks: while an `aria-modal` window or a modal `<dialog>` is open, the page under it is not searched unless what is there is on top, and nothing in an `inert` part of the page ever is. A step needs no `INSIDE` to tell the window's 'Share' from the page's.
 
@@ -263,7 +287,21 @@ VERIFY that 'Modal' is visible
 
 Hard assertion. Failure stops the hunt. Uses a polled visible-text probe with `DefaultTimeout` deadline.
 
-The text stands in quotes, and after it comes `is` (or `are`), `NOT` if need be, and `present` or a state. A line that says anything else is an error when the hunt is read, naming the words it does not understand: `VERIFY that 'Error' does not exist`, `VERIFY that 'Error' isn't present`, `VERIFY that 'A' and 'B' are present`, `VERIFY that Welcome is present`. A word for the kind of thing may stand beside the text: `VERIFY that the 'Save' button is enabled`.
+The text stands in quotes, and after it comes `is` (or `are`), `NOT` if need be, and `present` or a state. A line that says anything else is an error when the hunt is read, naming the words it does not understand: `VERIFY that 'Error' does not exist`, `VERIFY that 'Error' isn't present`, `VERIFY that 'A' and 'B' are present`, `VERIFY that Welcome is present`. A word for the kind of thing may stand beside the text: `VERIFY that the 'Save' button is enabled`. A place is said with a qualifier: `VERIFY that 'A' in the cart is present` and `INSIDE 'Orders' row 'Bob'`, without `with`, are errors too.
+
+`NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE` say where the text is looked for, and nothing outside it is read:
+
+```hunt
+VERIFY that 'Paid' is present INSIDE 'Orders' row with 'Alice'
+VERIFY that 'Paid' is NOT present NEAR 'Bob'
+VERIFY that 'Cart: 2' is present ON HEADER
+```
+
+- `INSIDE` reads the container, or the table row in it, that an action would look in.
+- `NEAR` reads the item the anchor is in: its table row, its list entry, its card, its form row, the dialog around it. Where it is in none, it reads what is within 500 pixels of it. The row above is not near, however close it is.
+- `ON HEADER` reads `<header>` and `<nav>`, `ON FOOTER` reads `<footer>`, and what has their ARIA roles.
+
+What a qualifier names has to be on the page, for `is NOT present` too: `'Paid' is NOT present NEAR 'Bob'` fails with `near anchor not found` when there is no Bob. A failure says what text was read there.
 
 ### VERIFY SOFTLY
 
@@ -281,6 +319,7 @@ button's state, once.
 ```hunt
 VERIFY VISUAL 'Company logo'
 VERIFY VISUAL the 'Revenue chart' element
+VERIFY VISUAL 'Badge' INSIDE 'Basket'
 ```
 
 Compares how the element looks with a saved baseline image. The first run has
@@ -356,7 +395,11 @@ NEAR, INSIDE and ON say where to look, and nothing outside it is read:
 EXTRACT 'Price' NEAR 'Snow Leopard' into {price}
 EXTRACT 'Email' INSIDE 'Users' row with 'John' into {email}
 EXTRACT 'Version' ON 'footer' into {version}
+EXTRACT 'Price' into {price} NEAR 'Snow Leopard'
 ```
+
+They stand before `into` or after the variable; anything else after it is an
+error when the hunt is read.
 
 ### PRINT
 
@@ -396,7 +439,18 @@ WAIT FOR RESPONSE "api/users"
 | `WAIT FOR '<target>' to be <state>` | Poll element state until deadline |
 | `WAIT FOR RESPONSE "<pattern>"` | Block until network response matches URL suffix |
 
-States for `WAIT FOR`: `visible`, `hidden`, `disappear`.
+States for `WAIT FOR`: `visible`, `hidden`, `disappear`, `enabled`, `disabled`.
+
+`NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE` say where the element stands, before
+the state or after it, and read the same place as in `VERIFY`:
+
+```hunt
+WAIT FOR 'In stock' NEAR 'Manul Plush'
+WAIT FOR 'Loading' to disappear INSIDE 'Orders'
+```
+
+While what a qualifier names is not on the page the wait goes on, `to disappear`
+too, and in the end fails naming what is missing.
 
 Actions wait for their target on their own. A CLICK, FILL, SELECT, CHECK,
 HOVER, DRAG, UPLOAD or EXTRACT whose target is not on the page yet — products
@@ -431,6 +485,21 @@ Conditions supported:
 - Variable equality: `{var} == 'value'`, `{var} != 'value'`
 - Variable containment: `{var} contains 'substring'` (`CONTAINS` in any case)
 - Truthy check: `{var}` (bare variable, true if non-empty and not `"false"`/`"0"`/`"null"`)
+
+`NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE` say where a text or an element is looked for, as they do in `VERIFY`:
+
+```hunt
+IF 'Paid' is present INSIDE 'Orders' row with 'Bob':
+    PRINT 'Bob has paid'
+WHILE button 'Remove' exists INSIDE 'Basket':
+    Click the 'Remove' button INSIDE 'Basket'
+```
+
+A condition asks one thing. `IF 'A' is present and 'B' is present:` is an error when the hunt is read, and so are one with `or` and `IF {x} == 'a' and {y} == 'b':`. Ask for both with an `IF` inside the `IF`, for either with an `ELIF`.
+
+A condition is read to its end. A word for the kind of thing may stand beside the quoted text (`the 'Save' button exists`, `dialog 'Cookies' is present`); any other word is an error when the hunt is read, and names what was not understood: `'A' is present in the cart`, `'A' exists 3 times`, `'A' is present == true`. A NOT belongs to what is asked: write `'A' not exists` and `'A' is NOT present`, not `not 'A' exists` or `'A' never exists`, and `{x} != 'a'`, not `not {x} == 'a'`.
+
+A condition does not wait. While what a qualifier names is not on the page the condition is false whichever way it asks: with no Bob, neither `'Paid' is present NEAR 'Bob'` nor `'Paid' is NOT present NEAR 'Bob'` holds, and `ELSE` runs. The log says what was missing.
 
 Either side of a comparison may be quoted, a `{placeholder}` or a `$name`.
 Placeholders take the values they have when the condition is asked, `@var:`
@@ -611,10 +680,11 @@ When paused (`--debug` or `PAUSE`):
 
 ## DSL Rules
 
-1. **Case-insensitive.** `NAVIGATE`, `navigate`, and `Navigate` are identical.
-2. **Quotes matter.** Target labels go in single quotes: `'Login'`. Values can use single or double quotes.
-3. **Indentation is 4 spaces.** Block bodies under `IF`, `WHILE`, `REPEAT`, `FOR EACH`, `STEP` must be indented.
-4. **Comments start with `#`.** Inline and line-leading comments are ignored.
-5. **`DONE.` terminates parsing.** Nothing after it is read.
-6. **Variable interpolation is runtime.** `{var}` is resolved when the command executes, not when it parses (except `@var:` which is parsed into scope).
-7. **Setup runs first, teardown runs last.** Teardown executes even if setup or mission fails.
+1. **Every word counts.** An action, a `VERIFY` or a condition with words the engine does not read is an error when the hunt is read, before any step runs.
+2. **Case-insensitive.** `NAVIGATE`, `navigate`, and `Navigate` are identical.
+3. **Quotes matter.** Target labels go in single quotes: `'Login'`. Values can use single or double quotes.
+4. **Indentation is 4 spaces.** Block bodies under `IF`, `WHILE`, `REPEAT`, `FOR EACH`, `STEP` must be indented.
+5. **Comments start with `#`.** Inline and line-leading comments are ignored.
+6. **`DONE.` terminates parsing.** Nothing after it is read.
+7. **Variable interpolation is runtime.** `{var}` is resolved when the command executes, not when it parses (except `@var:` which is parsed into scope).
+8. **Setup runs first, teardown runs last.** Teardown executes even if setup or mission fails.

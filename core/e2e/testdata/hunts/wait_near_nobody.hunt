@@ -1,0 +1,7 @@
+@title: What is near nobody has not disappeared from there
+# expect-fail: near anchor not found: "Nobody"
+# It passed: Refunded is nowhere on the page, and neither is Nobody.
+STEP 1: Wait
+    NAVIGATE to @SITE@/target_where.html
+    WAIT FOR 'Refunded' to disappear NEAR 'Nobody'
+DONE.
