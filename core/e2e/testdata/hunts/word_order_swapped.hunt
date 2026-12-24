@@ -1,0 +1,9 @@
+@title: Words in another order still find the element, and the run says so
+# expect-output: 'вісімки Нерівні' is not written so on the page: "Ритм Нерівні вісімки" has its words in another order
+
+STEP 1: Nothing else on the page has them
+    NAVIGATE to @SITE@/word_order.html
+    CLICK the 'вісімки Нерівні' link
+    VERIFY that 'Got: eighths' is present
+
+DONE.

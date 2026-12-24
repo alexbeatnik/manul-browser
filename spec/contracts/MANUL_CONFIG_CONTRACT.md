@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.2.3",
+  "version": "0.2.4",
   "generatedFrom": "pkg/config :: Config, jsonConfig, Default(), Load(), applyJSONFile(), overrideFromEnv(); pkg/pages :: Registry.LookupPageName(); pkg/runtime :: ScopedVariables",
 
   "configFile": {

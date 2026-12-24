@@ -257,3 +257,25 @@ func TestExplicitWait_IsAtLeastTheConfiguredTimeout(t *testing.T) {
 		t.Errorf("with timeout 5s an explicit wait is %s, want the 15s it always was", got)
 	}
 }
+
+// A timeout under the default of 5 s is asked for to fail fast, and WAIT FOR
+// went on for its 15 s whatever `--timeout 2s` said. One between the default
+// and 15 s is asked for to be patient, and must not make a wait shorter:
+// Krok runs with --timeout 10s. 0 turns off waiting for a target, not WAIT FOR.
+func TestExplicitWait_ATimeoutUnderTheDefaultBoundsIt(t *testing.T) {
+	for timeout, want := range map[time.Duration]time.Duration{
+		0:                       15 * time.Second,
+		300 * time.Millisecond:  300 * time.Millisecond,
+		2 * time.Second:         2 * time.Second,
+		4999 * time.Millisecond: 4999 * time.Millisecond,
+		5 * time.Second:         15 * time.Second,
+		10 * time.Second:        15 * time.Second,
+		20 * time.Second:        20 * time.Second,
+	} {
+		cfg := regConfig()
+		cfg.DefaultTimeout = timeout
+		if got := New(cfg, &MockPage{}, nil).explicitWait(); got != want {
+			t.Errorf("with timeout %s an explicit wait is %s, want %s", timeout, got, want)
+		}
+	}
+}

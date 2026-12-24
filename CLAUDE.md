@@ -422,6 +422,15 @@ by side would part each "12" on the page: 'Cart: 1' on "Cart: 12". A mark
 between two digits goes only where the text around it is the same too, and not
 between digits drawn one to an element with no gap (`glued_numbers.html`).
 
+**The same words are not the same name.** Word overlap counted the words of a
+query wherever they stood, so "Order change log" scored for 'Change order' what
+"Change order now" did, and document order gave the click to the first. In a
+label it was worse: the phrase scored 0.5 and its words anywhere 0.6.
+`orderFactor` puts the phrase first, then words with others between them, then
+another order. Another order still matches — 'CPU of Chrome' finds "Chrome
+CPU" — and `scorer.Reordered` makes the run say so, because a name mistyped
+that way looks the same (found testing Gryf).
+
 **A text that is present somewhere is not present there.** `VERIFY that
 'Paid' is present INSIDE 'Orders' row with 'Bob'` was parsed, its INSIDE dropped,
 and Alice's row passed it; NEAR and ON the same. `verifyText`

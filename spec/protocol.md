@@ -64,7 +64,7 @@ usable. Protocol-level faults (unparseable line, unknown `cmd`) answer with
 **Event** — unsolicited, no `id`:
 
 ```json
-{"event":"ready","protocol":"1.1","engine":"0.2.3"}
+{"event":"ready","protocol":"1.1","engine":"0.2.4"}
 {"event":"log","level":"warn","message":"tab navigated mid-step"}
 ```
 

@@ -64,6 +64,7 @@ are ignored silently, so use only these:
 ```
 
 `timeout` is how long a step waits for its target to appear (milliseconds);
+`WAIT FOR` waits 15 s, or `timeout` when that is longer or under 5000.
 `nav_timeout` bounds a navigation. A flag wins over the file and `MANUL_*`
 environment variables: `--headless`, `--browser firefox`, `--workers 4`,
 `--retries 1`, `--timeout 10s`.

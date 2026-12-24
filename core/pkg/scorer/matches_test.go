@@ -164,3 +164,64 @@ func TestRank_WhatIsInAControlComesBeforeAHeadingWithTheSameWords(t *testing.T) 
 		t.Errorf("a title alone scored %.3f; it is still the only match there is", got)
 	}
 }
+
+// Gryf's report: 'вісімки Нерівні' scored on "Ритм Нерівні вісімки" exactly
+// what 'Нерівні вісімки', a part of the name as written, scored. The three
+// ways to carry the words rank in this order, in a text and in a label.
+func TestRank_APhraseComesBeforeItsWordsElsewhere(t *testing.T) {
+	texts := []string{"Order change log", "Change the whole order", "Change order now"}
+	for _, signal := range []string{"text", "label"} {
+		var page []dom.ElementSnapshot
+		for i, s := range texts {
+			e := dom.ElementSnapshot{ID: i, Tag: "button", IsVisible: true}
+			if signal == "text" {
+				e.VisibleText = s
+			} else {
+				e.Tag, e.InputType, e.LabelText = "input", "text", s
+			}
+			e.Normalize()
+			page = append(page, e)
+		}
+		ranked := Rank("Change order", "", "none", page, 3, nil)
+		for i, want := range []int{2, 1, 0} {
+			if ranked[i].Element.ID != want {
+				t.Errorf("%s: place %d is %q, want %q", signal, i+1, texts[ranked[i].Element.ID], texts[want])
+			}
+			if i > 0 && ranked[i].Explain.Score.RawScore >= ranked[i-1].Explain.Score.RawScore {
+				t.Errorf("%s: %q scores no less than the one above it", signal, texts[ranked[i].Element.ID])
+			}
+		}
+	}
+}
+
+func TestReordered(t *testing.T) {
+	for _, c := range []struct {
+		query, text string
+		want        bool
+	}{
+		{"вісімки Нерівні", "Ритм Нерівні вісімки", true},
+		{"CPU of Chrome", "Chrome CPU 7.4%", true},
+		{"Нерівні вісімки", "Ритм Нерівні вісімки", false},
+		{"На півтону", "Підтяжка На півтону", false},
+		// Words left out or put between are not another order.
+		{"Save changes", "Save all changes", false},
+		{"Submit your application today", "Submit your application", false},
+		// A word said twice in the query and once on the page.
+		{"Мелодія з трьох нот Мелодія", "Мелодія з трьох нот", false},
+		// Kinds of control are not part of the name.
+		{"Help link", "Help", false},
+		{"Delete", "Save", false},
+	} {
+		e := &dom.ElementSnapshot{Tag: "a", VisibleText: c.text, IsVisible: true}
+		e.Normalize()
+		if got := Reordered(c.query, e); got != c.want {
+			t.Errorf("Reordered(%q, %q) = %v, want %v", c.query, c.text, got, c.want)
+		}
+	}
+	// One signal that has the words as asked is enough.
+	e := &dom.ElementSnapshot{Tag: "a", VisibleText: "Chrome CPU", AriaLabel: "CPU of Chrome", IsVisible: true}
+	e.Normalize()
+	if Reordered("CPU of Chrome", e) {
+		t.Error("the aria-label has the words in the order asked for")
+	}
+}

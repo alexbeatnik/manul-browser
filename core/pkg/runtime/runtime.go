@@ -954,6 +954,9 @@ func (rt *Runtime) executeCommandOnce(ctx context.Context, cmd dsl.Command) (res
 			}
 		}
 		rt.logger.HeuristicDetail(conf, fmt.Sprintf("%s — '%s' → %s (ID=%d)", label, targetPath, winner.Name, winner.ID))
+		if scorer.Reordered(targetPath, &winner) {
+			rt.logger.Warn("'%s' is not written so on the page: \"%.120s\" has its words in another order", targetPath, winner.Name)
+		}
 
 		if rt.cfg.ExplainMode {
 			rt.logger.Info("  Breakdown: Text=%.2f, Attr=%.2f, Sem=%.2f, Prox=%.2f",

@@ -1,0 +1,12 @@
+@title: A part of the name as written comes before the same words elsewhere
+
+STEP 1: The button that has the words together and in this order
+    NAVIGATE to @SITE@/word_order.html
+    CLICK the 'Change order' button
+    VERIFY that 'Got: now' is present
+
+STEP 2: The field whose label has them so
+    FILL 'First name' field with 'Ada'
+    VERIFY 'First name (as in the passport)' field has value 'Ada'
+
+DONE.

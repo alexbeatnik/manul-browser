@@ -1,0 +1,9 @@
+@title: A timeout under the default bounds WAIT FOR too
+# config: {"timeout": 1000}
+# expect-fail: timed out after 1s
+
+STEP 1: Nothing by this name ever comes
+    NAVIGATE to @SITE@/word_order.html
+    WAIT FOR 'Never on this page' to be visible
+
+DONE.

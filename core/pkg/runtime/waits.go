@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alexbeatnik/manul-browser/core/pkg/config"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dom"
 	"github.com/alexbeatnik/manul-browser/core/pkg/dsl"
 	"github.com/alexbeatnik/manul-browser/core/pkg/scorer"
@@ -20,7 +21,7 @@ import (
 // an XHR the DSL has no other handle on.
 const (
 	// defaultWaitTimeout is the ceiling for an explicit wait, unless the
-	// configured timeout is longer (explicitWait).
+	// configured timeout says otherwise (explicitWait).
 	defaultWaitTimeout = 15 * time.Second
 	// waitPollInterval is a compromise: tight enough that a wait rarely costs
 	// more than it must, loose enough not to hammer CDP with snapshots.
@@ -203,6 +204,13 @@ func (rt *Runtime) waitForSelector(ctx context.Context, selector string) error {
 // explicitWait is how long WAIT FOR and WAIT FOR SELECTOR wait: 15 s, or the
 // configured timeout when it is longer. With timeout 30000 a CLICK waited 30 s
 // for its target and an explicit wait for the same one gave up after 15.
+//
+// A timeout under the default is set to fail fast, and bounds an explicit wait
+// too: `--timeout 2s` left it at 15 s (found testing Gryf). One from the
+// default up to 15 s is set to be more patient, and shortens nothing.
 func (rt *Runtime) explicitWait() time.Duration {
+	if t := rt.cfg.DefaultTimeout; t > 0 && t < config.Default().DefaultTimeout {
+		return t
+	}
 	return max(defaultWaitTimeout, rt.cfg.DefaultTimeout)
 }

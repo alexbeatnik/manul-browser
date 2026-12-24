@@ -440,6 +440,8 @@ WAIT FOR RESPONSE "api/users"
 | `WAIT FOR RESPONSE "<pattern>"` | Block until network response matches URL suffix |
 
 States for `WAIT FOR`: `visible`, `hidden`, `disappear`, `enabled`, `disabled`.
+It waits up to 15s: longer when `timeout` is longer, and only as long as
+`timeout` when that is under its default of 5s.
 
 `NEAR`, `ON HEADER`, `ON FOOTER` and `INSIDE` say where the element stands, before
 the state or after it, and read the same place as in `VERIFY`:

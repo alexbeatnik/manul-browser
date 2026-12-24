@@ -1,6 +1,6 @@
 # Installation
 
-> **Manul Browser 0.2.3**
+> **Manul Browser 0.2.4**
 
 ## Requirements
 
@@ -67,7 +67,7 @@ Layering: **CLI flags → `MANUL_*` env vars → JSON file → defaults**. See [
 ```bash
 # Check the CLI is available
 manul --help
-manul --version      # → manul 0.2.3
+manul --version      # → manul 0.2.4
 
 # Run a quick smoke test
 echo '@context: Quick test

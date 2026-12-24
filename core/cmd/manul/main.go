@@ -57,10 +57,10 @@ import (
 
 // version is the single source of truth for the engine version. Reported by
 // `manul --version` and emitted in the agent schema, so it is kept WITHOUT a
-// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.3"`). The
-// git module tag adds the prefix Go requires (`go get ...@v0.2.3`). Bump this
+// `v` prefix to match the contracts (contracts/*.md `"version": "0.2.4"`). The
+// git module tag adds the prefix Go requires (`go get ...@v0.2.4`). Bump this
 // together with the tag.
-const version = "0.2.3"
+const version = "0.2.4"
 
 // afterAllTimeout bounds the after-all hooks of a run that was interrupted
 // or has finished: they run whatever happened, but not for ever.
@@ -244,7 +244,7 @@ func cmdRun(args []string) error {
 	jsonOut := fs.Bool("json", false, "print JSON result to stdout")
 	jsonlOut := fs.Bool("jsonl", false, "stream per-step JSON Lines + final HuntResult to stdout (implies -json semantics)")
 	targetSelector := fs.String("target", "", "CDP tab selector, e.g. 'url=youtube.com' to pick the most recently active tab whose URL contains 'youtube.com'")
-	timeout := fs.Duration("timeout", 0, "per-command timeout, e.g. 10s (default: the configured value, 5s)")
+	timeout := fs.Duration("timeout", 0, "how long a step waits for its target, e.g. 10s (default: the configured value, 5s); WAIT FOR waits 15s, or this when it is longer or under 5s")
 	userDataDir := fs.String("user-data-dir", "", "browser profile directory (empty = unique temp dir per run)")
 	headless := fs.Bool("headless", false, "run the browser in headless mode")
 	isolate := fs.Bool("isolate", true, "give every run of a hunt a browser context of its own; --isolate=false shares one tab and its cookies across the run")
@@ -605,7 +605,16 @@ func cmdRun(args []string) error {
 	// and count the files that did not parse on both sides: they were added
 	// to the failures only, and one unparsable file and one failed run read
 	// "2/1".
-	return runSummaryErr(totalFailed, notRun, len(hunts)+parseFailed)
+	total := len(hunts) + parseFailed
+	if err := runSummaryErr(totalFailed, notRun, total); err != nil {
+		return err
+	}
+	// Only a run with a failure counted its files; one that passed ended with
+	// the last file's own result.
+	if total > 1 {
+		fmt.Fprintf(os.Stderr, "\n🐾 Manul: %d/%d hunt file(s) passed\n", total, total)
+	}
+	return nil
 }
 
 // runSummaryErr is what a run reports when not every hunt passed. A hunt
@@ -1155,7 +1164,7 @@ func cmdRunStep(args []string) error {
 	_ = fs.Bool("compact", false, "emit the compact agent StepOutcome (default; flag accepted for symmetry)")
 	// As run takes it: gryf's suite passed --timeout to run-step and was
 	// told the flag does not exist.
-	timeout := fs.Duration("timeout", 0, "per-command timeout, e.g. 10s (default: the configured value, 5s)")
+	timeout := fs.Duration("timeout", 0, "how long a step waits for its target, e.g. 10s (default: the configured value, 5s); WAIT FOR waits 15s, or this when it is longer or under 5s")
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: driver run-step '<command>' [flags]\n\nFlags:\n")
@@ -1743,7 +1752,9 @@ Core Flags:
   --verbose           Enable verbose debug logging
   --json              Output structured JSON result to stdout
   --jsonl             Stream each step as a JSON line, then the result, to stdout
-  --timeout DURATION  Per-command timeout (default: 5s)
+  --timeout DURATION  How long a step waits for its target, and a VERIFY for what it
+                      checks (default: 5s). WAIT FOR waits 15s, longer when this is
+                      longer, and only this long when it is under 5s
   --tags TAGS         Filter hunt files by tags (comma-separated)
   --var NAME=VALUE    Set {NAME} for every hunt, over its @var (repeatable;
                       MANUL_VAR_NAME in the environment does the same)

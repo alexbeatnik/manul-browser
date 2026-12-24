@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Word order</title>
+<style>a, button, label { display: block; margin: 12px 0; }</style>
+<p id="got">Got: nothing</p>
+
+<!-- The same two words three times: in another order, with a word between
+     them, and as they are asked for. The last is the one 'Change order' names. -->
+<button onclick="got('log')">Order change log</button>
+<button onclick="got('whole')">Change the whole order</button>
+<button onclick="got('now')">Change order now</button>
+
+<label>First name (as in the passport) <input id="first"></label>
+<label>First and last name of the payer <input id="payer"></label>
+
+<!-- Gryf's card: a small caption and a title in one link. -->
+<a href="#/task" onclick="got('eighths')"><small>Ритм</small> <b>Нерівні вісімки</b></a>
+
+<script>
+  function got(what) { document.getElementById('got').textContent = 'Got: ' + what; }
+</script>

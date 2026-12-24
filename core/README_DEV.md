@@ -284,9 +284,41 @@ is the code to ship. A push that leaves the version alone publishes nothing.
 
 ---
 
-## 📜 Release Notes: 0.2.3
+## 📜 Release Notes: 0.2.4
 
 Not released yet.
+
+**Changes a suite may notice**
+
+- Of several elements that have all the words of a name, the one that has
+  them as written is taken: the phrase first, then the same words with
+  others between them, then another order. They scored the same, and `CLICK
+  the 'Change order' button` clicked "Order change log" when it came before
+  "Change order now". In a label the phrase scored less than its words
+  anywhere, so `FILL 'First name'` could take "First and last name".
+- `WAIT FOR` and `WAIT FOR SELECTOR` give up after `timeout` when it is under
+  its default of 5 s. They went on for 15 s whatever `--timeout 2s` said.
+  A longer `timeout` shortens nothing: with 10 s they wait 15 s, as before.
+
+**Fixes**
+
+- **A name with its words in another order is reported.** `'вісімки Нерівні'`
+  still finds "Ритм Нерівні вісімки", as `'CPU of Chrome'` is meant to find
+  "Chrome CPU", but the run now warns that the page has it otherwise. A
+  mistyped name passed with nothing said.
+- **A run of several files that all passed counts them**: `7/7 hunt file(s)
+  passed`. Only a run with a failure did.
+
+**Tests**
+
+- E2e hunts `word_order`, `word_order_swapped` and `wait_short_timeout`, and
+  `TestRun_SaysHowManyFilesPassed`. Each fails on 0.2.3.
+
+---
+
+## 📜 Release Notes: 0.2.3
+
+Released on 23 December 2026.
 
 **Changes a suite may notice**
 

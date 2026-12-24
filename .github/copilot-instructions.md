@@ -20,7 +20,7 @@
 ## CLI INSTALL + VERSION
 
 > **CRITICAL — Read this first.**
-> Current documented Manul Browser version is **0.2.3**: `const version` in `cmd/manul/main.go`, without a `v` (the git tag is `v0.2.3`). The bindings, every contract and `cmd/manul-mcp/main.go` carry the same version, and the release workflow refuses to run when they disagree.
+> Current documented Manul Browser version is **0.2.4**: `const version` in `cmd/manul/main.go`, without a `v` (the git tag is `v0.2.4`). The bindings, every contract and `cmd/manul-mcp/main.go` carry the same version, and the release workflow refuses to run when they disagree.
 > When documenting install or usage, prefer the Go binary as a PATH-visible system command named `manul`
 > (for example `~/.local/bin/manul` or `/usr/local/bin/manul`) so editor extensions can invoke it directly.
 > Do not document the repo-local binary as the only intended integration path when the request is about running from tools or extensions.

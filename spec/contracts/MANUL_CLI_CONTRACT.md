@@ -8,7 +8,7 @@
 
 ```json
 {
-  "version": "0.2.3",
+  "version": "0.2.4",
   "generatedFrom": "cmd/manul :: main(), _run_hunt_file(), parse_hunt_file(), sync_main(); pkg/config :: _KEY_MAP, global config constants; pkg/scan :: scan_main(); pkg/record :: record_main(); pkg/daemon :: daemon_main()",
   "entryPoints": {
     "console_script": "manul",
@@ -218,6 +218,17 @@
       "appliesTo": ["run"]
     },
     {
+      "id": "timeout",
+      "flag": "--timeout",
+      "type": "duration",
+      "default": "5s",
+      "configKey": "timeout",
+      "envVar": "MANUL_TIMEOUT",
+      "description": "How long a step looks again for a target that is not on the page yet, and a VERIFY for what it checks; 0 turns looking again for a target off. WAIT FOR and WAIT FOR SELECTOR wait 15s, or this long when it is longer or under 5s (until 0.2.4 a shorter one did not reach them). NAVIGATE and WAIT FOR RESPONSE go by nav_timeout, one command to the browser by response_timeout.",
+      "example": "--timeout 10s",
+      "appliesTo": ["run", "run-step"]
+    },
+    {
       "id": "tags",
       "flag": "--tags",
       "type": "string",
@@ -421,6 +432,7 @@
     "0": "All hunts passed (includes flaky and warning statuses)",
     "1": "One or more hunts failed or are broken"
   },
+  "runSummary": "A run of more than one file ends with a line on stderr that counts them: 'N/N hunt file(s) passed', and for a run that fails, of any size, 'N/M hunt file(s) failed', 'N/M hunt file(s) not run' or 'N/M hunt file(s) failed, K not run'. Until 0.2.4 a run that passed ended with the last file's own result and no count.",
   "outputArtifacts": [
     {
       "id": "run_history",

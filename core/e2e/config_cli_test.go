@@ -195,3 +195,40 @@ func TestRun_CountsTheFilesThatDidNotParse(t *testing.T) {
 		t.Errorf("want 2/2 failed: %v\n%s", err, logs)
 	}
 }
+
+// A run of several files that all passed ended with the last file's own
+// result, and only a run with a failure counted the files.
+func TestRun_SaysHowManyFilesPassed(t *testing.T) {
+	o := &origins{}
+	o.site = serve(t, o)
+	names, required := browsers()
+	dir := t.TempDir()
+	for _, name := range []string{"a.hunt", "b.hunt"} {
+		body := "STEP 1: x\n    NAVIGATE to " + o.site + "/state.html\nDONE.\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		says bool
+	}{
+		{[]string{"."}, true},
+		{[]string{".", "--workers", "2"}, true},
+		{[]string{"a.hunt"}, false},
+	} {
+		logs, err := runManul(t, dir, nil, append(append([]string{"run"}, tc.args...), "--headless", "--browser", names[0])...)
+		if !required && (strings.Contains(logs, "chrome not found") || strings.Contains(logs, "firefox not found")) {
+			t.Skipf("%s is not installed", names[0])
+		}
+		if err != nil {
+			t.Fatalf("run %v: %v\n%s", tc.args, err, logs)
+		}
+		if got := strings.Contains(logs, "hunt file(s) passed"); got != tc.says {
+			t.Errorf("run %v says how many files passed: %v, want %v\n%s", tc.args, got, tc.says, logs)
+		}
+		if tc.says && !strings.HasSuffix(strings.TrimSpace(logs), "2/2 hunt file(s) passed") {
+			t.Errorf("run %v does not end with the count\n%s", tc.args, logs)
+		}
+	}
+}

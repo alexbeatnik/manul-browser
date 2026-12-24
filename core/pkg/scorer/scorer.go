@@ -387,6 +387,31 @@ func ContainsQuery(query string, el *dom.ElementSnapshot) bool {
 	return scoreID(q, el) > 0
 }
 
+// Reordered reports whether el carries the words of the query only in another
+// order: 'вісімки Нерівні' of "Ритм Нерівні вісімки". Such an element is
+// matched — 'CPU of Chrome' is meant to find "Chrome CPU" — and a run says so,
+// since a name mistyped that way looks the same.
+func Reordered(query string, el *dom.ElementSnapshot) bool {
+	q := norm(query)
+	if rest := withoutRoleWords(q); rest != "" {
+		q = rest
+	}
+	if ContainsQuery(q, el) {
+		return false
+	}
+	reordered := false
+	for _, s := range el.AllTextSignals() {
+		if !numbersAgree(q, s) || wordOverlap(q, s) <= 0.5 {
+			continue
+		}
+		if !outOfOrder(q, s) {
+			return false
+		}
+		reordered = true
+	}
+	return reordered
+}
+
 // namedExactly reports whether the query names the element as it is
 // written: the whole of its text, aria-label or test id, its label or its
 // placeholder.
@@ -449,10 +474,10 @@ func scoreLabel(q string, el *dom.ElementSnapshot) float64 {
 	if el.NormLabelText == q {
 		return 0.8
 	}
-	if containsWord(el.NormLabelText, q) {
-		return 0.5
-	}
-	// Word-overlap for multi-word queries like "CPU of Chrome".
+	// Word-overlap for multi-word queries like "CPU of Chrome". A phrase has
+	// all its words too, and goes by the same measure: it scored 0.5 where its
+	// words anywhere in the label scored 0.6, so 'First name' took the field
+	// "First and last name" over "First name (as in the passport)".
 	if sigWords := SignificantWords(q); len(sigWords) >= 2 && numbersAgree(q, el.NormLabelText) {
 		hits := 0
 		for _, w := range sigWords {
@@ -462,11 +487,14 @@ func scoreLabel(q string, el *dom.ElementSnapshot) float64 {
 		}
 		coverage := float64(hits) / float64(len(sigWords))
 		if coverage >= 1.0 {
-			return 0.6
+			return 0.6 * orderFactor(q, el.NormLabelText)
 		}
 		if coverage > 0.5 {
 			return 0.3
 		}
+	}
+	if containsWord(el.NormLabelText, q) {
+		return 0.5
 	}
 	return 0.0
 }
@@ -848,11 +876,45 @@ func partialMatch(q, s string) float64 {
 		score = clamp(qLen/sLen, 0.4, 0.95)
 	}
 	// Word-overlap with stop-word filtering and minimum word length.
-	overlap := wordOverlap(q, s)
+	overlap := wordOverlap(q, s) * orderFactor(q, s)
 	if overlap > score {
 		return overlap
 	}
 	return score
+}
+
+// orderFactor is what the words of q are worth in s by how they stand there:
+// all of it as the phrase q is, less with something between them or left out,
+// less again in another order. They were worth the same, and with "Order
+// change log" before "Change order now" on the page CLICK 'Change order'
+// clicked the first (found testing Gryf).
+func orderFactor(q, s string) float64 {
+	switch {
+	case containsWord(s, q):
+		return 1.0
+	case outOfOrder(q, s):
+		return 0.8
+	}
+	return 0.9
+}
+
+// outOfOrder reports whether the significant words of q that s carries stand
+// in s in another order. A word q repeats is looked for once.
+func outOfOrder(q, s string) bool {
+	from := 0
+	seen := map[string]bool{}
+	for _, w := range SignificantWords(q) {
+		if seen[w] || !containsWord(s, w) {
+			continue
+		}
+		seen[w] = true
+		at := indexWord(s, w, from)
+		if at < 0 {
+			return true
+		}
+		from = at + len(w)
+	}
+	return false
 }
 
 // wordOverlap returns the fraction of significant query words found in s.
